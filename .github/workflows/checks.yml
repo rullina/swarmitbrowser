@@ -54,6 +54,16 @@ jobs:
       - name: Windows build and native integration tests
         working-directory: SwarmItBrowser
         run: python -m unittest discover -v
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Verify two imported browser sessions survive restart
+        run: |
+          npm ci --prefix QA --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:SWARMIT_TEST_BROWSER = python -c "import sys; sys.path.insert(0, 'SwarmItBrowser'); import polka; print(polka.installed()['Chrome'])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node QA/import_session_checks.cjs
       - name: Ensure WebView2 Runtime on the runner
         shell: pwsh
         run: |

@@ -1,4 +1,5 @@
 """Start the packaged manager against a disposable Windows profile store."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -33,9 +34,27 @@ def check_panel(process):
     raise RuntimeError("Packaged SwarmIt did not serve its manager page.")
 
 
+@contextmanager
+def smoke_directory():
+    directory = TemporaryDirectory(prefix="SwarmIt EXE ")
+    try:
+        yield directory.name
+    finally:
+        # Descendants can hold Chromium cache files briefly after taskkill exits.
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                directory.cleanup()
+                break
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.25)
+
+
 def main():
     app = QA / "output" / "dist" / "SwarmItBrowser" / "SwarmItBrowser.exe"
-    with TemporaryDirectory(prefix="SwarmIt EXE ") as temp:
+    with smoke_directory() as temp:
         root = Path(temp) / "PolkaProfiles"
         fixture = Profiles(root, {"Chrome": "stub"})
         uid = fixture.save("create", {

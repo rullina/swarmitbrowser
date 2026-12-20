@@ -1,5 +1,5 @@
 """Check migration and restart using a clean copy of the Windows package."""
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Thread
 import time
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -16,6 +17,7 @@ from urllib.request import urlopen
 QA = Path(__file__).resolve().parent
 sys.path.insert(0, str(QA.parent / "SwarmItBrowser"))
 from polka import Profiles
+import usage
 
 
 def check_panel(process):
@@ -56,8 +58,8 @@ def smoke_directory():
 
 
 @contextmanager
-def running(app, cwd, env):
-    process = subprocess.Popen([str(app)], cwd=cwd, env=env)
+def running(app, cwd, env, *args):
+    process = subprocess.Popen([str(app), *args], cwd=cwd, env=env)
     try:
         yield process
     finally:
@@ -73,6 +75,31 @@ def check_groups(process, groups):
             return
         time.sleep(0.25)
     raise RuntimeError("Packaged SwarmDesk did not initialize WebView2 in the local groups folder.")
+
+
+def check_bundled_extension(browser, temp, env):
+    assert browser.is_file(), "The distributed package is missing portable Chromium."
+    with ExitStack() as stack:
+        def launch(args):
+            return stack.enter_context(running(args[0], temp, env, "--headless", *args[1:]))
+
+        fixture = Profiles(Path(temp) / "Chromium extension fixture", {"Chromium": str(browser)}, runner=launch)
+        receiver = stack.enter_context(usage.Receiver(fixture))
+        Thread(target=receiver.serve_forever, daemon=True).start()
+        stack.callback(receiver.shutdown)
+        fixture.receiver = True
+        fixture.save("create", dict(name="Packaged Chromium", engine="Chromium", proxy="http://127.0.0.1:9"))
+        profile, = fixture.listing()["profiles"]
+        fixture.perform(dict(profile, action="launch"))
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            current, = fixture.listing()["profiles"]
+            if current["extension_online"]:
+                return
+            if not current["running"]:
+                break
+            time.sleep(0.25)
+        raise RuntimeError("Portable Chromium did not load the new profile's bundled extension.")
 
 
 def main():
@@ -119,7 +146,9 @@ def main():
         with running(app_dir / "Windows" / "SwarmDesk.exe", temp, env) as process:
             check_groups(process, local / "groups")
             assert not (legacy / "groups" / "interface").exists()
+        check_bundled_extension(app_dir / "chromium-win64" / "chrome.exe", temp, env)
         print("Windows migration OK: copied the profile database and browser data once, then opened local WebView2 groups.")
+        print("Portable Chromium automatically loaded its new profile's extension.")
 
 
 if __name__ == "__main__":

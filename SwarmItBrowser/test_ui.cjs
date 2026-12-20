@@ -29,10 +29,10 @@ const act=async (url,o)=>{
  let resp={};
  if(payload.action==='list')resp={proxies,receiver:true,browsers:['Chrome','Edge'],profiles:[...list].reverse().map(x=>({...x})),location:'local'};
  else if(payload.action==='create'||payload.action==='copy'){
-   assert(payload.proxy.includes('://'));assert(payload.name);assert(payload.engine);
+   assert(payload.proxy.includes('://'));assert(payload.engine);
    assert(!Object.hasOwn(payload,'character'));
    if (payload.action==='copy')assert.equal(payload.id,1);
-   list.push({...payload,id:++serial,number:serial,revision:1,usage:{}});resp={id:serial};
+   list.push({...payload,name:payload.name || 'Резок',id:++serial,number:serial,revision:1,usage:{}});resp={id:serial};
  }else if(payload.action==='usage_save'){
     list.find(x=>x.id===payload.id).usage={five:payload.five,week:payload.week,stamp:Date.now()/1000,source:'manual'};
  }else if(payload.action==='proxy_new'){
@@ -63,7 +63,7 @@ const testScript=String.raw`
  assert.match(letter.textContent,/^[А-ЯЁA-Z]$/);
  const tools=nodes.rows.children[0].byClass('tools').children;
  tools.find(b=>b.title==='Копировать профиль').onclick();
- assert(!nodes.copyInfo.hidden);assert.equal(nodes.name.value,'Уют (Copy)');assert.equal(nodes.collection.value,'Дом');
+ assert(!nodes.copyInfo.hidden);assert.equal(nodes.name.value,'');assert.equal(nodes.collection.value,'Дом');
  nodes.endpoint.value='proxy.example.com:8070';nodes.scheme.value='https';nodes.bookmarks.checked=false;
  await nodes.form.onsubmit({preventDefault(){}});
  assert.equal(nodes.rows.children.length,2);assert.equal(state.profiles[0].proxy,'https://proxy.example.com:8070');

@@ -2,6 +2,7 @@
 *.exe
 *.pdb
 /SwarmItBrowser/chrome-win64/
+/SwarmItBrowser/chromium-win64/
 .vs/
 
 # Local profile stores, session data and backups

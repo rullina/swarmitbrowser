@@ -14,8 +14,17 @@ const chrome={
    sendMessage(data){return new Promise(resolve=>receive(data,sender,resolve));}}
 };
 const fetch=async (target,options)=>{
- requests.push({target,options,body:JSON.parse(options.body)});
- return {ok:true,json:async()=>target.endsWith('/login_totp')?{status:'ready',code:'123456'}:{reload:true}};
+ const body=JSON.parse(options.body);
+ requests.push({target,options,body});
+ return {ok:true,json:async()=>{
+   if(target.endsWith('/login_totp')) return {status:'ready',code:'123456'};
+   if(target.endsWith('/site_credentials')) {
+     const {field}=body;
+     if(field) return {value:field==='password'?'test-password':'test-login'};
+     return {entries:[{id:18,login:'test-login',site:'demo.example',has_password:true}]};
+   }
+   return {reload:true};
+ }};
 };
 vm.runInNewContext(script('worker.js'),{chrome,fetch,AbortSignal,URL,POLKA_LOGIN_ROUTES,LOCAL_BINDING:'local-demo',POLKA_PROFILE:{number:15,character:'Усач',badge:'15У'},importScripts(){},setTimeout(){}});
 assert.deepEqual(badges,['У']);
@@ -26,8 +35,15 @@ for(const page of ['popup.html','sidepanel.html','newtab.html']) assert.match(sc
 const manifest=JSON.parse(script('manifest.json'));
 assert.equal(manifest.action.default_popup,'popup.html');
 assert.equal(manifest.side_panel.default_path,'sidepanel.html');
-for(const c of manifest.content_scripts)for(const match of c.matches)
-  assert.match(match,/^https:\/\/(?:chatgpt\.com|github\.com|auth\.openai\.com)\//);
+for (const c of manifest.content_scripts) {
+  if (c.js.includes('site_credentials.js')) {
+    assert.deepEqual(c.matches,['https://*/*']);
+    assert.equal(c.all_frames,undefined);
+    assert.equal(c.world,undefined);
+  } else {
+    for (const match of c.matches) assert.match(match,/^https:\/\/(?:chatgpt\.com|github\.com|auth\.openai\.com)\//);
+  }
+}
 for(const bad of [{...sender,url:'https://chatgpt.com/'},{...sender,frameId:22},{...sender,id:'other'}]){
  assert.equal(receive({five:1,week:2},bad,()=>{}),undefined);
 }
@@ -106,5 +122,30 @@ function checkChat() {
  const response=await new Promise(resolve=>receive({type:'polka_login_totp',url:'https://chatgpt.com/c/ignored'},login,resolve));
  assert.equal(response.code,'123456');
  assert.deepEqual(requests.at(-1).body,{binding:'local-demo',url:'https://auth.openai.com/mfa-challenge'});
- console.log('MV3 OK · popup, side panel, snapshots, SPA, tab order, unread, focus, limit, login.');
+ const site={...sender,url:'https://demo.example/account?token=ignored#ignored',origin:'https://demo.example',
+   documentLifecycle:'active'};
+ const list={type:'polka_site_credentials',url:'https://forged.example/'};
+ const copy={type:'polka_copy_site_credential',id:18,field:'password',url:list.url};
+ const before=requests.length;
+ for(const source of [{...site,id:'other'},{...site,frameId:2},{...site,documentLifecycle:'prerender'},
+   {...site,origin:'null'},{...site,url:'http://demo.example/'},{...site,url:'https://demo.example:8443/'},
+   {...site,url:'https://user@demo.example/'}]) {
+   assert.equal(receive(list,source,()=>{}),undefined);
+ }
+ for(const message of [{...copy,id:'18'},{...copy,id:0},{...copy,field:'totp'}])
+   assert.equal(receive(message,site,()=>{}),undefined);
+ assert.equal(requests.length,before);
+ const send=(message,source)=>new Promise(resolve=>receive(message,source,resolve));
+ const accounts=await send(list,site);
+ assert.equal(accounts.status,'ready');
+ assert.deepEqual(accounts.entries,[{id:18,login:'test-login',site:'demo.example',has_password:true}]);
+ assert.equal(accounts.value,undefined);
+ assert.deepEqual(requests.at(-1).body,{binding:'local-demo',url:'https://demo.example/'});
+ assert.equal((await send(copy,site)).value,'test-password');
+ assert.deepEqual(requests.at(-1).body,{binding:'local-demo',url:'https://demo.example/',id:18,field:'password'});
+ await send(list,{...login,url:'https://auth.openai.com/mfa-challenge/ignored?challengeId=ignored'});
+ assert.deepEqual(requests.at(-1).body,{binding:'local-demo',url:'https://auth.openai.com/mfa-challenge'});
+ await send(list,{...site,url:'https://constructor/',origin:'https://constructor'});
+ assert.deepEqual(requests.at(-1).body,{binding:'local-demo',url:'https://constructor/'});
+ console.log('MV3 OK · popup, side panel, snapshots, SPA, tab order, unread, focus, limit, login, site credentials.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

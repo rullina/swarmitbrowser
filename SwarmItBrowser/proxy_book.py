@@ -129,6 +129,23 @@ class ProxyBook:
             raise self.error("Список прокси изменился. Откройте его заново.")
         return row
 
+    def require_closed_profiles(self, c, address):
+        used = c.execute("SELECT pid FROM profiles WHERE proxy=?", (address,)).fetchall()
+        if any(self.store.alive(item["pid"]) for item in used):
+            raise self.error("Сначала закройте все профили с этим прокси.")
+
+    def add_profile_auth(self, c, address, data):
+        if data.get("proxy_login", "") == data.get("proxy_password", "") == "":
+            return
+        row = c.execute("SELECT auth_enc,address FROM proxy_book WHERE address=?", (address,)).fetchone()
+        if row["auth_enc"]:
+            raise self.error("Для этого адреса авторизация уже сохранена. Изменить её можно во вкладке «Прокси».")
+        self.require_closed_profiles(c, address)
+        auth = self.credentials(address, {**data, "proxy_clear": False}, row)
+        if auth:
+            c.execute("""UPDATE proxy_book SET auth_enc=?,revision=revision+1,
+                         status='',ip='',ms=NULL,checked=NULL,reason='' WHERE address=?""", (auth, address))
+
     def perform(self, action, data):
         if action == "proxy_test":
             if not self.lock.acquire(blocking=False):
@@ -161,9 +178,7 @@ class ProxyBook:
                                    (name,name.casefold(),address,auth))
                     return {"id":item.lastrowid}
                 if existing['address'] != address or existing['auth_enc'] != auth:
-                    used=c.execute("SELECT pid FROM profiles WHERE proxy=?", (existing["address"],)).fetchall()
-                    if any(self.store.alive(item["pid"]) for item in used):
-                        raise self.error("Сначала закройте все профили с этим прокси.")
+                    self.require_closed_profiles(c, existing["address"])
                     c.execute("UPDATE profiles SET proxy=?,revision=revision+1 WHERE proxy=?",(address,existing["address"]))
                     c.execute("UPDATE proxy_book SET ip='', checked=NULL, status='', ms=NULL, reason='' WHERE id=?",
                               (existing["id"],))

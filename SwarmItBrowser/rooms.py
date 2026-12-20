@@ -1,4 +1,4 @@
-"""Optional Windows WebView2 workspace. Separate from Chrome and from the vault."""
+"""Launch the Windows WebView2 workspace with isolated profile sessions."""
 from __future__ import annotations
 
 import json
@@ -60,20 +60,26 @@ def snapshot(store, validate_proxy):
     return result
 
 
-def launch(store, error, validate_proxy):
+def launch(store, error, validate_proxy, *, browser_channel=None):
     if os.name != 'nt':
-        raise error('Группы WebView2 доступны на Windows x64.')
+        raise error('Вкладки и группы WebView2 доступны на Windows x64.')
+    app = ensure_host(APP_DIR / 'Windows', error)
+    folder = store.root / 'groups'
+    if folder.is_symlink() or folder.resolve()!=store.root.resolve()/'groups':
+        raise error('Проверьте папку групп.')
+    folder.mkdir(exist_ok=True,mode=0o700)
+    if browser_channel:
+        if not store.browser_request({"action": "roster"})["profiles"]:
+            raise error('Сначала создайте хотя бы один профиль.')
+        url, key = browser_channel
+        env = {**os.environ, 'SWARMIT_DESK_URL': url, 'SWARMIT_DESK_KEY': key}
+        return subprocess.Popen([str(app), '--browser'], cwd=str(app.parent), shell=False, env=env)
     profiles = snapshot(store,validate_proxy)
     if not profiles:
         raise error('Сначала создайте хотя бы один профиль.')
     with store.tx(write=False) as c:
         for profile in profiles:
             profile['proxy'] = store.book.route(c, profile['proxy'])
-    app = ensure_host(APP_DIR / 'Windows', error)
-    folder = store.root / 'groups'
-    if folder.is_symlink() or folder.resolve()!=store.root.resolve()/'groups':
-        raise error('Проверьте папку групп.')
-    folder.mkdir(exist_ok=True,mode=0o700)
     temp = folder / (secrets.token_hex(8)+'.tmp')
     try:
         temp.write_text(json.dumps(profiles,ensure_ascii=False),encoding='utf-8')

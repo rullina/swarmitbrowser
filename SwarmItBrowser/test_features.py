@@ -60,7 +60,8 @@ class AddedFeatures(unittest.TestCase):
         files={f.name for f in folder.iterdir()}
         self.assertTrue({'manifest.json','local.js','identity.js','worker.js','watch.js','parse.js',
                          'badge.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
-                         'ext.css','faces.js','prompts.js','icon16.png','icon48.png','icon128.png'}.issubset(files))
+                         'ext.css','faces.js','prompts.js','site_credentials.js',
+                         'icon16.png','icon48.png','icon128.png'}.issubset(files))
         binding=json.loads((folder/'local.js').read_text().split(' = ')[1].strip().rstrip(';'))
         manifest=json.loads((folder/'manifest.json').read_text('utf8'))
         self.assertEqual(manifest['permissions'],['storage','sidePanel','clipboardWrite'])
@@ -77,7 +78,8 @@ class AddedFeatures(unittest.TestCase):
         r=self.do(dict(clean,clone_count=15))
         self.assertEqual((r["created"],r["addons_ready"]),(15,0))
         profiles=sorted(self.manager.listing()["profiles"],key=lambda p:p["number"])
-        self.assertEqual([(p["name"],p["mascot"]) for p in profiles],list(characters.CAST[:15]))
+        self.assertEqual([(p["character"],p["mascot"]) for p in profiles],list(characters.CAST[:15]))
+        self.assertEqual([p["name"] for p in profiles[:4]],["Серёга","Резок","Папич","Шваб"])
         self.assertEqual(len({p["mascot"] for p in profiles}),15)
         self.assertEqual([p["character"] for p in profiles[6:8]],["Пашок","Тейт"])
         self.assertEqual([p["badge"] for p in profiles[:2]],["1С","2Л"])
@@ -86,7 +88,7 @@ class AddedFeatures(unittest.TestCase):
         self.do(dict(clean,clone_count=20))
         profiles=Profiles(self.root, {"Chrome":"fake"}).listing()["profiles"]
         self.assertEqual(len({p["number"] for p in profiles}),50)
-        self.assertEqual(len({p["character"][0] for p in profiles}),50)
+        self.assertEqual(len({characters.slot(p["character"]) for p in profiles}),50)
 
     def test_callsigns_are_assigned_once_and_preserved_in_the_extension(self):
         uid=self.do(dict(action="create",name="Работа", engine="Chrome",
@@ -251,7 +253,7 @@ class AddedFeatures(unittest.TestCase):
         profile=usage.handle_profile(self.manager, {"binding":token}, self.origin(uid))
         self.assertEqual(profile["name"],"Main")
         self.assertTrue({"login","password","creds","note","binding"}.isdisjoint(profile))
-        self.assertEqual(set(usage.ROUTES),{"/profile","/chat_status","/snapshot","/login_totp"})
+        self.assertEqual(set(usage.ROUTES),{"/profile","/chat_status","/snapshot","/login_totp","/site_credentials"})
         self.assertEqual(self.do(dict(action="cred_list",id=uid))["credentials"][0]["login"], "demo")
 
     def test_login_code_is_limited_to_bound_chatgpt_sign_in(self):

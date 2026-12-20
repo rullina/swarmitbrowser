@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <link rel="icon" href="/taskbar.ico">
-<title>SwarmIt Browser</title>
+<title>SWARM IT · Менеджер</title>
 <link rel="stylesheet" href="/ui.css">
 <script defer src="/faces.js"></script>
 <script defer src="/mascots.js"></script>
@@ -31,7 +31,7 @@
 <div class="shell">
   <header class="topbar">
     <div class="topbar-left">
-      <button class="wordmark" id="wordmarkBtn" title="Все профили"><span>SwarmIt <small class="wm-sub">Browser</small></span></button>
+      <button class="wordmark" id="wordmarkBtn" title="Все профили"><span>SWARM IT</span></button>
       <div class="tabs" role="group" aria-label="Разделы">
       <button class="tab active" data-tab="all">Все <span id="total">0</span></button>
       <button class="tab" data-tab="live">Открытые <span id="live">0</span></button>
@@ -63,7 +63,8 @@
       <div class="hud-stat warn"><span class="hud-label">Пауза / ≤10%</span><b id="hudSleep">0</b></div>
       <div class="hud-stat"><span class="hud-label">До 3 дней</span><b id="hudExp">0</b></div>
       <div class="hud-stat pool"><span class="hud-label" id="poolLabel">Среднее за 5 ч</span><b id="hudPool">—</b></div>
-      <button class="hud-next-btn" id="openGroups" title="Открыть две группы WebView2 · отдельный вход при первом запуске">Группы</button>
+      <button class="hud-next-btn" id="openBrowser" title="Открыть профили в одном окне SWARM IT">Вкладки</button>
+      <button class="hud-next-btn" id="openGroups" title="Открыть две группы WebView2">Группы</button>
       <button class="hud-next-btn" id="tileNow" hidden>Расставить окна</button>
       <button class="hud-next-btn" id="nextJuicer" title="Выбрать профиль по остаткам (J)">Живой</button>
     </section>
@@ -150,7 +151,7 @@
 
       <div id="faceGallery" hidden aria-label="Портреты" role="group"></div>
       <div class="pair">
-        <label>Имя профиля<input id="name" name="name" required maxlength="64" placeholder="Например, ChatGPT 1"></label>
+        <label>Имя профиля<input id="name" name="name" maxlength="64"></label>
         <label>Браузер<select id="engine" name="engine" required></select></label>
       </div>
 
@@ -162,6 +163,13 @@
           <input required id="endpoint" aria-label="Адрес прокси" maxlength="300" placeholder="host:port" spellcheck="false">
         </div>
         <div class="hint" id="auth"></div>
+        <details id="profileProxyAuth">
+          <summary>Добавить авторизацию прокси</summary>
+          <div class="pair half init-creds">
+            <label>Логин прокси<input id="profileProxyLogin" maxlength="254" spellcheck="false"></label>
+            <label>Пароль прокси<input id="profileProxyPassword" type="password" maxlength="255" autocomplete="new-password"></label>
+          </div>
+        </details>
       </fieldset>
 
       <div class="pair half">
@@ -188,7 +196,7 @@
 
       <div id="initCredBox">
         <details>
-          <summary>Добавить логин и пароль сразу (необязательно)</summary>
+          <summary>Добавить логин и пароль сайта</summary>
           <div class="init-creds">
             <label>Сайт<input id="initSite" maxlength="200" placeholder="chatgpt.com"></label>
             <div class="pair half">
@@ -323,13 +331,13 @@
     <div id="addonHealth" class="hint" role="status"></div>
     <div class="btn-row">
       <button id="dashboard" class="btn-black"><i data-i="open"></i>Открыть страницу лимитов</button>
-      <button id="openExtFolder" type="button"><i data-i="folder"></i>Открыть папку расширения</button>
     </div>
     <details id="setupDetails">
-      <summary>Настроить расширение</summary>
-      <p>Статусы, лимиты и позывной. В Chromium и Chrome for Testing менеджер попробует загрузить расширение при старте. В обычном Chrome подключите папку вручную.</p>
+      <summary>Расширение в отдельном окне браузера</summary>
+      <p>В комплектном Chrome for Testing и в Chromium расширение подключается автоматически. Для отдельного профиля в обычном Chrome или Edge его можно подключить здесь.</p>
       <label class="check"><input type="checkbox" id="reloadOpt">Обновлять открытую страницу лимитов раз в 10 минут</label>
       <button id="prepare" type="button">Подготовить расширение</button>
+      <button id="openExtFolder" type="button"><i data-i="folder"></i>Открыть папку расширения</button>
       <div id="pathBox" hidden><input id="addonPath" aria-label="Папка расширения" readonly><button id="copyPath" type="button">Копировать</button></div>
       <ol>
         <li>Нажмите «Подготовить расширение» и скопируйте путь.</li>
@@ -366,22 +374,23 @@
 <!-- Guide Dialog -->
 <dialog id="guide">
   <div class="dialog-title">
-    <h2>Как устроен SwarmIt Browser</h2>
+    <h2>Как устроен SWARM IT</h2>
     <button type="button" class="icon" data-close aria-label="Закрыть"><i data-i="x"></i></button>
   </div>
   <div class="body guide-body">
     <label class="check"><input type="checkbox" id="compactChats">Компактные окна чатов без адресной строки</label>
     <p>Применяется при новом запуске ChatGPT, Claude и Gemini. Чтобы увидеть вкладки и кнопки расширений, отключите режим и перезапустите профиль.</p>
     <label class="check"><input type="checkbox" id="rofl">Рофл-режим · Twitch / xQc</label>
-    <h4>Сетки и роли</h4>
+    <h4>Вкладки и сетки</h4>
+    <p>Нажмите «Вкладки», чтобы открыть профили в одном окне SWARM IT. Имя вкладки меняется кнопкой «Переименовать» и сразу сохраняется в профиле.</p>
     <p>Выберите профили и нажмите «Сетки». Перетащите ячейку за точки или используйте Alt + стрелки на ручке. Подпись роли меняется прямо в сетке. Кнопка ↗ переводит фокус на окно. На Windows 11 рамка ненадолго станет медовой.</p>
     <p>Для второго виртуального стола откройте Win+Tab и перенесите туда хотя бы одно окно. Переключение между столами — Win+Ctrl+← или →. Windows может потребовать перенести окна вручную.</p>
     <h4>Быстрые команды</h4>
     <p>Позывной назначается автоматически. В поиске введите первую букву, например <code>С</code> и нажмите Enter для перехода к открытому окну. Архив резервирует позывные.</p>
     <p><code>/</code> поиск · <code>G</code> сетки · <code>J</code> выбор профиля · <code>I</code> завоз · <code>N</code> новый профиль. Команды работают вне форм.</p>
     <h4>Расширение и вход</h4>
-    <p>Нажмите на лимиты для настройки. В Chrome укажите распакованную папку этого профиля. Справа или слева показать боковую панель, определяет настройка Chrome. Рабочие сессии и сейф при копировании не переносятся.</p>
-    <p>Пароли и 2FA доступны через ключ в строке. Секреты остаются в менеджере. Буфер обмена Windows может хранить историю.</p>
+    <p>Во вкладках SWARM IT лимиты Codex обновляются после входа в ChatGPT. В отдельном Chromium расширение подключается при запуске профиля и получает лимиты с открытой страницы Codex.</p>
+    <p>Когда для текущего сайта в профиле сохранены данные входа, виджет на странице предлагает скопировать логин или пароль. Записями сейфа можно управлять через кнопку с ключом в строке профиля.</p>
     <h4>Папка данных</h4>
     <code id="path"></code>
   </div>
@@ -444,10 +453,7 @@
       <button type="button" class="icon" data-close aria-label="Закрыть"><i data-i="x"></i></button>
     </div>
     <div class="body">
-      <div class="pair half">
-        <label>Базовое имя<input id="bulkBase" required maxlength="48" value="ChatGPT" placeholder="ChatGPT"></label>
-        <label>Браузер<select id="bulkEngine" required></select></label>
-      </div>
+      <label>Браузер для отдельных окон<select id="bulkEngine" required></select></label>
       <div class="pair half">
         <label>Сайт для логинов<input id="bulkSite" maxlength="200" value="chatgpt.com" placeholder="chatgpt.com"></label>
         <label>Подписка по умолчанию<input id="bulkSubDefault" maxlength="32" placeholder="22 дек или 2027-01-20"></label>

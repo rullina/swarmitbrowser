@@ -220,9 +220,14 @@ class ProfileTests(unittest.TestCase):
         exe = self.root / "Microsoft/Edge/Application/msedge.exe"
         exe.parent.mkdir(parents=True)
         exe.touch()
+        bundled = self.root / "chromium-win64/chrome.exe"
+        bundled.parent.mkdir()
+        bundled.touch()
         fake = type("OS", (), {"name":"nt", "environ":{"ProgramFiles(x86)":str(self.root)}})
-        with patch("polka.os", fake):
-            self.assertEqual(installed()["Edge"],str(exe))
+        with patch("polka.os", fake), patch("polka.APP_DIR", self.root):
+            browsers = installed()
+            self.assertEqual(browsers["Edge"],str(exe))
+            self.assertEqual(browsers["Chromium"],str(bundled))
 
     def test_parallel_launch_deduplication(self):
         rows=[self.make(name=f"Окно {i}") for i in range(10)]

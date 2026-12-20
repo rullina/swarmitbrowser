@@ -1,4 +1,4 @@
-"""Optional local receiver for usage snapshots, profile identity, and chat status."""
+"""Local receiver for profiles, usage snapshots, chat status, and site credentials."""
 from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,7 +26,7 @@ GITHUB_PAGE = "https://github.com/login"
 TEMPLATE = APP_DIR / "extension"
 EXT_ASSETS = ("watch.js", "worker.js", "parse.js", "badge.js",
               "chat_status.js", "popup.html", "panel.js", "sidepanel.html",
-              "newtab.html", "newtab.js", "ext.css", "login_totp.js")
+              "newtab.html", "newtab.js", "ext.css", "login_totp.js", "site_credentials.js")
 
 
 LOGIN_ROUTES = {
@@ -300,8 +300,54 @@ def handle_login_totp(store, data, origin):
         return {"status": "ready", "code": code, "remaining": remaining}
 
 
+def site_credential_url(raw):
+    """Keep only the HTTPS origin and a recognized OpenAI sign-in path."""
+    page = urlsplit(raw) if isinstance(raw, str) else urlsplit("")
+    if (page.scheme != "https" or not page.hostname or page.port is not None
+            or page.netloc not in (page.hostname, f"[{page.hostname}]")
+            or any(ch in page.netloc for ch in "\\*")):
+        raise ValueError()
+    return f"https://{page.netloc}" + (page.path if login_page(raw) else "/")
+
+
+def site_credentials(c, uid, data):
+    if not isinstance(data, dict) or set(data) not in ({"url"}, {"url", "id", "field"}):
+        raise ValueError()
+    url = site_credential_url(data["url"])
+    # Use the URL form so vault input shortcuts cannot alias a browser hostname.
+    sites = CHATGPT_VAULT_SITES if login_page(url) else (vault.normalize_site(url),)
+    keys = ",".join("?" for _ in sites)
+    params = (uid, *sites)
+    if "id" not in data:
+        rows = c.execute(f"""SELECT id, login, site, length(password_enc)>0 AS has_password
+                            FROM credentials WHERE uid=? AND site_key IN ({keys})
+                            ORDER BY id""", params)
+        return {"entries": [dict(row, has_password=bool(row["has_password"])) for row in rows]}
+    if type(data["id"]) is not int or not 0 < data["id"] < 2**63 or data.get("field") not in ("login", "password"):
+        raise ValueError()
+    row = c.execute(f"""SELECT login, password_enc FROM credentials
+                       WHERE uid=? AND site_key IN ({keys}) AND id=?""", (*params, data["id"])).fetchone()
+    if not row:
+        raise ValueError()
+    value = row["login"] if data["field"] == "login" else vault.decrypt_secret(row["password_enc"])
+    if not value:
+        raise ValueError()
+    return {"value": value}
+
+
+def handle_site_credentials(store, data, origin):
+    if not isinstance(data, dict) or set(data) not in (
+        {"binding", "url"}, {"binding", "url", "id", "field"}
+    ):
+        raise ValueError()
+    with store.tx(write=False) as c:
+        profile = _binding_profile(c, data["binding"], origin)
+        scope = {key: data[key] for key in data if key != "binding"}
+        return site_credentials(c, profile["id"], scope)
+
+
 ROUTES = {"/snapshot": accept, "/profile": handle_profile, "/chat_status": handle_chat_status,
-          "/login_totp": handle_login_totp}
+          "/login_totp": handle_login_totp, "/site_credentials": handle_site_credentials}
 
 
 class ReceiverHandler(BaseHTTPRequestHandler):

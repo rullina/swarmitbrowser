@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "SwarmIt · Лимиты",
-  "version": "2.1.0",
-  "description": "Статусы чатов, остатки и позывной профиля SwarmIt. Пароли и 2FA остаются в локальном менеджере.",
+  "version": "2.1.1",
+  "description": "Статусы чатов, позывной и копирование кода 2FA на странице входа ChatGPT.",
   "permissions": [
     "storage",
-    "sidePanel"
+    "sidePanel",
+    "clipboardWrite"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"
@@ -63,6 +64,17 @@
       "js": [
         "identity.js",
         "badge.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://auth.openai.com/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "login_routes.js",
+        "login_totp.js"
       ]
     }
   ],

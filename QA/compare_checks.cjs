@@ -26,7 +26,7 @@ try{
  await p.screenshot({path:output('SwarmIt-Folded.png')});
  await p.keyboard.press('1');assert.deepEqual(await geometry(),initial);assert.equal(await n(),6);assert.equal(await p.locator('textarea').first().inputValue(),'123456');
  await click('article .copybar button');
- assert.equal(await p.evaluate(()=>window.copied),'Твоё имя — Энтони.');
+ assert.equal(await p.evaluate(()=>window.copied),'Твоё имя — Тони.');
  assert.equal(await p.locator('textarea').first().inputValue(),'123456');
  await click('#all');await p.getByText('Кнопки копирования',{exact:true}).click();
  await p.getByText('＋ Кнопка',{exact:true}).click();

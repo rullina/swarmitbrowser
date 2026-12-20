@@ -17,6 +17,14 @@ namespace SwarmIt {
             }
         }
 
+        static async Task WaitForShell(BrowserWindow window, string condition) {
+            var deadline = DateTime.UtcNow.AddSeconds(12);
+            while (await window.Shell.ExecuteScriptAsync(condition) != "true") {
+                if (DateTime.UtcNow >= deadline) throw new TimeoutException("Board condition failed: " + condition);
+                await Task.Delay(100);
+            }
+        }
+
         static async Task CheckTabs(Form owner) {
             var broker = DeskBroker.FromEnvironment();
             if (broker == null || Environment.GetEnvironmentVariable("SWARMIT_DESK_KEY") != null ||
@@ -25,50 +33,97 @@ namespace SwarmIt {
             var root = AppDomain.CurrentDomain.BaseDirectory;
             var exited = new TaskCompletionSource<bool>[2];
             using (var window = new BrowserWindow(broker, Path.Combine(root, "sessions"), Path.Combine(root, "absent.js"))) {
-                var tabControl = window.Controls.OfType<Panel>().SelectMany(panel =>
-                    panel.Controls.OfType<TabControl>()).Single();
                 window.Show(owner);
                 try {
-                    await WaitFor(() => tabControl.TabCount == 2, "Roster did not open two tabs.");
-                    var first = (DeskTab)tabControl.TabPages[0].Tag;
-                    var second = (DeskTab)tabControl.TabPages[1].Tag;
-                    await WaitFor(() => first.Main != null && first.Main.Ready, "First profile did not load.");
-                    if (second.Main != null) throw new Exception("Unselected profile started eagerly.");
+                    await WaitFor(() => window.Profiles.Count == 2, "Roster did not open.");
+                    var first = window.Profiles[new string('1', 32)];
+                    var second = window.Profiles[new string('2', 32)];
+                    await Task.Delay(3500);
+                    Console.WriteLine(await window.Shell.ExecuteScriptAsync("document.body.innerText"));
+                    try {
+                        await WaitFor(() => first.Main != null && first.Main.Ready && second.Main != null && second.Main.Ready,
+                            "Board did not open both profiles.");
+                    } catch (TimeoutException) {
+                        foreach (var tab in window.Profiles.Values) {
+                            Console.Error.WriteLine("Panel {0}: {1}, visible={2}, opening={3}, error={4}, page={5}",
+                                tab.Profile.name, tab.Frame.Bounds, tab.Visible, tab.Opening, tab.Error,
+                                tab.Main == null ? "missing" : tab.Main.Notice ?? tab.Main.View.CoreWebView2.Source);
+                        }
+                        throw;
+                    }
+                    if (!first.Frame.Visible || !second.Frame.Visible || first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))
+                        throw new Exception("Panels are hidden or overlap.");
+                    if (!first.Extensions.Contains("Fixture addon") || second.Extensions.Contains("Fixture addon"))
+                        throw new Exception("Incorrect extension assignment: " + String.Join(", ", first.Extensions));
                     var firstView = first.Main.View;
                     exited[0] = new TaskCompletionSource<bool>();
                     first.Environment.BrowserProcessExited += (s, e) => exited[0].TrySetResult(true);
                     await firstView.ExecuteScriptAsync(
                         "localStorage.setItem('fixture', 'first'); document.querySelector('#draft').value='keep this draft';");
 
-                    tabControl.SelectedIndex = 1;
-                    await WaitFor(() => second.Main != null && second.Main.Ready, "Second profile did not load.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelectorAll('.expand')[1].click()");
+                    await WaitFor(() => !first.Frame.Visible && second.Frame.Visible, "Expand did not hide first panel.");
                     exited[1] = new TaskCompletionSource<bool>();
                     second.Environment.BrowserProcessExited += (s, e) => exited[1].TrySetResult(true);
                     var distinct = await second.Main.View.ExecuteScriptAsync(
                         "localStorage.getItem('fixture') === null && document.querySelector('#draft').value === ''");
                     if (distinct != "true") throw new Exception("Two profiles shared website state.");
 
-                    tabControl.SelectedIndex = 0;
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('.expand').click()");
+                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Board did not return.");
                     var intact = await firstView.ExecuteScriptAsync("document.querySelector('#draft').value === 'keep this draft'");
                     if (first.Main.View != firstView || intact != "true") throw new Exception("Tab switching lost the live draft.");
 
-                    var chrome = window.Controls.OfType<TableLayoutPanel>().Single();
-                    chrome.Controls.OfType<Button>().Single(button => button.Text == "Переименовать").PerformClick();
-                    var editor = window.Controls.OfType<FlowLayoutPanel>().Single();
-                    editor.Controls.OfType<TextBox>().Single().Text = "Renamed fixture";
-                    editor.Controls.OfType<Button>().Single(button => button.Text == "Сохранить").PerformClick();
-                    await WaitFor(() => first.Page.Text == "Renamed fixture", "The browser tab was not renamed.");
+                    await window.Shell.ExecuteScriptAsync(
+                        "document.querySelector('.name').click(); const input=document.querySelector('.rename');" +
+                        "input.value='Renamed fixture'; input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));");
+                    await WaitFor(() => first.Profile.name == "Renamed fixture", "The browser profile was not renamed.");
 
                     var pages = Directory.CreateDirectory(Path.Combine(root, "pages"));
+                    File.WriteAllText(Path.Combine(pages.FullName, "index.html"),
+                        "<!doctype html><main><h1>Fixture</h1><textarea>private draft</textarea></main>");
                     firstView.CoreWebView2.SetVirtualHostNameToFolderMapping(
                         "desk-smoke.example", pages.FullName, CoreWebView2HostResourceAccessKind.Deny);
                     firstView.CoreWebView2.Navigate("https://desk-smoke.example/index.html?private=fixture#fragment");
-                    await WaitFor(() => first.Page.Controls.OfType<Panel>().Any(panel => panel.Visible &&
-                        panel.Controls.OfType<ComboBox>().Any(box => box.Items.Count == 1)),
-                        "Matching credentials did not appear on the HTTPS page.");
-                    tabControl.SelectedIndex = 1;
-                    if (second.Page.Controls.OfType<Panel>().Any(panel => panel.Visible))
-                        throw new Exception("The credential widget carried over to another profile.");
+                    await WaitFor(() => first.Entries.Length == 1, "Missing HTTPS account.");
+                    if (second.Entries.Length != 0) throw new Exception("Account leaked across profiles.");
+                    await Task.Delay(300);
+                    if (await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article select option').length") != "1")
+                        throw new Exception("Incorrect login prompt count on board.");
+
+#if BROWSER_ONLY
+                    await WaitForShell(window, "!document.querySelector('#queue,#agents,#bridgeToggle,.pick,.codex,#relayPanel')");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=home]').click()");
+                    await WaitFor(() => firstView.CoreWebView2.Source == "about:blank", "Expected an empty home page.");
+#else
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=summary]').click()");
+                    await WaitFor(() => !first.Frame.Visible && !second.Frame.Visible, "Queue did not cover both WebViews.");
+                    await WaitForShell(window, "document.querySelector('#limit').value === '4'");
+                    var preview = await window.Shell.ExecuteScriptAsync("document.querySelector('#context').value");
+                    if (Desk.Decode<string>(preview) != "desk-smoke.example\n# Fixture")
+                        throw new Exception("Unexpected page excerpt in the Codex preview.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#closeQueue').click()");
+                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible && first.Entries.Length == 1,
+                        "Closing the queue did not restore both views and the sign-in controls.");
+
+                    File.WriteAllText(Path.Combine(pages.FullName, "other.html"),
+                        "<!doctype html><main><h1>Other</h1><textarea>other draft</textarea></main>");
+                    second.Main.View.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                        "other-smoke.example", pages.FullName, CoreWebView2HostResourceAccessKind.Deny);
+                    second.Main.View.CoreWebView2.Navigate("https://other-smoke.example/other.html");
+                    await WaitForShell(window, "document.querySelectorAll('.pick:enabled').length===2");
+                    await window.Shell.ExecuteScriptAsync("document.querySelectorAll('.pick').forEach(el=>el.click());"+
+                        "document.querySelector('#prepare').click()");
+                    await WaitForShell(window, "document.querySelectorAll('#sources textarea').length===2 && "+
+                        "!document.querySelector('#enqueue').disabled");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#tasks').value='fixture task';"+
+                        "document.querySelector('#enqueue').click()");
+                    await WaitForShell(window, "document.querySelectorAll('#jobs details').length===2 && "+
+                        "document.querySelector('#jobs').textContent.includes('Second fixture')");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#closeQueue').click()");
+                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Could not reopen panels.");
+                    await CheckRelay(window,first,second,pages.FullName);
+#endif
                 } finally {
                     window.Close();
                 }
@@ -76,7 +131,42 @@ namespace SwarmIt {
             var shutdown = Task.WhenAll(exited.Select(source => source.Task));
             if (await Task.WhenAny(shutdown, Task.Delay(15000)) != shutdown)
                 throw new TimeoutException("The tab browser still holds the fixture profiles.");
-            Console.WriteLine("PASS: lazy tabs, isolated state, retained draft, rename and HTTPS credential widget");
+            Console.WriteLine("PASS: side-by-side WebView2, profile extension, expand/restore, isolated state, retained draft, rename and HTTPS credential widget");
+        }
+
+#if !BROWSER_ONLY
+        // A local virtual host on both isolated test profiles, never a live chat session.
+        static async Task CheckRelay(BrowserWindow window,DeskTab first,DeskTab second,string root) {
+            var dir=Directory.CreateDirectory(Path.Combine(root,"c"));
+            var markup="<!doctype html><main><div data-message-author-role='user' data-message-id='old'>q</div>"+
+                "<div data-message-author-role='assistant' data-message-id='answer'>Fixture task</div></main>"+
+                "<textarea id='prompt-textarea'></textarea><button data-testid='send-button'>Send</button>"+
+                "<script>document.querySelector('button').onclick=()=>{const field=document.querySelector('textarea');"+
+                "const add=(role,text)=>{let node=document.createElement('div');node.dataset.messageAuthorRole=role;"+
+                "node.dataset.messageId='new-'+role;node.innerText=text;document.querySelector('main').append(node)};"+
+                "add('user',field.value);field.value='';add('assistant','Fixture result')};</script>";
+            File.WriteAllText(Path.Combine(dir.FullName,"fixture.html"),markup);
+            foreach(var tab in new[]{first,second}){
+                var core=tab.Main.View.CoreWebView2;
+                core.SetVirtualHostNameToFolderMapping("chatgpt.com",root,CoreWebView2HostResourceAccessKind.Deny);
+                core.Navigate("https://chatgpt.com/c/fixture.html");
+            }
+            await WaitForShell(window,"Array.from(document.querySelectorAll('.address')).every(n=>n.value.endsWith('/c/fixture.html')) && "+
+                "document.querySelectorAll('.pick:enabled').length===2");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#bridgeToggle').click();"+
+                "document.querySelector('#lead').selectedIndex=1;document.querySelector('#lead').dispatchEvent(new Event('change'));"+
+                "document.querySelector('#relayMode').value='task';document.querySelector('#relayMode').dispatchEvent(new Event('change'));"+
+                "document.querySelector('#relayRead').click()");
+            await WaitForShell(window,"document.querySelector('#relayText').value==='Fixture task'");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#relaySend').click()");
+            await WaitForShell(window,"document.querySelector('#relayText').value.includes('Fixture result')");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#relayInsert').click()");
+            await WaitForShell(window,"document.querySelector('#relayStatus').textContent.includes('Черновик')");
+            if(await first.Main.View.ExecuteScriptAsync("document.querySelector('textarea').value.includes('Fixture result')")!="true")
+                throw new Exception("Reply did not return to orchestrator.");
+            if(await second.Main.View.ExecuteScriptAsync("document.querySelector('textarea').value")!="\"\"")
+                throw new Exception("Unexpected content left in executor draft.");
+            Console.WriteLine("PASS: WebView2 relay completed one local round trip");
         }
 
         static async Task Check(Room first, Room second) {
@@ -130,11 +220,25 @@ namespace SwarmIt {
             }
         }
 
+#endif
         [STAThread]
         public static int Main() {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             int result = 1;
+#if BROWSER_ONLY
+            using (var first = new Form()) {
+                first.Shown += async (s, e) => {
+                    try {
+                        await CheckTabs(first);
+                        result = 0;
+                    } catch (Exception error) {
+                        Console.Error.WriteLine(error);
+                    } finally { first.Close(); }
+                };
+                Application.Run(first);
+            }
+#else
             using (var first = new Room(0))
             using (var second = new Room(1)) {
                 first.Shown += async (s, e) => {
@@ -153,6 +257,7 @@ namespace SwarmIt {
                 };
                 Application.Run(first);
             }
+#endif
             return result;
         }
     }

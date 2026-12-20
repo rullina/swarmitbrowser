@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SWARM IT · Мета-браузер</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="board.css">
+<!-- @full-only -->
+<script defer src="relay.js"></script>
+<!-- @end-full -->
+<script defer src="board.js"></script>
+</head>
+<body>
+<div id="top">
+<header>
+  <button id="sidebar" title="Показать или скрыть профили" data-icon="rail"></button>
+  <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
+  <h1>Доска</h1>
+  <!-- @full-only -->
+  <div id="selection" hidden>
+    <button id="prepare"></button>
+    <button id="resetPages" data-icon="close" title="Снять выбор страниц"></button>
+  </div>
+  <button id="bridgeToggle" aria-controls="relayPanel" aria-expanded="false">Мост чатов</button>
+  <button id="agents">Задачи Codex</button>
+  <!-- @end-full -->
+  <div id="sizes" role="group" aria-label="Панелей на доске">
+    <button data-size="1" data-icon="single" title="Один профиль">1</button>
+    <button data-size="2" data-icon="split" title="Две панели">2</button>
+    <button data-size="4" data-icon="grid" title="Четыре панели">4</button>
+    <button data-size="6" data-icon="six" title="Шесть панелей">6</button>
+  </div>
+  <nav>
+    <button id="prev" data-icon="left" title="Предыдущая страница"></button>
+    <span id="counter"></span>
+    <button id="next" data-icon="right" title="Следующая страница"></button>
+  </nav>
+</header>
+<!-- @full-only -->
+<section id="relayPanel" aria-label="Мост чатов" hidden>
+  <div id="relaySetup">
+    <label>Оркестратор<select id="lead"></select></label>
+    <label><span id="peerLabel">Исполнитель</span><select id="peer"></select></label>
+    <select id="relayStage" aria-label="Этап передачи" hidden>
+      <option value="final">Финальный · 15%</option>
+      <option value="draft">Предварительный · 20–30%</option>
+    </select>
+    <select id="relayPolicy" aria-label="Помощь модели">
+      <option value="hybrid">SWARM IT + Sol при ошибке</option>
+      <option value="local">Только SWARM IT</option>
+      <option value="model">Распределяет Sol</option>
+    </select>
+    <select id="relayMode" aria-label="Режим моста">
+      <option value="batch">Водонос v1 · команда</option>
+      <option value="task">Поручение</option>
+      <option value="reply">Возврат ответа</option>
+      <option value="handoff">Смена оркестратора</option>
+    </select>
+  </div>
+  <div id="relayDraft">
+    <input id="relayLink" aria-label="Ссылка на GitHub" placeholder="GitHub · ссылка на задачу или PR (необязательно)" spellcheck="false">
+    <textarea id="relayText" rows="3" maxlength="11000" placeholder="Напишите поручение или возьмите ответ из чата" aria-label="Сообщение между чатами"></textarea>
+    <div id="relayPreview" hidden></div>
+    <div id="relayInfo">
+      <label><input type="checkbox" id="relayAutoDraft"> Сводку в черновик</label>
+      <div id="relayStatus" role="status"></div>
+    </div>
+  </div>
+  <div class="relayActions">
+    <button id="relayPrompt">Подготовить промпт</button>
+    <button id="relayRead">Взять ответ</button>
+    <button id="relayPlan">Проверить пакет</button>
+    <button id="relayInsert">Вставить черновик</button>
+    <button id="relaySend">Отправить и ждать</button>
+    <button id="relayStop" hidden>Остановить ожидание</button>
+    <button id="relayReset" hidden>Следующий раунд</button>
+    <button id="relayAccept" hidden>Подтвердить смену</button>
+  </div>
+</section>
+<!-- @end-full -->
+</div>
+<aside>
+  <input id="filter" type="search" placeholder="Поиск профиля" aria-label="Поиск профиля">
+  <div id="profiles"></div>
+</aside>
+<main></main>
+<footer aria-label="Отдельные окна" hidden></footer>
+<div id="empty">Открываем профили…</div>
+<output hidden></output>
+<!-- @full-only -->
+<dialog id="queue">
+  <div class="queue-head"><h2>Задачи Codex</h2><button id="closeQueue" data-icon="close" title="Закрыть"></button></div>
+  <p id="instructions">Одна задача на строку. Codex CLI работает в режиме чтения.</p>
+  <textarea id="tasks" rows="4" placeholder="Например, составь список открытых вопросов" aria-label="Задачи"></textarea>
+  <section id="material" hidden>
+    <strong>Проверьте текст перед отправкой</strong>
+    <p>Каждая строка запускается отдельно для каждой страницы. Удалите личные данные.</p>
+    <div id="sources"></div>
+  </section>
+  <div class="queue-controls">
+    <label>Одновременно <input id="limit" type="number" min="1" max="8" value="3" required></label>
+    <span id="total" role="status"></span>
+    <button id="enqueue">Запустить</button>
+  </div>
+  <div id="feedback" role="status"></div>
+  <div id="history" hidden>
+    <div class="queue-controls">
+      <strong>Очередь</strong>
+      <select id="jobFilter" aria-label="Статус задачи">
+        <option value="all">Все</option><option value="active">В работе</option>
+        <option value="done">Готово</option><option value="failed">Ошибки</option>
+        <option value="cancelled">Отменены</option>
+      </select>
+      <button id="clearJobs">Очистить завершённые</button>
+    </div>
+    <div id="jobs"></div>
+  </div>
+</dialog>
+<!-- @end-full -->
+<template id="panel">
+  <article>
+    <div class="bar">
+      <button class="handle" draggable="true" data-icon="grip" title="Перетащить · Alt + стрелки"></button>
+      <img alt="">
+      <button class="name" title="Переименовать профиль"></button>
+      <button data-action="back" data-icon="left" title="Назад"></button>
+      <button data-action="forward" data-icon="right" title="Вперёд"></button>
+      <button data-action="reload" data-icon="reload" title="Обновить"></button>
+      <button data-action="home" data-icon="home" title="Домашняя страница"></button>
+      <input class="address" aria-label="Адрес" spellcheck="false" placeholder="Адрес">
+      <button class="addons" data-icon="addon" title="Расширения"></button>
+      <button data-action="close" data-icon="close" title="Закрыть временное окно" hidden></button>
+      <button class="expand" data-icon="expand" title="Развернуть"></button>
+    </div>
+    <div class="access">
+      <span class="hint"></span>
+      <!-- @full-only -->
+      <div class="codex">
+        <input type="checkbox" class="pick" title="Выбрать несколько страниц для Codex">
+        <button data-action="summary" title="Прочитать эту страницу для Codex" aria-label="Прочитать эту страницу для Codex">Codex</button>
+      </div>
+      <!-- @end-full -->
+      <select aria-label="Аккаунт"></select>
+      <button data-action="login" data-icon="copy">Логин</button>
+      <button data-action="password" data-icon="key">Пароль</button>
+      <button data-action="add" data-icon="plus" title="Добавить логин и пароль">Логин и пароль</button>
+    </div>
+    <div class="verification" role="status" hidden></div>
+    <div class="view"></div>
+  </article>
+</template>
+</body></html>

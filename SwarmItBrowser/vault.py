@@ -237,6 +237,13 @@ def restore(c, uid, archive):
     return {"count": len(data["items"])}
 
 
+def add_login(c, uid, site, login, password, totp=b"", note=""):
+    c.execute(
+        "INSERT INTO credentials(uid, site, site_key, login, password_enc, totp_enc, note, created) VALUES(?,?,?,?,?,?,?,?)",
+        (uid, site, normalize_site(site), login, encrypt_secret(password), totp, note, int(time.time())),
+    )
+
+
 def apply(store, data: dict, field, error_cls) -> dict:
     action = data.get("action")
     uid = field(data, "id", 32, True)
@@ -335,10 +342,7 @@ def apply(store, data: dict, field, error_cls) -> dict:
             else:
                 if not pw:
                     raise error_cls("Введите пароль.")
-                c.execute(
-                    "INSERT INTO credentials(uid, site, site_key, login, password_enc, totp_enc, note, created) VALUES(?,?,?,?,?,?,?,?)",
-                    (uid, site, site_key, login, encrypt_secret(pw), totp_enc_new or b"", note, int(time.time())),
-                )
+                add_login(c, uid, site, login, pw, totp_enc_new or b"", note)
             return {"credentials": list_public(c, uid)}
 
     raise error_cls("Неизвестная команда.")

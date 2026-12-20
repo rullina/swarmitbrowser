@@ -85,11 +85,11 @@ function updateDynamicLogo(live) {
 }
 
 function renderChatDock() {
-  const live = state.profiles.filter(p => !p.archived && p.chat_status?.state);
+  const live = state.profiles.filter(p => !p.archived && (p.running || p.chat_status?.state));
   updateDynamicLogo(live);
   // Fire one-shot toast on notable transitions
   for (const p of live) {
-    const cur = p.chat_status.state;
+    const cur = p.chat_status?.state;
     const prev = prevChatStates.get(p.id);
     if (prev && prev !== cur) {
       if (prev === 'generating' && cur === 'done') message(`${p.name} · ${chatMeta(cur).label}`);
@@ -109,16 +109,16 @@ function renderChatDock() {
 
   // Sort: done & limit & generating first
   const order = { done: 0, limit: 1, generating: 2, login: 3, idle: 4 };
-  live.sort((a, b) => (order[a.chat_status.state] ?? 9) - (order[b.chat_status.state] ?? 9) || (a.number || 0) - (b.number || 0));
+  live.sort((a, b) => (order[a.chat_status?.state] ?? 9) - (order[b.chat_status?.state] ?? 9) || (a.number || 0) - (b.number || 0));
 
   root.replaceChildren(...live.map(p => {
-    const st = p.chat_status.state;
-    const label=chatLabel(p);
+    const st = p.chat_status?.state || 'browser';
+    const label = st === 'browser' ? 'Браузер' : chatLabel(p);
     const btn = make('button', 'chat-chip ' + st);
     btn.title = `${p.name} · ${label} · Перейти к окну профиля`;
     const face=make('span','chip-face');
     face.innerHTML=mascotSvg(p.mascot,p.color,18);
-    btn.append(face,make('span', '', `${p.character || p.name} · ${label}`));
+    btn.append(face, make('span', '', chatMeta(st)?.icon || '▣'), make('span', '', `${p.name} · ${label}`));
     btn.dataset.focusKey='dock-'+p.id;
     btn.onclick = () => focusProfile(p);
     return btn;

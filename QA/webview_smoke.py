@@ -6,6 +6,9 @@ from pathlib import Path
 import secrets
 import shutil
 import subprocess
+import sys
+
+from browser_edition import BROWSER, SOURCE, stage
 from tempfile import TemporaryDirectory
 import threading
 
@@ -33,6 +36,18 @@ class FixtureBroker(BaseHTTPRequestHandler):
         action = data["action"]
         if action == "roster":
             result = {"profiles": self.server.profiles}
+        elif action == "jobs":
+            result = {"jobs": [], "limit": 4}
+        elif action == "enqueue":
+            expected = [{"label": "Renamed fixture", "text": "desk-smoke.example\n# Fixture"},
+                        {"label": "Second fixture", "text": "other-smoke.example\n# Other"}]
+            if data.get("sources") != expected or data.get("tasks") != ["fixture task"]:
+                return self.send_body(400, b"{}", "application/json")
+            self.server.checked_batch = True
+            result = {"jobs": [{"id": str(i), "label": s["label"], "state": "done",
+                                "task": "fixture task", "result": "ok"} for i, s in enumerate(expected)], "limit": 4}
+        elif action == "extensions":
+            result = {"extensions": [self.server.addon] if data["profile_id"] == self.server.profiles[0]["id"] else []}
         elif action == "route":
             result = {"proxy": "http://127.0.0.1:1"}
         elif action == "rename":
@@ -40,6 +55,8 @@ class FixtureBroker(BaseHTTPRequestHandler):
             if data["profile_id"] != profile["id"] or data["revision"] != profile["revision"]:
                 return self.send_body(400, b"{}", "application/json")
             profile.update(name=data["name"], revision=profile["revision"] + 1)
+            if self.server.multi:
+                profile["home"] = ""
             result = {key: profile[key] for key in ("name", "revision")}
         elif action == "credentials":
             first = data["profile_id"] == self.server.profiles[0]["id"]
@@ -55,10 +72,22 @@ def main():
     if os.name != "nt":
         raise SystemExit("Requires Windows x64 with .NET Framework 4.8 and WebView2 Runtime.")
     qa = Path(__file__).resolve().parent
-    src = qa.parent / "SwarmItBrowser" / "Windows"
+    multi = "--browser-only" in sys.argv
+    if multi:
+        stage()
+    src = (BROWSER if multi else SOURCE) / "Windows"
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     with TemporaryDirectory(prefix="SwarmIt-WebView2-") as folder:
-        work = Path(folder)
+        work = Path(folder) / "Windows"
+        work.mkdir()
+        shutil.copytree(src.parent / "desk", work.parent / "desk")
+        addon = work / "addon"
+        addon.mkdir()
+        (addon / "manifest.json").write_text(json.dumps({
+            "manifest_version": 3, "name": "Fixture addon", "version": "1.0",
+            "content_scripts": [{"matches": ["http://127.0.0.1/*"], "js": ["fixture.js"]}]
+        }))
+        (addon / "fixture.js").write_text("document.body.dataset.extension = 'yes';")
         app = work / "PaneSmoke.exe"
         for name in ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll",
                      "WebView2Loader.dll"):
@@ -66,14 +95,18 @@ def main():
         shutil.copyfile(src / "SwarmDesk.exe.config", work / "PaneSmoke.exe.config")
         subprocess.run([
             str(compiler), "/nologo", "/codepage:65001", "/target:exe", "/platform:x64",
+            *(["/define:BROWSER_ONLY"] if multi else []),
             "/main:SwarmIt.PaneSmoke", "/out:" + app.name,
             "/win32manifest:" + str(src / "SwarmDesk.exe.manifest"),
             "/r:System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll,System.Web.dll",
             "/r:Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.WinForms.dll",
-            str(src / "SwarmDesk.cs"), str(qa / "PaneSmoke.cs")
+            str(SOURCE / "Windows/SwarmDesk.cs"), str(qa / "PaneSmoke.cs")
         ], cwd=work, timeout=60, check=True)
         with ThreadingHTTPServer(("127.0.0.1", 0), FixtureBroker) as broker:
             origin = f"http://127.0.0.1:{broker.server_port}"
+            broker.addon = str(addon)
+            broker.multi = multi
+            broker.checked_batch = False
             broker.key = secrets.token_urlsafe(32)
             broker.profiles = [
                 {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft", "character": ""}
@@ -84,6 +117,8 @@ def main():
             try:
                 env = {**os.environ, "SWARMIT_DESK_KEY": broker.key, "SWARMIT_DESK_URL": origin + "/desk"}
                 subprocess.run([str(app)], cwd=work, env=env, timeout=120, check=True)
+                if broker.checked_batch == multi:
+                    raise RuntimeError("Missing or mixed board excerpts.")
                 if broker.profiles[0]["name"] != "Renamed fixture":
                     raise RuntimeError("Native workspace did not send the profile rename to the broker.")
             finally:

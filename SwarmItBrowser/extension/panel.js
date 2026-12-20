@@ -11,7 +11,9 @@ function showToast(msg) {
 let currentProfile, templates=[];
 function paint(p) {
   currentProfile=p;
+  // @full-only
   if($("copybar"))paintCopies();
+  // @end-full
   const color = p.color || "#1fa376";
   const bg = p.bg || "#e6f7f1";
   $("hero").style.background = `linear-gradient(135deg, ${bg}, #ffffff)`;
@@ -21,16 +23,20 @@ function paint(p) {
   $("name").textContent = `${p.name || "Профиль"}`;
   const bits = [p.character && p.character !== p.name ? p.character : p.mascot_name, p.proxy_label, p.sub_date ? "до " + p.sub_date : ""].filter(Boolean);
   $("sub").textContent = bits.join(" · ") || "SwarmIt Browser";
+  // @full-only
   if (!$("fiveVal")) return;
   $("fiveVal").textContent = p.five == null ? "—" : p.five + "%";
   $("fiveBar").value = p.five ?? 0;
   $("weekVal").textContent = p.week == null ? "—" : p.week + "%";
   $("weekBar").value = p.week ?? 0;
+  // @end-full
 }
 
 $("openGithub").onclick = () => chrome.tabs.create({ url: "https://github.com/login" });
+// @full-only
 $("openUsage").onclick = () => chrome.tabs.create({ url: "https://chatgpt.com/codex/settings/usage" });
 $("openChat").onclick = () => chrome.tabs.create({ url: "https://chatgpt.com/" });
+// @end-full
 $("openIp").onclick = () => chrome.tabs.create({ url: "https://api64.ipify.org/" });
 $("openSidepanel")?.addEventListener("click", async () => {
   try {
@@ -69,6 +75,7 @@ syncProfile();
 if ($("fiveVal")) setInterval(syncProfile, 30000);
 document.addEventListener("visibilitychange", syncProfile);
 
+// @full-only
 // Copies only the explicit text of a button. No content script, paste or send.
 function paintCopies(){
   const target=$('copybar');
@@ -96,3 +103,4 @@ if($('copybar')){
     });
   };
 }
+// @end-full

@@ -21,11 +21,16 @@ import vault
 from chat_state import PRIORITY
 
 PORT = 38746
+# @full-only
 USAGE_PAGE = "https://chatgpt.com/codex/settings/usage"
+# @end-full
 GITHUB_PAGE = "https://github.com/login"
 TEMPLATE = APP_DIR / "extension"
-EXT_ASSETS = ("watch.js", "worker.js", "parse.js", "badge.js",
-              "chat_status.js", "popup.html", "panel.js", "sidepanel.html",
+EXT_ASSETS = (
+              # @full-only
+              "watch.js", "parse.js", "chat_status.js",
+              # @end-full
+              "worker.js", "badge.js", "popup.html", "panel.js", "sidepanel.html",
               "newtab.html", "newtab.js", "ext.css", "login_totp.js", "site_credentials.js")
 
 
@@ -47,6 +52,40 @@ def login_page(url):
         parts.path == start or parts.path.startswith(start + "/")
         for start in LOGIN_ROUTES.get(parts.netloc, ())
     )
+
+
+def profile_extensions(folder: Path) -> list[str]:
+    """Mirror enabled, installed MV3 packages from this profile's Default directory."""
+    default = folder / "Default"
+    if default.resolve() != folder.resolve() / "Default":
+        return []
+    settings = {}
+    for filename in ("Preferences", "Secure Preferences"):
+        path = default / filename
+        if not path.is_file() or path.is_symlink():
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        settings.update(data.get("extensions", {}).get("settings", {}))
+    paths = []
+    for key, entry in settings.items():
+        if not re.fullmatch("[a-p]{32}", key) or not isinstance(entry, dict):
+            continue
+        if entry.get("location") != 1 or entry.get("state", 1) != 1 or entry.get("disable_reasons"):
+            continue
+        relative = Path(entry.get("path") or "")
+        if len(relative.parts) != 2 or relative.parts[0] != key or not re.fullmatch(r"[0-9._]+", relative.name):
+            continue
+        package = default / "Extensions" / relative
+        manifest = package / "manifest.json"
+        if not manifest.is_file() or manifest.resolve() != folder.resolve() / "Default" / "Extensions" / relative / "manifest.json":
+            continue
+        try:
+            meta = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if meta.get("manifest_version") == 3 and "theme" not in meta:
+            paths.append(str(package.resolve()))
+    return paths
 
 
 def extension_origin(target: Path) -> str:
@@ -146,7 +185,9 @@ def write_extension_files(target: Path, row, code: str) -> None:
             (staging / name).write_text(text, encoding="utf8")
         ui = TEMPLATE.parent / "ui"
         shutil.copyfile(ui / "faces.js", staging / "faces.js")
+        # @full-only
         shutil.copyfile(TEMPLATE.parent / "desk" / "prompts.js", staging / "prompts.js")
+        # @end-full
         face = m["id"]
         if face in characters.FILES:
             sizes = characters.FILES[face]
@@ -347,7 +388,10 @@ def handle_site_credentials(store, data, origin):
         return site_credentials(c, profile["id"], scope)
 
 
-ROUTES = {"/snapshot": accept, "/profile": handle_profile, "/chat_status": handle_chat_status,
+ROUTES = {"/profile": handle_profile,
+          # @full-only
+          "/snapshot": accept, "/chat_status": handle_chat_status,
+          # @end-full
           "/login_totp": handle_login_totp, "/site_credentials": handle_site_credentials}
 
 

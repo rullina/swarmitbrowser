@@ -9,6 +9,9 @@ import identity
 import characters
 import proxy_book
 import taskbar
+# @full-only
+from orchestrator import TaskQueue, suggest_routes
+# @end-full
 import usage
 import rooms
 import vault
@@ -44,7 +47,13 @@ for _portrait, _sizes in characters.FILES.items():
         _file = f"avatars/{_size}/{_portrait}.png"
         ASSETS["/" + _file] = (_file, "image/png")
 IP_PAGE = proxy_book.IP_PAGE
+DEFAULT_COMPACT = False
+TEMPLATE_HOME = ""
+# @full-only
+DEFAULT_COMPACT = True
 CHATGPT_LOGIN = "https://chatgpt.com/auth/login"
+TEMPLATE_HOME = CHATGPT_LOGIN
+# @end-full
 GITHUB_HOME = "https://github.com/"
 CLOSED = "Сначала закройте все окна этого профиля и дождитесь остановки браузера."
 
@@ -219,6 +228,10 @@ def _migrate_profiles(c):
     legacy_names = not c.execute("SELECT 1 FROM sqlite_master WHERE name='unique_character_slot'").fetchone()
     if legacy_names:
         c.execute("DROP INDEX IF EXISTS unique_character_letter")
+    index = c.execute("SELECT sql FROM sqlite_master WHERE name='unique_character_slot'").fetchone()
+    upgrade_names = not index or "Тони" not in index["sql"]
+    if upgrade_names:
+        c.execute("DROP INDEX IF EXISTS unique_character_slot")
     rows = c.execute("SELECT id, number, color, mascot, character, name, namekey FROM profiles ORDER BY created, rowid").fetchall()
     seen = set()
     initials = {characters.slot(r["character"]) for r in rows if r["character"]}
@@ -237,8 +250,8 @@ def _migrate_profiles(c):
             changed = True
         seen.add(num)
         nick = r["character"]
-        if nick == "Файтер":
-            nick = "Тайлер"
+        if nick in ("Файтер", "Энтони"):
+            nick = "Тайлер" if nick == "Файтер" else "Тони"
             changed = True
         if not nick:
             nick, face = characters.first_free(initials, mas)
@@ -258,7 +271,9 @@ def _migrate_profiles(c):
         if changed:
             c.execute("UPDATE profiles SET number=?, color=?, mascot=?, character=? WHERE id=?",
                       (num, col, mas, nick, r["id"]))
-        if legacy_names and (r["name"] == f"ChatGPT {num}" or (r["name"] == "Файтер" and nick == "Тайлер")):
+        old_default = (nick, r["name"]) in {("Лизок", "Резок"), ("Тони", "Энтони"), ("Тони", "Тони · инженер")}
+        numbered = r["name"] == f"ChatGPT {num}" or (r["name"] == "Файтер" and nick == "Тайлер")
+        if (upgrade_names and old_default) or (legacy_names and numbered):
             names.discard(r["namekey"])
             name = characters.profile_name(nick, names)
             key = name.casefold()
@@ -266,7 +281,7 @@ def _migrate_profiles(c):
             names.add(key)
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS unique_profile_number ON profiles(number) WHERE number>0")
     c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unique_character_slot
-                 ON profiles(CASE character WHEN 'Тайлер' THEN 'Ф' ELSE substr(character,1,1) END)
+                 ON profiles(CASE character WHEN 'Тайлер' THEN 'Ф' WHEN 'Тони' THEN 'Э' ELSE substr(character,1,1) END)
                  WHERE character!=''""")
 
 
@@ -283,6 +298,9 @@ class Profiles:
         self.chats = ChatState()
         self.layouts = Workspaces(self, field, Problem)
         self.book = proxy_book.ProxyBook(self, proxy_address, field, Problem)
+        # @full-only
+        self.tasks = TaskQueue()
+        # @end-full
         self.groups_process = None
         self.groups_lock = threading.Lock()
         with self.tx() as c:
@@ -393,7 +411,7 @@ class Profiles:
         return dict(next_character=dict(name=nick, label=label, mascot=face, number=number),
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
                     proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
-                    compact=bool(prefs.get("compact", 1)),
+                    compact=bool(prefs.get("compact", DEFAULT_COMPACT)),
                     mascots=identity.MASCOTS, palette=identity.PALETTE, character_colors=identity.CHARACTER_COLORS)
 
     def _valid_color(self, raw: str) -> str:
@@ -459,7 +477,7 @@ class Profiles:
                 if template or (action == "update" and src["github_template"]):
                     home = GITHUB_HOME
                 elif selected_template:
-                    home = CHATGPT_LOGIN
+                    home = TEMPLATE_HOME
                 else:
                     home = start_page(field(data, "home", 2048))
                 fields = (name, name.casefold(), engine, proxy, home, collection, note, tags)
@@ -526,7 +544,7 @@ class Profiles:
         synced = action != "update" or usage.sync_extension_if_exists(self, uid)
         return dict(id=uid, copied=copied, synced=synced)
 
-    def run(self, payload, check, link=None):
+    def run(self, payload, check, link=None, *, standalone=False):
         with self.tx() as c:
             p = self.resolve(c, payload, allow_running=bool(link))
             if p["archived"] and not (p["github_template"] and link == usage.GITHUB_PAGE):
@@ -554,7 +572,7 @@ class Profiles:
             pref = c.execute("SELECT value FROM ui_settings WHERE key='compact'").fetchone()
             args = browser_args(exe, folder, route, link or p["home"], check,
                                 extension_dir=addon_dir, engine=p["engine"],
-                                compact=not link and (pref is None or bool(pref[0])))
+                                compact=not standalone and not link and (DEFAULT_COMPACT if pref is None else bool(pref[0])))
             proc = self.runner(args)
             if link and already_running:
                 threading.Thread(target=proc.wait, daemon=True).start()
@@ -608,8 +626,10 @@ class Profiles:
         if account_template_id and template_id:
             raise Problem("Выберите один шаблон.")
         chatgpt = vault.normalize_site(site) == "chatgpt.com"
-        home = (CHATGPT_LOGIN if account_template_id else
-                start_page(field(data, "home", 2048)) or (CHATGPT_LOGIN if chatgpt else "https://chatgpt.com/"))
+        home = TEMPLATE_HOME if account_template_id else start_page(field(data, "home", 2048))
+        # @full-only
+        home = home or (CHATGPT_LOGIN if chatgpt else "https://chatgpt.com/")
+        # @end-full
         if data.get("copy_session"):
             raise Problem("Шаблон передаёт только закладки.")
 
@@ -840,7 +860,7 @@ class Profiles:
     def open_workspace(self, **options):
         with self.groups_lock:
             if self.groups_process is not None and self.groups_process.poll() is None:
-                raise Problem("Вкладки или группы уже открыты. Закройте текущее окно для смены режима.")
+                raise Problem("Доска или группы уже открыты. Закройте текущее окно для смены режима.")
             process = rooms.launch(self, Problem, proxy_address, **options)
             self.groups_process = process
             threading.Thread(target=process.wait, daemon=True).start()
@@ -850,20 +870,54 @@ class Profiles:
         if not isinstance(data, dict):
             raise ValueError()
         action = data.get("action")
+        # @full-only
+        if action == "relay_plan":
+            try:
+                return {"value": suggest_routes(data.get("text"), data.get("team"))}
+            except RuntimeError as exc:
+                raise Problem(str(exc)) from None
+        if action in ("enqueue", "jobs", "retry", "clear", "cancel"):
+            try:
+                return self.tasks.request(data)
+            except ValueError as exc:
+                raise Problem(str(exc) or "Проверьте задачи и число агентов.") from None
+        # @end-full
         if action == "roster":
             with self.tx(write=False) as c:
-                rows = c.execute("""SELECT id,name,revision,home,character FROM profiles
-                                    WHERE archived=0 ORDER BY number""")
-                return {"profiles": [dict(row) for row in rows]}
+                rows = c.execute("""SELECT id,name,revision,home,character,mascot,pid FROM profiles
+                                    WHERE archived=0 ORDER BY number""").fetchall()
+            running = {r["id"] for r in rows if self.alive(r["pid"])}
+            status = self.chats.snapshot(running)
+            profiles = []
+            for row in rows:
+                item = dict(row)
+                del item["pid"]
+                item["running"] = row["id"] in running
+                item["state"] = status.get(row["id"], {}).get("state") if item["running"] else None
+                profiles.append(item)
+            result = {"profiles": profiles}
+            # @full-only
+            result["outstanding"] = self.tasks.outstanding
+            # @end-full
+            return result
         uid = field(data, "profile_id", 32, True)
         if not re.fullmatch("[a-f0-9]{32}", uid):
             raise ValueError()
-        with self.tx(write=action in ("rename", "limits")) as c:
+        if action == "external":
+            with self.tx(write=False) as c:
+                profile = self.resolve(c, {"id": uid, "revision": data.get("revision")}, allow_running=True)
+            if self.alive(profile["pid"]):
+                return self.layouts.perform({"action": "layout_focus", "id": uid})
+            return self.run({"id": uid, "revision": profile["revision"]}, False, standalone=True)
+        with self.tx(write=action in ("rename", "limits", "add_login")) as c:
             profile = c.execute("SELECT * FROM profiles WHERE id=? AND archived=0", (uid,)).fetchone()
             if not profile:
-                raise Problem("Профиль недоступен. Обновите вкладки.")
+                raise Problem("Профиль недоступен. Обновите доску.")
+            if action == "extensions":
+                return {"extensions": usage.profile_extensions(self.folder(uid))}
             if action == "route":
                 return {"proxy": self.book.route(c, profile["proxy"])}
+            # @full-only
             if action == "limits":
                 five, week = usage.validate(data)
                 if five is None and week is None:
@@ -871,6 +925,23 @@ class Profiles:
                 c.execute("""INSERT INTO readings(uid,five,week,stamp,source) VALUES(?,?,?,?,'webview')
                              ON CONFLICT(uid) DO UPDATE SET five=excluded.five,week=excluded.week,
                              stamp=excluded.stamp,source=excluded.source""", (uid, five, week, int(time.time())))
+                return {}
+            # @end-full
+            if action == "add_login":
+                if set(data) != {"action", "profile_id", "url", "login", "password"}:
+                    raise ValueError()
+                url = usage.site_credential_url(data["url"])
+                site = "https://" + urlsplit(url).netloc
+                if len(site) > 200:
+                    raise ValueError()
+                login = field(data, "login", 254, True)
+                password = data["password"]
+                if not isinstance(password, str) or not 1 <= len(password) <= 512:
+                    raise Problem("Введите пароль длиной до 512 символов.")
+                if c.execute("SELECT 1 FROM credentials WHERE uid=? AND site_key=? AND login=?",
+                             (uid, vault.normalize_site(site), login)).fetchone():
+                    raise Problem("Логин уже сохранён. Измените пароль в менеджере профилей.")
+                vault.add_login(c, uid, site, login, password)
                 return {}
             if action == "credentials":
                 if ("id" in data) != ("field" in data):
@@ -899,14 +970,19 @@ class Profiles:
         if not isinstance(data, dict):
             raise Problem("Неверная команда.")
         action = data.get("action")
+        # @full-only
         if action == "open_groups":
             return self.open_workspace()
+        # @end-full
         if action in ("proxy_new", "proxy_update", "proxy_remove", "proxy_test"):
             return self.book.perform(action, data)
-        if action in ("usage_save", "usage_setup", "usage_off"):
+        if action in ("usage_setup", "usage_off"):
             return usage.apply(self, data, Problem)
         if isinstance(action, str) and action.startswith("layout_"):
             return self.layouts.perform(data)
+        # @full-only
+        if action == "usage_save":
+            return usage.apply(self, data, Problem)
         if action == "other_limits":
             with self.tx() as c:
                 row = self.resolve(c, data, allow_running=True)
@@ -922,6 +998,7 @@ class Profiles:
                     else:
                         raise Problem("Введите целый остаток от 0 до 100%.")
             return {}
+        # @end-full
         if action in ("set_rofl","set_compact"):
             key = action[4:]
             if type(data.get("enabled")) is not bool:
@@ -954,8 +1031,12 @@ class Profiles:
             return self.bulk_action(data)
         if action == "export_backup":
             return self.export_backup()
-        if action in ("github", "dashboard"):
-            return self.run(data, False, usage.GITHUB_PAGE if action == "github" else usage.USAGE_PAGE)
+        # @full-only
+        if action == "dashboard":
+            return self.run(data, False, usage.USAGE_PAGE)
+        # @end-full
+        if action == "github":
+            return self.run(data, False, usage.GITHUB_PAGE)
         if action == "list":
             return self.listing()
         if action in ("create", "copy", "update"):
@@ -1106,7 +1187,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         try:
             size = int(self.headers["Content-Length"])
-            if not 0 < size <= 4096:
+            if not 0 < size <= 262144:
                 return self.reply(413)
             payload = json.loads(self.rfile.read(size).decode("utf-8"))
             result = self.server.store.browser_request(payload)
@@ -1179,6 +1260,10 @@ def main():
                 workspace_open = groups is not None and groups.poll() is None
                 uses_relay = panel.store.book.relays.servers and any(
                     panel.store.alive(row["pid"]) for row in rows)
+                # @full-only
+                if panel.store.tasks.running:
+                    workspace_open = True
+                # @end-full
                 if not workspace_open and not uses_relay:
                     break
             panel.handle_request()

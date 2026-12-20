@@ -32,7 +32,7 @@ const act=async (url,o)=>{
    assert(payload.proxy.includes('://'));assert(payload.engine);
    assert(!Object.hasOwn(payload,'character'));
    if (payload.action==='copy')assert.equal(payload.id,1);
-   list.push({...payload,name:payload.name || 'Резок',id:++serial,number:serial,revision:1,usage:{},archived:!!payload.github_template});resp={id:serial};
+   list.push({...payload,name:payload.name || 'Лизок',id:++serial,number:serial,revision:1,usage:{},archived:!!payload.github_template});resp={id:serial};
  }else if(payload.action==='usage_save'){
     list.find(x=>x.id===payload.id).usage={five:payload.five,week:payload.week,stamp:Date.now()/1000,source:'manual'};
  }else if(payload.action==='proxy_new'){
@@ -50,7 +50,7 @@ const context={
 };
 const testScript=String.raw`
 (async()=>{
- await refresh(true);assert(!nodes.welcome.hidden);
+ await refresh(true);assert(!nodes.welcome.hidden);assert(nodes.swarmHud.hidden);
  nodes.first.onclick();assert(nodes.editor.open);
  assert.equal(nodes.character,undefined);
  assert.equal(nodes.profileTags.value,'');
@@ -60,6 +60,33 @@ const testScript=String.raw`
  assert.equal(nodes.total.textContent,1);assert.equal(nodes.rows.children.length,1);
  assert.equal(state.profiles[0].proxy,'socks5://192.0.2.7:1080');
  assert.equal(nodes.editor.open,false);
+ assert(nodes.welcome.hidden && !nodes.swarmHud.hidden);
+ assert.match(nodes.toast.textContent,/Открыть доску/);
+ const originalFetch=fetch, launches=[];
+ fetch=(url,opts)=>{
+   if(JSON.parse(opts.body).action!=='open_browser')return originalFetch(url,opts);
+   return new Promise(resolve=>launches.push(resolve));
+ };
+ const opening=nodes.openBrowser.onclick();
+ assert.equal(nodes.openBrowser.getAttribute('aria-busy'),'true');
+ assert.equal(nodes.boardLabel.textContent,'Открываем…');
+ await refresh(true);
+ assert(nodes.openBrowser.disabled);
+ await nodes.openBrowser.onclick();
+ assert.equal(launches.length,1);
+ launches.shift()({status:400,ok:false,json:async()=>({error:'Проверьте WebView2'})});
+ await opening;
+ assert(!nodes.boardError.hidden && !nodes.openBrowser.disabled);
+ assert.equal(nodes.boardErrorText.textContent,'Проверьте WebView2');
+ assert.equal(nodes.boardLabel.textContent,'Открыть доску');
+ const retry=nodes.openBrowser.onclick();
+ assert(nodes.boardError.hidden);
+ launches.shift()({status:200,ok:true,json:async()=>({})});
+ await retry;
+ assert.equal(nodes.openBrowser.getAttribute('aria-busy'),'false');
+ assert(!nodes.openBrowser.disabled && nodes.boardError.hidden);
+ assert.match(nodes.toast.textContent,/отдельном окне/);
+ fetch=originalFetch;
  const letter=nodes.rows.children[0].byClass('id-cell').byClass('id-text').byClass('id-title').byClass('num-pill');
  assert.match(letter.textContent,/^[А-ЯЁA-Z]$/);
  const tools=nodes.rows.children[0].byClass('tools').children;
@@ -164,6 +191,6 @@ const testScript=String.raw`
  assert.equal(pendingReads.length,1);
  pendingReads.shift()('fresh');await first;
  assert.deepEqual(applied,['fresh']);
- return 'OK: refresh, unread logo, mode, selection,  proxies, usage bars, extension form, new, edit form, pasted proxy parsing, copy dialog, search, archive, restore.'
+ return 'OK: first board launch, retry, refresh, unread logo, mode, selection,  proxies, usage bars, extension form, new, edit form, pasted proxy parsing, copy dialog, search, archive, restore.'
 })()`;
 vm.runInNewContext(['mascots','faces','refresh','status','ui','vault'].map(f=>fs.readFileSync('ui/'+f+'.js','utf8')).join('\n')+'\n'+testScript,context).then(console.log).catch(e=>{console.error(e);process.exitCode=1});

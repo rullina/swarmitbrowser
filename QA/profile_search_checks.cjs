@@ -1,0 +1,36 @@
+module.exports = async function(page,assert,profiles,send,last) {
+  const search = page.locator('#filter');
+  const match = page.locator('#profiles .match');
+  if (await search.isVisible()) await page.click('#sidebar');
+  const active = await page.locator('article.active').getAttribute('data-id');
+  // Russian layout emits the letter Л on the physical K key.
+  await page.dispatchEvent('body','keydown',{code:'KeyK',key:'л',ctrlKey:true,bubbles:true});
+  assert.ok(await search.evaluate(node=>node===document.activeElement));
+  await page.keyboard.insertText('т');
+  assert.equal(await match.innerText(),'Тайлер');
+  await search.press('ArrowDown');
+  assert.equal(await match.innerText(),'Тейт');
+  await send({type:'roster',profiles:profiles.map(p=>p.id==='10'?{...p,state:'done'}:p)});
+  assert.equal(await match.innerText(),'Тейт');
+  assert.equal(await page.locator('article.active').getAttribute('data-id'),active);
+  await search.press('ArrowUp');
+  await search.press('Enter');
+  assert.equal(await page.locator('article.active').getAttribute('data-id'),'5');
+  await page.keyboard.press('Control+k');
+  await search.fill('НЕСУЩЕСТВУЮЩИЙ');
+  assert.ok(await page.locator('#profiles .no-match').isVisible());
+  await search.press('Enter');
+  assert.equal(await page.locator('article.active').getAttribute('data-id'),'5');
+  await search.press('Escape');
+  assert.equal(await search.inputValue(),'');
+  assert.equal(await page.locator('#profiles .person').count(),profiles.length);
+  await search.fill('серега');
+  assert.equal(await match.innerText(),'Серёга');
+  await search.fill('ярик');
+  await search.press('Enter');
+  assert.equal((await last('external')).id,'11');
+  await page.keyboard.press('Control+k');
+  await search.press('Escape');
+  await search.press('Escape');
+  await send({type:'roster',profiles});
+};

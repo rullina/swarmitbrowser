@@ -1,4 +1,5 @@
 """Package the Windows manager, desktop assets, and portable Chromium."""
+import argparse
 import hashlib
 import os
 from pathlib import Path, PurePosixPath
@@ -10,8 +11,7 @@ from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import ZipFile
 
-ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "SwarmItBrowser"
+from browser_edition import ROOT, SOURCE, BROWSER, stage
 OUTPUT = ROOT / "QA" / "output"
 CHROMIUM_VERSION = "159.0.8154.58-1.1"
 CHROMIUM_ARCHIVE = f"ungoogled-chromium_{CHROMIUM_VERSION}_windows_x64"
@@ -50,7 +50,14 @@ def bundle_chromium(package):
 def main():
     if os.name != "nt" or sys.maxsize <= 2**32:
         raise SystemExit("Build using 64-bit Python on Windows.")
-    native = SOURCE / "Windows"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--browser-only", action="store_true")
+    browser_only = parser.parse_args().browser_only
+    if browser_only:
+        stage()
+    source = BROWSER if browser_only else SOURCE
+    name = "SwarmItMulti" if browser_only else "SwarmItBrowser"
+    native = source / "Windows"
     subprocess.run(
         [str(Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"), "/d", "/c", r".\Build.cmd"],
         cwd=native, check=True,
@@ -58,14 +65,15 @@ def main():
     dist = OUTPUT / "dist"
     subprocess.run([
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed",
-        "--name", "SwarmItBrowser", "--icon", str(SOURCE / "ui" / "taskbar.ico"),
+        "--name", name, "--icon", str(source / "ui" / "taskbar.ico"),
         "--specpath", str(OUTPUT), "--distpath", str(dist), "--workpath", str(OUTPUT / "build"),
-        str(SOURCE / "polka.py"),
+        *(["--exclude-module", "orchestrator"] if browser_only else []),
+        str(source / "polka.py"),
     ], check=True)
 
-    package = dist / "SwarmItBrowser"
+    package = dist / name
     for folder in ("ui", "desk", "extension"):
-        shutil.copytree(SOURCE / folder, package / folder)
+        shutil.copytree(source / folder, package / folder)
     bundle_chromium(package)
     windows = package / "Windows"
     windows.mkdir()
@@ -75,6 +83,10 @@ def main():
         "LICENSE-WebView2.txt", "NOTICE-WebView2.txt",
     ):
         shutil.copy2(native / name_in, windows / name_in)
+
+    if browser_only:
+        shutil.copy2(ROOT / "Docs" / "MULTI.md", package / "README.md")
+        return
 
     demos = package / "Preview"
     demos.mkdir()

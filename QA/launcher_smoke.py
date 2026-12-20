@@ -15,7 +15,9 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 QA = Path(__file__).resolve().parent
-sys.path.insert(0, str(QA.parent / "SwarmItBrowser"))
+from browser_edition import BROWSER, SOURCE
+MULTI = "--browser-only" in sys.argv
+sys.path.insert(0, str(BROWSER if MULTI else SOURCE))
 from polka import Profiles
 import usage
 
@@ -31,7 +33,9 @@ def check_panel(process):
                 continue
             try:
                 with urlopen(f"http://127.0.0.1:{listener[1]}/", timeout=3) as response:
-                    assert b'id="bulkImportBtn"' in response.read()
+                    html = response.read()
+                    assert b'id="bulkImportBtn"' in html and b'id="openBrowser"' in html
+                    assert (b'id="openGroups"' in html) == (not MULTI)
                     return
             except URLError:
                 continue
@@ -129,11 +133,21 @@ def check_bundled_extension(browser, temp, env):
 
 
 def main():
-    package = QA / "output" / "dist" / "SwarmItBrowser"
+    name = "SwarmItMulti" if MULTI else "SwarmItBrowser"
+    package = QA / "output" / "dist" / name
+    if MULTI:
+        from PyInstaller.archive.readers import CArchiveReader
+        archive = CArchiveReader(str(package / (name + ".exe")))
+        assert "orchestrator" not in archive.open_embedded_archive("PYZ.pyz").toc
+        assert {file.name for file in (package / "desk").iterdir()} == {
+            "board.html", "board.js", "board.css", "logo.svg"}
+        native = (package / "Windows/SwarmDesk.exe").read_bytes()
+        for symbol in (b"ProbeLimits", b"RelayResult", b"ReadPages", b"AtlasMatch", b"AgentTask"):
+            assert symbol not in native, symbol
     with smoke_directory() as temp:
         app_dir = Path(temp) / "SwarmIt Browser"
         shutil.copytree(package, app_dir)
-        app = app_dir / "SwarmItBrowser.exe"
+        app = app_dir / (name + ".exe")
         local = app_dir / "profiles"
         assert not local.exists(), "The distributed package should start with no profile store."
 
@@ -169,11 +183,12 @@ def main():
             assert (local / cookie_store).read_bytes() == b"local update"
             assert (legacy / cookie_store).read_bytes() == b"disposable test fixture"
 
-        with running(app_dir / "Windows" / "SwarmDesk.exe", temp, env) as process:
-            check_groups(process, local / "groups")
-            assert not (legacy / "groups" / "interface").exists()
+        if not MULTI:
+            with running(app_dir / "Windows" / "SwarmDesk.exe", temp, env) as process:
+                check_groups(process, local / "groups")
+                assert not (legacy / "groups" / "interface").exists()
         check_bundled_extension(app_dir / "chromium-win64" / "chrome.exe", temp, env)
-        print("Windows migration OK: copied the profile database and browser data once, then opened local WebView2 groups.")
+        print("Windows migration OK: copied the profile database and browser data once, then restarted the manager.")
         print("Portable Chromium automatically loaded its new profile's extension.")
 
 

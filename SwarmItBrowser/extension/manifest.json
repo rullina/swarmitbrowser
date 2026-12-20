@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "SwarmIt · Лимиты",
+  "version": "2.1.0",
+  "description": "Статусы чатов, остатки и позывной профиля SwarmIt. Пароли и 2FA остаются в локальном менеджере.",
+  "permissions": [
+    "storage",
+    "sidePanel"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "SwarmIt · Профиль",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png"
+    }
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "parse.js",
+        "watch.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://auth.openai.com/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "chat_status.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://auth.openai.com/*",
+        "https://github.com/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "identity.js",
+        "badge.js"
+      ]
+    }
+  ],
+  "minimum_chrome_version": "116"
+}

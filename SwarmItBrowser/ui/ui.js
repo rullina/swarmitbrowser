@@ -1,0 +1,1267 @@
+"use strict";
+const el = id => document.getElementById(id);
+const paths = {
+  grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  swap: 'M4 8h16l-4-4 M20 16H4l4 4',
+  settings: 'M4 7h8m4 0h4M4 17h3m4 0h9M16 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2c6 5 6 15 0 20-6-5-6-15 0-20',
+  open: 'M13 3h8v8 M21 3 10 14 M11 5H4v15h15v-7',
+  layers: 'M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5',
+  pulse: 'M2 12h5l3-8 4 16 3-8h5',
+  archive: 'M3 4h18v5H3z M5 9v11h14V9 M10 13h4',
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2.3c-1 .8-2 1-2 2.7 M12 17h.01',
+  plus: 'M12 5v14 M5 12h14',
+  x: 'M5 5l14 14 M19 5 5 19',
+  search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0 M16 16l5 5',
+  sort: 'M7 20V4L3 8 M7 4l4 4 M17 4v16l4-4 M17 20l-4-4',
+  copy: 'M10 9h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M4 15H3V5a2 2 0 0 1 2-2h9v2',
+  edit: 'M4 16l-1 5 5-1L21 7l-4-4z M14 6l4 4',
+  play: 'M7 4l12 8-12 8z',
+  stop: 'M6 6h12v12H6z',
+  key: 'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
+  trash: 'M3 6h18 M8 6V4h8v2 M6 6l1 14h10l1-14',
+  restore: 'M3 10l5-5 M3 10l5 5 M3 10h11a6 6 0 0 1 0 12h-2',
+  info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v6 M12 7h.01',
+  folder: 'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  download: 'M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+  sleep: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  chrome: 'M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M12 8h8.5 M8.5 14l-4.2-7.3 M15.5 14l-4.2 7.3 M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20',
+  github: 'M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21'
+};
+
+function icon(key, size = 17, fill = 'none') {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  Object.entries({
+    viewBox: '0 0 24 24', width: size, height: size, fill,
+    stroke: fill === 'none' ? 'currentColor' : 'none',
+    'stroke-width': 1.8, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'aria-hidden': 'true'
+  }).forEach(([a, b]) => svg.setAttribute(a, b));
+  p.setAttribute('d', paths[key] || paths.layers);
+  svg.append(p);
+  return svg;
+}
+document.querySelectorAll('[data-i]').forEach(n => n.replaceWith(icon(n.dataset.i)));
+
+const key = location.hash.slice(1) || sessionStorage.getItem('polka');
+if (key) { sessionStorage.setItem('polka', key); history.replaceState(null, '', '/'); }
+
+let state = { profiles: [], browsers: [], proxies: [], mascots: [], palette: [] };
+let page = 'all', groupFilter = 'all', editing = null, operation = 'create';
+let previous = '', timer, pending = false;
+const working = new Set();
+let bulkRunning = false;
+let selected = null, editEntry = null, testing = null;
+let subEditing = null;
+let selectedIds = new Set(), lastVisibleRows = [], bulkSubMode = false;
+const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
+const make = (tag, css = '', txt = '') => {
+  const node = document.createElement(tag);
+  if (css) node.className = css;
+  if (txt !== undefined && txt !== null) node.textContent = txt;
+  return node;
+};
+const reference = p => ({ id: p.id, revision: p.revision });
+
+function mascotSvg(id, colorHex, size = 28) {
+  const portrait = window.SwarmFaces?.svg(id, size);
+  if (portrait) return portrait;
+  if (window.PolkaMascots?.mascotSvg) return window.PolkaMascots.mascotSvg(id, colorHex, size);
+  return '🐾';
+}
+function flagSvg(label) {
+  return window.PolkaMascots?.proxyFlagSvg ? window.PolkaMascots.proxyFlagSvg(label, 18) : '🌐';
+}
+function flagFor(label) {
+  return window.PolkaMascots?.proxyFlag ? window.PolkaMascots.proxyFlag(label) : '🌐';
+}
+
+function message(s) {
+  clearTimeout(timer);
+  el('toast').textContent = s;
+  el('toast').hidden = false;
+  timer = setTimeout(() => { el('toast').hidden = true; }, 4200);
+}
+
+async function request(action, fields = {}) {
+  let result;
+  try {
+    result = await fetch('/local', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Polka': key || '' },
+      body: JSON.stringify({ action, ...fields }),
+      signal: AbortSignal.timeout(action==='bulk_import' ? 120000 :
+        action==='bulk_action' ? Math.max(17500, (fields.ids?.length || 0)*5500 + 5000) : 17500)
+    });
+  } catch (_) {
+    throw Error('Нет связи со SwarmIt Browser. Запустите менеджер снова.');
+  }
+  if (result.status === 403) throw Error('Сеанс панели завершён. Запустите менеджер снова.');
+  const obj = await result.json();
+  if (!result.ok) throw Error(obj.error || 'Ошибка менеджера.');
+  return obj;
+}
+
+// Parse subscription date ("2026-12-22" or "22 дек") to display pill + urgency
+const RU_MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const RU_MONTH_MAP = {
+  'янв': 0, 'фев': 1, 'мар': 2, 'апр': 3, 'май': 4, 'мая': 4, 'июн': 5,
+  'июл': 6, 'авг': 7, 'сен': 8, 'окт': 9, 'ноя': 10, 'дек': 11
+};
+
+function parseSubDate(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return { label: '', status: 'none', ts: Infinity };
+  let d = null;
+  let iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) {
+    d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    if (d.getDate()!==Number(iso[3]) || d.getMonth()!==Number(iso[2])-1) d=null;
+  } else {
+    const ru = s.toLowerCase().match(/^(\d{1,2})\s+([а-яё]{3,})/);
+    if (ru) {
+      const mKey = ru[2].slice(0, 3);
+      if (mKey in RU_MONTH_MAP) {
+        const now = new Date();
+        d = new Date(now.getFullYear(), RU_MONTH_MAP[mKey], Number(ru[1]));
+        if (d.getDate()!==Number(ru[1])) d=null;
+      }
+    }
+  }
+  if (!d || isNaN(d.getTime())) return { label: s, status: 'normal', ts: Infinity };
+  const label = iso ? `${d.getDate()} ${RU_MONTHS[d.getMonth()]}` : s;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((d - today) / 86400000);
+  const status = diffDays < 0 ? 'expired' : diffDays <= 3 ? 'soon' : 'normal';
+  return { label, status, ts: d.getTime(), diffDays };
+}
+
+function relativeTime(ms) {
+  if (!ms) return '';
+  const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (sec < 60) return 'только что';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} мин назад`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${hrs} ч назад`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return 'вчера';
+  return `${days} дн назад`;
+}
+
+// Render welcome art with cute mascots
+function paintWelcome() {
+  const art = el('welcomeArt');
+  if (!art || art.children.length) return;
+  const samples = [
+    ['01-serega-pirat', '#de529b', '#fcebf4'],
+    ['02-lizok-ssk', '#ef7c33', '#fef0e6'],
+    ['15-tony', '#8e59d9', '#f3ecfc'],
+    ['16-jarvis', '#1fa376', '#e6f7f1'],
+  ];
+  for (const [m, col, bg] of samples) {
+    const b = make('div', 'wa-box');
+    b.style.background = bg;
+    b.style.borderColor = col;
+    b.innerHTML = mascotSvg(m, col, 44);
+    art.append(b);
+  }
+}
+
+const refresh = coalescedRefresh(() => request('list'), (obj, force) => {
+  el('banner').hidden = el('loading').hidden = true;
+  const json = JSON.stringify(obj) + Math.floor(Date.now() / 60000);
+  if (force || json !== previous) {
+    state = obj;
+    render();
+    previous = json;
+  }
+}, err => {
+  el('banner').textContent = err.message;
+  el('banner').hidden = false;
+  el('loading').hidden = true;
+});
+
+function navigate(target) {
+  selectedIds.clear();
+  page = target;
+  groupFilter = 'all';
+  el('search').value = '';
+  render();
+}
+
+function proxyFor(p) {
+  return (state.proxies || []).find(q => q.address === p.proxy);
+}
+
+function formatCooldown(untilSec) {
+  const left = (untilSec || 0) - Math.floor(Date.now() / 1000);
+  if (left <= 0) return '';
+  const h = Math.floor(left / 3600);
+  const m = Math.floor((left % 3600) / 60);
+  return h > 0 ? `${h}ч ${m}м` : `${Math.max(1, m)}м`;
+}
+
+function scoreJuicer(p) {
+  if (p.archived || p.running) return -1e9;
+  const now = Math.floor(Date.now() / 1000);
+  if ((p.cooldown_until || 0) > now) return -1e8;
+  const sd = parseSubDate(p.sub_date);
+  if (sd.status === 'expired') return -1e7;
+  const five = p.usage?.five;
+  const week = p.usage?.week;
+  // Prefer known high 5h & week limits; unknown gets middle score (50)
+  let s = (five == null ? 50 : five * 2.2) + (week == null ? 25 : week * 0.8);
+  const entry = proxyFor(p);
+  if (entry?.status === 'ok') s += 12;
+  else if (entry?.status === 'error') s -= 30;
+  // Slight bonus for least-recently used
+  if (p.launched) s -= Math.min(20, (Date.now() - p.launched) < 3600000 ? 15 : 0);
+  return s;
+}
+
+function pickBestJuicer() {
+  const candidates = state.profiles.filter(p => !p.archived && !p.running &&
+    !working.has(p.id) && parseSubDate(p.sub_date).status !== 'expired' &&
+    p.usage?.five !== 0 && p.usage?.week !== 0 && (p.cooldown_until || 0) <= Math.floor(Date.now() / 1000));
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => scoreJuicer(b) - scoreJuicer(a) || (a.number || 0) - (b.number || 0));
+  return candidates[0];
+}
+
+function updateBulkBar() {
+  const activeSet = new Set(lastVisibleRows.map(p => p.id));
+  for (const id of [...selectedIds]) if (!activeSet.has(id)) selectedIds.delete(id);
+  const n = selectedIds.size;
+  el('bulkBar').hidden = n === 0 || page === 'proxies' || page === 'archive';
+  el('bulkCount').textContent = `Выбрано: ${n}`;
+  const allVisible = lastVisibleRows.length > 0 && lastVisibleRows.every(p => selectedIds.has(p.id));
+  el('selAll').checked = allVisible;
+  el('selAll').indeterminate = n > 0 && !allVisible;
+}
+
+function renderHud(active) {
+  const now = Math.floor(Date.now() / 1000);
+  el('swarmHud').hidden = page === 'proxies' || !active.length;
+  if (el('swarmHud').hidden) return;
+  let ready = 0, sleep = 0, exp = 0, poolSum = 0, poolCnt = 0;
+  for (const p of active) {
+    const isSleep = (p.cooldown_until || 0) > now;
+    const f = p.usage?.five;
+    if (isSleep || (f != null && f <= 10)) sleep++;
+    else if (f != null && f > 20) ready++;
+    const sd = parseSubDate(p.sub_date);
+    if (sd.status === 'soon' || sd.status === 'expired') exp++;
+    if (f != null) { poolSum += f; poolCnt++; }
+  }
+  el('hudTotal').textContent = active.length;
+  el('hudReady').textContent = ready;
+  el('hudSleep').textContent = sleep;
+  el('hudExp').textContent = exp;
+  el('hudPool').textContent = poolCnt ? `${Math.round(poolSum / poolCnt)}%` : '—';
+  const best = pickBestJuicer();
+  el('nextJuicer').textContent = tone('Живой', 'GO AGAIN!');
+  el('nextJuicer').title = best ? 'Выбрать ' + best.name : 'Нет свободных профилей';
+}
+
+async function launchJuicer() {
+  const target = pickBestJuicer();
+  if (!target) return message(tone('Нет свободных закрытых профилей.', 'Весь рой выжжен · L'));
+  if (!confirm('Открыть ' + target.name + '?')) return;
+  await action('launch',target);
+}
+
+function render() {
+  const focusKey = document.activeElement?.dataset?.focusKey;
+  renderList();
+  if (focusKey) {
+    for (const b of document.querySelectorAll('[data-focus-key]')) {
+      if (b.dataset.focusKey===focusKey) { b.focus({preventScroll:true}); break; }
+    }
+  }
+  if (el('layoutDialog').open) layoutEditor.refresh();
+}
+
+function renderList() {
+  el('rofl').checked = !!state.rofl;
+  el('compactChats').checked = state.compact !== false;
+  el('bulkLabel').textContent = tone('Завоз','Завоз W');
+  el('totpLabel').textContent = tone('2FA','Код, бро');
+  el('poolLabel').textContent = tone('Среднее за 5 ч','Бак слопа');
+  paintWelcome();
+  const active = state.profiles.filter(p => !p.archived);
+  const running = active.filter(p => p.running);
+  const archCount = state.profiles.length - active.length;
+  el('total').textContent = active.length;
+  el('live').textContent = running.length;
+  el('archived').textContent = archCount;
+  el('pc').textContent = (state.proxies || []).length;
+  el('path').textContent = state.location || '';
+  el('tileNow').hidden=running.length<2;
+  el('tileNow').textContent='Расставить окна · '+running.length;
+  el('liveBadge').textContent = running.length;
+  el('liveBadge').hidden = running.length === 0;
+  renderHud(active);
+  renderChatDock();
+
+  // Sync rail & top tabs
+  document.querySelectorAll('[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === page));
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === page));
+
+  const isBook = page === 'proxies';
+  document.querySelectorAll('[data-tab],[data-page]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.tab || b.dataset.page)===page)));
+  el('bulkBar').hidden = true;
+  el('selAll').hidden = page === 'archive';
+  el('search').setAttribute('aria-label', isBook ? 'Поиск прокси' : 'Поиск профилей');
+  el('book').hidden = !isBook;
+  el('add').replaceChildren(icon('plus', 16), make('span', '', isBook ? 'Новый прокси' : tone('Новый','Ещё один')));
+  el('search').placeholder = isBook ? 'Поиск прокси…' : 'Поиск…';
+  el('sort').parentElement.hidden = isBook;
+  el('groupChips').hidden = isBook;
+
+  // Populate groups datalist & chips
+  const groups = new Set();
+  active.forEach(p => { if (p.collection) groups.add(p.collection); });
+  el('groupList').replaceChildren(...[...groups].sort(collator.compare).map(g => new Option(g, g)));
+  const chipRoot = el('groupChips');
+  if (!isBook) {
+    const chips = [
+      { id: 'all', label: 'Все' },
+      { id: 'expiring', label: tone('Истекает скоро','Скоро отвал') },
+      ...[...groups].sort(collator.compare).map(g => ({ id: 'g:' + g, label: g }))
+    ];
+    if (!chips.some(c => c.id === groupFilter)) groupFilter = 'all';
+    chipRoot.replaceChildren(...chips.map(c => {
+      const b = make('button', 'chip' + (groupFilter === c.id ? ' active' : ''), c.label);
+      b.setAttribute('aria-pressed',String(groupFilter===c.id));
+      b.dataset.focusKey='group-'+c.id;
+      b.onclick = () => { groupFilter = c.id; render(); };
+      return b;
+    }));
+  }
+
+  if (el('limits').open && selected) renderUsage();
+  if (isBook) {
+    el('list').hidden = el('nothing').hidden = el('welcome').hidden = true;
+    el('toolbar').hidden = false;
+    return renderBook();
+  }
+
+  const term = el('search').value.trim().toLowerCase();
+  const baseList = state.profiles.filter(p => {
+    if (page === 'archive') return p.archived;
+    if (p.archived) return false;
+    if (page === 'live' && !p.running) return false;
+    return true;
+  });
+  const rows = baseList.filter(p => {
+    if (groupFilter === 'expiring') {
+      const sd = parseSubDate(p.sub_date);
+      if (sd.status !== 'soon' && sd.status !== 'expired') return false;
+    } else if (groupFilter.startsWith('g:')) {
+      if (p.collection !== groupFilter.slice(2)) return false;
+    }
+    if (!term) return true;
+    return [p.name, p.character, p.badge, '#'+(p.badge||''), '#' + (p.number || ''), p.mascot_name, p.engine, p.proxy, p.collection, p.note, p.sub_date, proxyFor(p)?.label]
+      .join(' ').toLowerCase().includes(term);
+  });
+
+  const sortBy = el('sort').value;
+  if (sortBy === 'num') rows.sort((a, b) => (a.number || 0) - (b.number || 0));
+  else if (sortBy === 'abc') rows.sort((a, b) => collator.compare(a.name, b.name));
+  else if (sortBy === 'recent') rows.sort((a, b) => (b.launched || 0) - (a.launched || 0));
+  else if (sortBy === 'sub') rows.sort((a, b) => parseSubDate(a.sub_date).ts - parseSubDate(b.sub_date).ts);
+
+  el('rowCount').textContent = `${rows.length} из ${baseList.length} строк`;
+  lastVisibleRows = rows;
+
+  const welcome = !state.profiles.length && page === 'all';
+  el('welcome').hidden = !welcome;
+  el('toolbar').hidden = welcome;
+  el('list').hidden = !rows.length;
+  el('nothing').hidden = rows.length > 0 || welcome;
+  el('rows').replaceChildren(...rows.map(renderRow));
+  updateBulkBar();
+
+  if (!rows.length && !welcome) {
+    el('emptyTitle').textContent = term ? 'Ничего не найдено' :
+      page === 'archive' ? 'В архиве пусто' :
+      page === 'live' ? 'Нет открытых профилей' : 'Нет подходящих профилей';
+    el('emptyText').textContent = term ? 'Измените поисковый запрос.' :
+      page === 'live' ? 'Нажмите ▶ рядом с любым профилем.' :
+      'Сбросьте фильтр или создайте новый профиль.';
+  }
+}
+
+function renderRow(p) {
+  const sleepTxt = formatCooldown(p.cooldown_until);
+  const isSel = selectedIds.has(p.id);
+  const line = make('div', 'drow' + (p.running ? ' running' : '') + (isSel ? ' selected' : '') + (sleepTxt ? ' sleeping' : ''));
+  const entry = proxyFor(p);
+
+  // 1) Checkbox + Browser icon + Dolphin-style Start/Stop circle button
+  const launchCell = make('div', 'launch-cell');
+  const cb = make('input', 'row-check');
+  cb.hidden = !!p.archived;
+  cb.type = 'checkbox';
+  cb.checked = isSel;
+  cb.setAttribute('aria-label', 'Выбрать ' + p.name);
+  cb.onchange = () => {
+    if (cb.checked) selectedIds.add(p.id);
+    else selectedIds.delete(p.id);
+    line.classList.toggle('selected', cb.checked);
+    updateBulkBar();
+  };
+  launchCell.append(cb);
+  const bi = make('span', 'b-icon');
+  bi.title = p.engine;
+  bi.append(icon('chrome', 17));
+  launchCell.append(bi);
+
+  if (p.archived) {
+    const rb = make('button', 'play-btn');
+    rb.title = 'Восстановить';
+    rb.append(icon('restore', 14));
+    rb.onclick = () => action('restore', p);
+    launchCell.append(rb);
+  } else if (p.running) {
+    const sb = make('button', 'play-btn stop');
+    sb.title = tone('Остановить браузер','СКИП');
+    sb.setAttribute('aria-label', 'Остановить ' + p.name);
+    sb.append(icon('stop', 11, 'currentColor'));
+    sb.onclick = () => action('stop', p);
+    launchCell.append(sb);
+  } else {
+    const pb = make('button', 'play-btn');
+    pb.title = tone('Запустить ', 'SWARM IT, DUD · ') + p.name;
+    pb.setAttribute('aria-label', 'Запустить ' + p.name);
+    pb.append(icon('play', 12, 'currentColor'));
+    pb.onclick = () => action('launch', p);
+    launchCell.append(pb);
+  }
+
+  // 2) Identity (clickable mascot avatar + initial + name + last launch)
+  const idCell = make('div', 'id-cell');
+  const mBtn = make('button', 'mascot-btn');
+  mBtn.style.background = p.color_bg || '#f3f4f6';
+  mBtn.style.borderColor = p.color || '#1fa376';
+  mBtn.innerHTML = mascotSvg(p.mascot, p.color, 32);
+  mBtn.title = [p.character,p.mascot_name,'Настройки профиля'].filter(Boolean).join(' · ');
+  mBtn.setAttribute('aria-label',mBtn.title);
+  mBtn.disabled = !!p.archived || !!p.running;
+  mBtn.onclick = () => edit('update',p);
+
+  const idText = make('div', 'id-text');
+  const idTitle = make('div', 'id-title');
+  const numPill = make('span', 'num-pill', p.character?.[0] || p.name[0]);
+  numPill.title = p.character || p.name;
+  numPill.style.background = p.color_bg || '#f4f6f7';
+  numPill.style.color = p.color_fg || '#141414';
+  idTitle.append(numPill, make('span', 'prof-name', p.name));
+  if (p.running) idTitle.append(make('i', 'live-dot'));
+  if (sleepTxt) idTitle.append(make('span', 'sleep-pill', `💤 ${sleepTxt}`));
+  idText.append(idTitle);
+
+  const subRow = make('div', 'id-sub-row');
+  const subBits = [p.character !== p.name ? p.character : p.mascot_name!==p.name ? p.mascot_name : ''];
+  if (p.launched) subBits.push(relativeTime(p.launched));
+  if (!p.chat_status?.state || p.chat_status.state==='idle')
+    subRow.append(make('span', 'id-sub', subBits.filter(Boolean).join(' · ')));
+  if (p.chat_status?.state && p.chat_status.state !== 'idle') {
+    const cm = chatMeta(p.chat_status.state);
+    if (cm) subRow.append(make('span', 'chat-pill ' + p.chat_status.state, `${cm.icon} ${chatLabel(p)}`));
+  }
+  idText.append(subRow);
+  idCell.append(mBtn, idText);
+
+  // 3) Subscription expiry tag ("22 дек" clickable pill)
+  const subCell = make('div');
+  const sd = parseSubDate(p.sub_date);
+  const subPill = make('button', 'sub-pill ' + (sd.status === 'none' ? 'empty' : sd.status), sd.label || '—');
+  subPill.title = sd.label ? `Подписка до: ${p.sub_date} · Нажмите, чтобы изменить` : 'Задать дату окончания подписки';
+  subPill.setAttribute('aria-label','Подписка · '+p.name+' · '+(sd.label || 'Задать дату'));
+  subPill.onclick = () => openSubDialog(p);
+  subCell.append(subPill);
+
+  // 4) Note
+  const noteCell = make('div', 'note-cell' + (p.note ? '' : ' empty'), p.note || '—');
+  noteCell.title = p.note || '';
+
+  // 5) Proxy (flag + label + green check)
+  const proxyCell = make('div', 'proxy-cell');
+  const [kind, addr] = p.proxy.split('://');
+  const pLabel = entry?.label || kind.toUpperCase();
+  const proxyTop = make('div', 'proxy-top');
+  const flagEl = make('span', 'proxy-flag');
+  flagEl.innerHTML = flagSvg(pLabel);
+  proxyTop.append(flagEl);
+  proxyTop.append(make('span', 'proxy-name', pLabel));
+  if (entry && !p.archived) {
+    const chk = make('button', 'proxy-badge ' + (entry.status || ''),
+      testing === entry.id ? '…' : entry.status === 'ok' ? '✓' : entry.status === 'auth' ? '!' : entry.status ? '✗' : '○');
+    chk.title = detail(entry) + ' · Нажмите для проверки';
+    chk.onclick = () => testProxy(entry);
+    proxyTop.append(chk);
+  }
+  proxyCell.append(proxyTop, make('span', 'proxy-addr', entry?.ip && entry?.status === 'ok' ? entry.ip : addr));
+  proxyCell.title = p.proxy;
+
+  // 6) ChatGPT Usage Limits bars
+  const usageCell = allowance(p);
+
+  // 7) Actions
+  const tools = make('div', 'tools');
+  function act(label, sym, fn, opts = {}) {
+    const b = make('button', 'act' + (opts.danger ? ' danger' : ''));
+    b.title = label;
+    b.setAttribute('aria-label', label + ' · ' + p.name);
+    if (opts.text) b.textContent = opts.text;
+    else b.append(icon(sym, 15));
+    if (opts.badge) b.append(make('em', 'act-badge', opts.badge));
+    b.onclick = fn;
+    tools.append(b);
+    return b;
+  }
+
+  if (p.archived) {
+    act('Восстановить', 'restore', () => action('restore', p));
+    act('Удалить навсегда', 'trash', async () => {
+      if (!confirm(`Удалить профиль «${p.name}» и все его данные навсегда?`)) return;
+      action('delete', p);
+    }, { danger: true });
+  } else {
+    act('Логины, пароли и 2FA', 'key', () => openCreds(p), { badge: p.creds_count ? String(p.creds_count) : '' });
+    act('Открыть GitHub', 'github', () => action('github', p));
+    act('Открыть ChatGPT лимиты', null, () => action('dashboard', p), { text: 'GPT' });
+    act(sleepTxt ? tone('Разбудить профиль','ВСТАВАЙ!') : tone('Усыпить на 5 ч','АФК на 5 ч'), 'sleep', () => toggleSleep(p, !sleepTxt));
+    if (!p.running) {
+      act('Проверить IP в браузере', null, () => action('check', p), { text: 'IP' });
+      act(tone('Копировать профиль','Клонировать гоблина'), 'copy', () => edit('copy', p));
+      act('Настройки профиля', 'edit', () => edit('update', p));
+      act('В архив', 'archive', () => action('archive', p), { danger: true });
+    }
+  }
+
+  line.append(launchCell, idCell, subCell, noteCell, proxyCell, usageCell, tools);
+  line.querySelectorAll('button,input').forEach((b,i) => {
+    b.dataset.focusKey = p.id+'-'+i;
+    if (b.title && !b.getAttribute('aria-label')) b.setAttribute('aria-label',b.title);
+  });
+  return line;
+}
+
+async function toggleSleep(p, putToSleep) {
+  try {
+    await request('cooldown', { ...reference(p), hours: putToSleep ? 5 : 0 });
+    message(putToSleep ? `💤 ${p.name} спит 5ч (вышел из очереди)` : `☀ ${p.name} снова в строю!`);
+    await refresh(true);
+  } catch (e) { message(e.message); }
+}
+
+async function action(type, p) {
+  if (working.has(p.id)) return;
+  working.add(p.id);
+  try {
+    const result = await request(type, reference(p));
+    if (type === 'stop' && !result.stopped) throw Error('Закройте окно профиля вручную и проверьте запросы Chrome.');
+    const msgs = {
+      github: 'Открываем GitHub в профиле ' + p.name,
+      dashboard: 'Открываем лимиты ChatGPT',
+      launch: `Запущен ${p.name}`,
+      stop: `Профиль ${p.name} остановлен`,
+      check: 'Открываем api64.ipify.org',
+      archive: 'Профиль перенесён в архив',
+      restore: 'Профиль восстановлен',
+      delete: 'Профиль удалён'
+    };
+    message(result.leftovers?.length ? 'Запись удалена. Остались папки — '+result.leftovers.join(', ') : msgs[type] || 'Готово');
+  } catch (err) {
+    message(err.message);
+  } finally {
+    working.delete(p.id);
+    await refresh(true);
+  }
+}
+
+// Inline Subscription Tag Dialog
+function openSubDialog(p) {
+  bulkSubMode = false;
+  subEditing = p;
+  el('subProfileName').textContent = `${p.name}`;
+  el('subPickText').value = p.sub_date || '';
+  el('subPickDate').value = /^\d{4}-\d{2}-\d{2}$/.test(p.sub_date || '') ? p.sub_date : '';
+  el('subDialog').showModal();
+  el('subPickText').focus();
+}
+el('subPickDate').onchange = () => {
+  if (el('subPickDate').value) el('subPickText').value = el('subPickDate').value;
+};
+document.querySelectorAll('[data-days]').forEach(b => {
+  b.onclick = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + Number(b.dataset.days));
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    el('subPickDate').value = iso;
+    el('subPickText').value = iso;
+  };
+});
+el('subClear').onclick = () => { el('subPickDate').value = ''; el('subPickText').value = ''; };
+el('subForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    if (bulkSubMode) {
+      const r = await request('bulk_action', { op: 'set_sub', ids: [...selectedIds], sub_date: el('subPickText').value.trim() });
+      el('subDialog').close();
+      message(`Подписка обновлена у ${r.changed} профилей`);
+    } else {
+      if (!subEditing) return;
+      await request('sub_update', { ...reference(subEditing), sub_date: el('subPickText').value.trim() });
+      el('subDialog').close();
+      message('Дата подписки обновлена');
+    }
+    await refresh(true);
+  } catch (err) {
+    message(err.message);
+  }
+};
+
+// Profile Editor (Create / Copy / Update)
+function suggest(p) {
+  const taken = new Set(state.profiles.map(x => x.name.toLowerCase()));
+  for (let i = 1; ; i++) {
+    const tail = ` (Copy${i > 1 ? ' ' + i : ''})`;
+    const base = Array.from(p.name);
+    while (base.join('').length + tail.length > 64) base.pop();
+    const v = base.join('').trimEnd() + tail;
+    if (!taken.has(v.toLowerCase())) return v;
+  }
+}
+function paintPicker() {
+  const mId = el('mascot').value || 'axolotl';
+  const cHex = el('color').value || '#1fa376';
+  const pal = (state.palette || []).find(c => c.hex.toLowerCase() === cHex.toLowerCase());
+  el('pickPreview').style.background = pal?.bg || '#f3f4f6';
+  el('pickPreview').style.borderColor = cHex;
+  el('pickPreview').innerHTML = mascotSvg(mId, cHex, 52);
+  el('badgePreview').textContent=el('character').value.trim().slice(0,1).toUpperCase();
+}
+function pickRandomInEditor() {
+  const mascots = state.mascots || [];
+  const palette = state.palette || [];
+  if (mascots.length) el('mascot').value = mascots[Math.floor(Math.random() * mascots.length)].id;
+  if (palette.length) el('color').value = palette[Math.floor(Math.random() * palette.length)].hex;
+  paintPicker();
+}
+function authHint() {
+  el('auth').textContent = el('scheme').value === 'socks5'
+    ? 'Например, proxy.example.com:1080 (без пароля).'
+    : 'Например, proxy.example.com:8080. Логин и пароль прокси спросит сам браузер.';
+}
+function parseAddress() {
+  const raw = el('endpoint').value.trim();
+  const m = raw.match(/^(https?|socks5):\/\/(.+)$/i);
+  if (m) { el('scheme').value = m[1].toLowerCase(); el('endpoint').value = m[2]; authHint(); }
+}
+
+function edit(mode, p = null) {
+  if (pending) return;
+  operation = mode;
+  editing = p;
+  const dup = mode === 'copy';
+  el('form').reset();
+  el('error').hidden = true;
+  el('formTitle').textContent = { create: 'Новый профиль', copy: 'Копия профиля', update: 'Настройки профиля' }[mode];
+  el('save').textContent = { create: 'Создать', copy: 'Создать копию', update: 'Сохранить' }[mode];
+  el('copyInfo').hidden = !dup;
+  el('initCredBox').hidden = mode !== 'create';
+  if (dup) {
+    el('bookmarks').checked = false;
+  }
+
+  el('faceGallery').hidden=true;
+  el('pickPreview').setAttribute('aria-expanded','false');
+  // Mascot & Color dropdowns
+  el('mascot').replaceChildren(...(state.mascots || []).map(m => new Option(`${m.emoji} ${m.name}`, m.id)));
+  el('color').replaceChildren(...(state.palette || []).map(c => new Option(c.id.toUpperCase() + ' · ' + c.hex, c.hex)));
+  const next=state.next_character;
+  el('character').value=mode==='update' ? p.character || '' : next?.name || '';
+  if (mode === 'update' && p) {
+    el('mascot').value = p.mascot;
+    el('color').value = p.color;
+    paintPicker();
+  } else {
+    if (next) {
+      el('mascot').value=next.mascot;
+      el('color').value=state.palette[(next.number-1)%state.palette.length].hex;
+      paintPicker();
+    } else pickRandomInEditor();
+  }
+
+  el('name').value = dup ? suggest(p) : p?.name || next?.name || `ChatGPT ${state.profiles.length + 1}`;
+  el('engine').replaceChildren(...state.browsers.map(e => new Option(e, e)));
+  if (p && state.browsers.includes(p.engine)) el('engine').value = p.engine;
+  el('engine').disabled = mode === 'update' && !!p.launched;
+  el('home').value = p?.home ?? 'https://chatgpt.com/';
+  el('collection').value = p?.collection || '';
+  el('note').value = p?.note || '';
+  el('subDate').value = p?.sub_date || '';
+  el('subCalendar').value = /^\d{4}-\d{2}-\d{2}$/.test(p?.sub_date || '') ? p.sub_date : '';
+
+  const [kind, address] = (p?.proxy || 'http://').split('://');
+  el('scheme').value = kind;
+  el('endpoint').value = address;
+  el('preset').replaceChildren(
+    new Option('Ввести адрес вручную', ''),
+    ...(state.proxies || []).map(q => new Option(`${flagFor(q.label)} ${q.label} · ${q.address}`, q.address))
+  );
+  el('preset').value = p?.proxy || '';
+  authHint();
+  el('editor').showModal();
+  el('name').focus();
+  el('name').select();
+}
+
+function choosePortrait(id) {
+  const match=state.mascots.find(m=>m.id===id);
+  if (!match) return;
+  const nick=el('character').value;
+  if (operation==='create' && match.nickname && !state.profiles.some(p=>p.character?.[0]===match.nickname[0])) {
+    if (el('name').value===nick) el('name').value=match.nickname;
+    el('character').value=match.nickname;
+  }
+  el('mascot').value=id;
+  el('faceGallery').hidden=true;
+  el('pickPreview').setAttribute('aria-expanded','false');
+  paintPicker();
+}
+el('pickPreview').onclick=()=>{
+  const gallery=el('faceGallery');
+  gallery.hidden=!gallery.hidden;
+  el('pickPreview').setAttribute('aria-expanded',String(!gallery.hidden));
+  if (gallery.hidden) return;
+  gallery.replaceChildren(...state.mascots.filter(m=>m.nickname).map(m=>{
+    const b=make('button');
+    b.type='button';
+    b.title=m.name;
+    b.setAttribute('aria-label',m.name);
+    b.setAttribute('aria-pressed',String(m.id===el('mascot').value));
+    b.innerHTML=mascotSvg(m.id,'',32);
+    b.onclick=()=>{choosePortrait(m.id);el('pickPreview').focus();};
+    return b;
+  }));
+};
+el('mascot').onchange=()=>choosePortrait(el('mascot').value);
+el('character').oninput = el('color').onchange = paintPicker;
+el('randBtn').onclick = pickRandomInEditor;
+el('subCalendar').onchange = () => {
+  if (el('subCalendar').value) el('subDate').value = el('subCalendar').value;
+};
+
+el('form').onsubmit = async e => {
+  e.preventDefault();
+  if (pending) return;
+  parseAddress();
+  const data = editing ? reference(editing) : {};
+  for (const id of ['name', 'engine', 'collection', 'home', 'note', 'mascot', 'color', 'character']) {
+    data[id] = el(id).value.trim();
+  }
+  data.sub_date = el('subDate').value.trim();
+  data.proxy = el('scheme').value + '://' + el('endpoint').value.trim();
+  if (operation === 'copy') {
+    data.bookmarks = el('bookmarks').checked;
+  }
+  if (operation === 'create') {
+    data.init_site = el('initSite').value.trim() || 'chatgpt.com';
+    data.init_login = el('initLogin').value.trim();
+    data.init_password = el('initPassword').value;
+  }
+  el('save').disabled = true;
+  pending = true;
+  el('error').hidden = true;
+  try {
+    const res = await request(operation, data);
+    el('editor').close();
+    page = 'all';
+    groupFilter = 'all';
+    el('search').value = '';
+    if (operation === 'copy') {
+      message(res.copied ? 'Копия создана с закладками' : 'Создан чистый профиль');
+    } else {
+      message(res.synced===false ? 'Профиль сохранён. Обновите расширение вручную.' :
+        operation === 'create' ? 'Профиль создан!' : 'Изменения сохранены');
+    }
+    await refresh(true);
+  } catch (err) {
+    el('error').textContent = err.message;
+    el('error').hidden = false;
+  } finally {
+    el('save').disabled = false;
+    pending = false;
+  }
+};
+
+// Proxy Book
+const momentOf = t => new Date(t * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function detail(q) {
+  const note = q.status === 'ok' ? `Работает · IP ${q.ip} · ${q.ms} мс` : q.reason;
+  return q.checked ? `${note} · ${momentOf(q.checked)}` : 'Ещё не проверен';
+}
+function renderBook() {
+  const query = el('search').value.toLowerCase().trim();
+  const rows = (state.proxies || []).filter(q => [q.label, q.address, q.ip].join(' ').toLowerCase().includes(query));
+  el('rowCount').textContent = `${rows.length} прокси`;
+  const root = el('bookRows');
+  root.replaceChildren();
+  if (!rows.length) {
+    root.append(make('div', 'blank', query ? 'Ничего не найдено' : 'Добавьте первый прокси кнопкой «+ Новый прокси»'));
+    return;
+  }
+  for (const q of rows) {
+    const line = make('div', 'proxyRow');
+    const info = make('div', 'p-info');
+    const bEl = make('b', '');
+    const bf = make('span', 'proxy-flag');
+    bf.innerHTML = flagSvg(q.label);
+    bEl.append(bf, document.createTextNode(q.label));
+    info.append(bEl, make('code', '', q.address), make('small', q.uses>8 ? 'auth' : '', `Профилей: ${q.uses}${q.uses>8 ? ' · большая группа' : ''}`));
+    const result = make('div', 'probe');
+    const lbl = q.status === 'ok' ? '✓ Работает' : q.status === 'auth' ? '! Требуется вход' : q.status ? '✗ Ошибка' : 'Нет проверки';
+    result.append(make('strong', q.status, testing === q.id ? 'Проверяем…' : lbl));
+    if (q.checked) result.append(make('small', '', detail(q)));
+    const buttons = make('div', 'probeButtons');
+    const test = make('button', '', 'Проверить');
+    test.disabled = testing !== null;
+    test.onclick = () => testProxy(q);
+    const ed = make('button', 'icon');
+    ed.title = 'Изменить';
+    ed.append(icon('edit', 16));
+    ed.onclick = () => editProxy(q);
+    const rm = make('button', 'icon');
+    rm.title = q.uses ? 'Используется в профилях' : 'Удалить';
+    rm.disabled = !!q.uses;
+    rm.append(icon('x', 16));
+    rm.onclick = async () => {
+      if (!confirm(`Удалить прокси «${q.label}»?`)) return;
+      try { await request('proxy_remove', reference(q)); await refresh(true); }
+      catch (e) { message(e.message); }
+    };
+    buttons.append(test, ed, rm);
+    line.append(info, result, buttons);
+    root.append(line);
+  }
+}
+function editProxy(q = null) {
+  editEntry = q;
+  el('proxyTitle').textContent = q ? 'Настройки прокси' : 'Новый прокси';
+  el('proxyLabel').value = q?.label || '';
+  const [kind, address] = (q?.address || 'http://').split('://');
+  el('proxyInput').value = address;
+  el('proxyKind').value = kind;
+  el('usedBy').hidden = !q?.uses;
+  el('usedBy').textContent = `Связано профилей: ${q?.uses || 0}. Изменение адреса применится ко всем.`;
+  el('proxyError').hidden = true;
+  el('proxyEditor').showModal();
+  el('proxyLabel').focus();
+}
+el('proxyInput').oninput = () => {
+  const m = el('proxyInput').value.trim().match(/^(https?|socks5):\/\/(.+)$/i);
+  if (m) { el('proxyKind').value = m[1].toLowerCase(); el('proxyInput').value = m[2]; }
+};
+el('proxyForm').onsubmit = async e => {
+  e.preventDefault();
+  el('proxySubmit').disabled = true;
+  try {
+    const data = editEntry ? reference(editEntry) : {};
+    data.label = el('proxyLabel').value;
+    data.address = el('proxyKind').value + '://' + el('proxyInput').value.trim();
+    await request(editEntry ? 'proxy_update' : 'proxy_new', data);
+    el('proxyEditor').close();
+    el('search').value = '';
+    message('Прокси сохранён');
+    await refresh(true);
+  } catch (err) {
+    el('proxyError').hidden = false;
+    el('proxyError').textContent = err.message;
+  } finally {
+    el('proxySubmit').disabled = false;
+  }
+};
+async function testProxy(q) {
+  if (testing !== null) return message('Дождитесь текущей проверки');
+  testing = q.id;
+  render();
+  try {
+    const res = await request('proxy_test', reference(q));
+    message(`${q.label} · ${res.status === 'ok' ? 'Работает · ' + res.ip + ' · ' + res.ms + ' мс' : res.reason}`);
+  } catch (e) {
+    message(e.message);
+  } finally {
+    testing = null;
+    await refresh(true);
+  }
+}
+
+// ChatGPT Usage Limits bars & modal
+function allowance(p, big = false) {
+  const data = p.usage || {};
+  const item = make(big || p.archived ? 'div' : 'button', big ? 'allowance full' : 'allowance');
+  const old = data.stamp && Date.now() - data.stamp * 1000 > 3600000;
+  for (const [f, title] of [['five', big ? '5 часов' : '5ч'], ['week', big ? 'Неделя' : 'нед']]) {
+    const n = data[f], line = make('span', 'meter');
+    const bar = make('progress', n == null ? 'unknown' : n <= 10 ? 'low' : n <= 25 ? 'mid' : 'normal');
+    bar.setAttribute('aria-label', title+' · '+p.name);
+    bar.max = 100;
+    bar.value = n ?? 0;
+    line.append(make('span', '', title), bar, make('b', '', n == null ? '—' : n + '%'));
+    item.append(line);
+  }
+  if (big) {
+    for (const [key,label] of [['gemini','Gemini'],['claude','Claude']]) {
+      const reading=p.other_limits?.[key];
+      if (reading) item.append(make('small','',label+' · '+reading.remaining+'% · '+momentOf(reading.stamp)));
+    }
+  }
+  const note = data.stamp ? (old ? 'Давно · ' : '') + momentOf(data.stamp) : data.linked ? 'Ожидание' : 'Подключить';
+  item.append(make('small', old ? 'stale' : '', note));
+  if (!big && !p.archived) {
+    item.title = `Лимиты ChatGPT · ${p.name} · ${note}`;
+    item.onclick = () => openUsage(p);
+  }
+  return item;
+}
+function renderUsage() {
+  const p = state.profiles.find(item => item.id === selected);
+  if (!p || p.archived) { el('limits').close(); return; }
+  el('whose').textContent = `${p.name}`;
+  el('summary').replaceChildren(allowance(p, true));
+  el('revoke').hidden = (!p.usage?.linked && !p.auto_extension) || !!p.usage?.disabled;
+  el('addonHealth').textContent = !state.receiver ? 'Локальный приёмник недоступен.' :
+    p.extension_online ? 'Связь подтверждена за последние 95 с · ' + p.character :
+    p.usage?.disabled ? 'Приём отключён.' :
+    p.usage?.linked ? 'Папка подготовлена. Для проверки связи откройте боковую панель этого профиля.' :
+    p.auto_extension ? 'Подготовка при следующем запуске браузера.' : 'Нужно подключить папку вручную.';
+  el('dashboard').onclick = () => { el('limits').close(); action('dashboard', p); };
+}
+function umsg(text, err = false) {
+  const block = el('uMsg');
+  block.className = err ? 'warning' : 'notice hint';
+  block.hidden = false;
+  block.textContent = text;
+}
+function openUsage(p) {
+  selected = p.id;
+  el('addonPath').value = '';
+  el('pathBox').hidden = el('uMsg').hidden = true;
+  el('five').value = p.usage?.five ?? '';
+  el('week').value = p.usage?.week ?? '';
+  el('extensionUrl').textContent = p.engine === 'Edge' ? 'edge://extensions' : 'chrome://extensions';
+  el('reloadOpt').checked = !!p.usage?.reload;
+  el('otherDetails').open = false;
+  for (const key of ['gemini','claude']) el(key).value=p.other_limits?.[key]?.remaining ?? '';
+  el('manualDetails').open = !state.receiver;
+  el('setupDetails').open = !p.usage?.linked && !!state.receiver;
+  el('limits').showModal();
+  renderUsage();
+}
+async function setupAddon(action) {
+  const uid=selected;
+  const preparing=action==='usage_setup';
+  try {
+    const obj=await request(action,{id:uid,reload:el('reloadOpt').checked});
+    if (uid!==selected || !el('limits').open) return;
+    el('setupDetails').open=true;
+    el('pathBox').hidden=false;
+    el('addonPath').value=obj.path;
+    umsg(preparing ? 'Готово. Подключайте эту папку только к указанному профилю.' : 'Путь к папке расширения показан ниже.');
+    await refresh(true);
+  } catch(e) { if (uid===selected) umsg(e.message,true); }
+}
+el('prepare').onclick=()=>setupAddon('usage_setup');
+el('openExtFolder').onclick=()=>setupAddon('open_ext_folder');
+el('copyPath').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(el('addonPath').value);
+    el('copyPath').textContent = 'Скопировано';
+    setTimeout(() => { el('copyPath').textContent = 'Копировать'; }, 1600);
+  } catch (_) {
+    el('addonPath').select();
+    umsg('Нажмите Ctrl+C');
+  }
+};
+el('revoke').onclick = async () => {
+  const uid=selected;
+  try {
+    await request('usage_off', { id: uid });
+    if (selected!==uid) return;
+    el('pathBox').hidden = true;
+    await refresh(true);
+    if (uid===selected) umsg('Приём отключён.');
+  } catch (e) { if (uid===selected) umsg(e.message, true); }
+};
+el('usageForm').onsubmit = async e => {
+  e.preventDefault();
+  const val = id => el(id).value === '' ? null : Number(el(id).value);
+  try {
+    await request('usage_save', { id: selected, five: val('five'), week: val('week') });
+    el('limits').close();
+    await refresh(true);
+    message('Лимиты обновлены');
+  } catch (err) { umsg(err.message, true); }
+};
+
+// Bulk Import / Clone Swarm
+function updateBulkPreview() {
+  const pack = el('starterPack').checked;
+  el('bulkSource').hidden=pack;
+  el('packSize').hidden=!pack;
+  for (const id of ['bulkTemplate','bulkCloneCount','bulkBase','bulkSite']) el(id).disabled=pack;
+  if (pack) {
+    el('bulkPreview').textContent=(el('packSize').value||15)+' чистых профилей с уникальными позывными. Список логинов и шаблон не используются.';
+    return;
+  }
+  const lines = el('bulkText').value.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#'));
+  const valid = lines.filter(l => l.includes(':') || l.includes('|') || l.includes(';') || l.includes('\t'));
+  const tpl = el('bulkTemplate').value;
+  const cc = Number(el('bulkCloneCount').value || 0);
+  if (valid.length) el('bulkPreview').textContent = `Строк для проверки · ${valid.length}. Список имеет приоритет над числом пустых профилей.`;
+  else if (tpl && cc > 0) el('bulkPreview').textContent = `Будет создано ${cc} чистых копий с закладками.`;
+  else if (cc > 0) el('bulkPreview').textContent = 'Пустых профилей · '+cc;
+  else el('bulkPreview').textContent = 'Укажите число пустых профилей или добавьте список.';
+}
+function openBulkImport() {
+  el('bulkError').hidden = true;
+  el('bulkEngine').replaceChildren(...state.browsers.map(e => new Option(e, e)));
+  const pxRoot = el('bulkProxies');
+  pxRoot.replaceChildren();
+  if (!(state.proxies || []).length) {
+    pxRoot.append(make('p', 'hint', 'Сначала добавьте хотя бы один прокси во вкладке «Прокси».'));
+  } else {
+    state.proxies.forEach((q, idx) => {
+      const lbl = make('label', 'px-chip');
+      const inp = make('input');
+      inp.type = 'checkbox';
+      inp.value = q.address;
+      inp.checked = idx === 0;
+      const fl = make('span', 'proxy-flag');
+      fl.innerHTML = flagSvg(q.label);
+      lbl.append(inp, fl, make('span', '', `${q.label} (${q.uses})`));
+      pxRoot.append(lbl);
+    });
+  }
+  el('bulkTemplate').replaceChildren(
+    new Option('Чистые профили', ''),
+    ...state.profiles.filter(p => !p.archived).map(p => new Option(`${p.emoji || ''} ${p.name}${p.running ? ' (закройте!)' : ''}`, p.id))
+  );
+  updateBulkPreview();
+  el('bulkDialog').showModal();
+  (el('starterPack').checked ? el('starterPack') : el('bulkText')).focus();
+}
+el('packSize').onchange = el('starterPack').onchange = el('bulkText').oninput = el('bulkTemplate').onchange = el('bulkCloneCount').oninput = updateBulkPreview;
+el('bulkFileBtn').onclick = () => el('bulkFileInput').click();
+el('bulkFileInput').onchange = () => {
+  const file = el('bulkFileInput').files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const cur = el('bulkText').value.trim();
+    el('bulkText').value = (cur ? cur + '\n' : '') + String(reader.result || '').trim();
+    updateBulkPreview();
+  };
+  reader.readAsText(file, 'utf-8');
+  el('bulkFileInput').value = '';
+};
+el('bulkForm').onsubmit = async e => {
+  e.preventDefault();
+  if (el('bulkSubmit').disabled) return;
+  el('bulkError').hidden = true;
+  const proxies = [...el('bulkProxies').querySelectorAll('input:checked')].map(i => i.value);
+  if (!proxies.length) { el('bulkError').hidden = false; el('bulkError').textContent = 'Отметьте хотя бы один прокси.'; return; }
+  el('bulkSubmit').disabled = true;
+  const pack=el('starterPack').checked;
+  try {
+    const r = await request('bulk_import', {
+      base_name: pack?'SwarmIt':el('bulkBase').value.trim(),
+      character_names: pack,
+      engine: el('bulkEngine').value,
+      site: el('bulkSite').value.trim() || 'chatgpt.com',
+      sub_date: el('bulkSubDefault').value.trim(),
+      text: pack?'':el('bulkText').value,
+      proxies,
+      template_id: pack?'':el('bulkTemplate').value,
+      clone_count: pack?Number(el('packSize').value):Number(el('bulkCloneCount').value || 0),
+      copy_session: false,
+    });
+    el('bulkDialog').close();
+    el('bulkText').value = '';
+    el('bulkCloneCount').value = '0';
+    el('starterPack').checked=false;
+    updateBulkPreview();
+    message(`${tone('Создано','Завоз W')} · ${r.created}. Расширений готово · ${r.addons_ready}. Ошибок · ${r.addon_failures?.length || 0}`);
+    await refresh(true);
+  } catch (err) {
+    el('bulkError').hidden = false;
+    el('bulkError').textContent = err.message;
+  } finally {
+    el('bulkSubmit').disabled = false;
+  }
+};
+
+// Bulk Action Bar Controls
+el('selAll').onchange = () => {
+  if (el('selAll').checked) lastVisibleRows.forEach(p => selectedIds.add(p.id));
+  else lastVisibleRows.forEach(p => selectedIds.delete(p.id));
+  render();
+};
+el('bulkClear').onclick = () => { selectedIds.clear(); render(); };
+el('bulkLaunch').onclick = async () => {
+  if (bulkRunning) return;
+  const targets = state.profiles.filter(p => selectedIds.has(p.id) && !p.archived && !p.running && !working.has(p.id));
+  if (!targets.length) return message('Среди выбранных нет закрытых профилей.');
+  bulkRunning = true;
+  el('bulkLaunch').disabled = true;
+  const failed = [];
+  targets.forEach(p=>working.add(p.id));
+  try {
+    for (const [i,p] of targets.entries()) {
+      message(`${tone('Запускаем','Погнали, чат!')} · ${i+1} / ${targets.length}`);
+      try { await request('launch', reference(p)); }
+      catch (err) { failed.push(p.name); }
+      finally { working.delete(p.id); }
+    }
+    await refresh(true);
+    message(`Запущено · ${targets.length-failed.length} из ${targets.length}` + (failed.length ? '. Проверьте '+failed.join(', ') : ''));
+  } finally { bulkRunning=false; el('bulkLaunch').disabled=false; }
+};
+async function runBulkOp(op, extra = {}, doneMsg = 'Готово') {
+  try {
+    const r = await request('bulk_action', { op, ids: [...selectedIds], ...extra });
+    message(`${doneMsg} · ${r.changed}${r.skipped ? ` · пропущено ${r.skipped}` : ''}${r.sync_failed ? ` · проверьте расширения (${r.sync_failed})` : ''}`);
+    await refresh(true);
+  } catch (e) { message(e.message); }
+}
+el('bulkStop').onclick = () => runBulkOp('stop', {}, 'Остановлено');
+el('bulkSleep').onclick = () => runBulkOp('cooldown', { hours: 5 }, '💤 Усыплено на 5ч');
+el('bulkWake').onclick = () => runBulkOp('cooldown', { hours: 0 }, '☀ Разбужено');
+el('bulkRand').onclick = () => runBulkOp('randomize', {}, '🎲 Новые маскоты');
+el('bulkArchive').onclick = () => {
+  if (!confirm(`Отправить в архив выбранные профили (${selectedIds.size})?`)) return;
+  runBulkOp('archive', {}, 'В архиве').then(() => { selectedIds.clear(); render(); });
+};
+el('bulkSub').onclick = () => {
+  bulkSubMode = true;
+  el('subProfileName').textContent = `Для ${selectedIds.size} выбранных профилей`;
+  el('subPickText').value = '';
+  el('subPickDate').value = '';
+  el('subDialog').showModal();
+};
+el('bulkProxy').onclick = () => {
+  el('bulkProxySelect').replaceChildren(...(state.proxies || []).map(q => new Option(`${q.label} · ${q.address}`, q.address)));
+  el('bulkProxyDialog').showModal();
+};
+el('bulkProxyForm').onsubmit = async e => {
+  e.preventDefault();
+  el('bulkProxyDialog').close();
+  await runBulkOp('set_proxy', { proxy: el('bulkProxySelect').value }, 'Прокси изменён');
+};
+
+// Export backup JSON (non-secret metadata)
+el('exportBtn').onclick = async () => {
+  try {
+    const data = await request('export_backup');
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `swarmit-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    message('Резервная копия списка сохранена (без паролей)');
+  } catch (e) { message(e.message); }
+};
+
+// Wiring
+el('openGroups').onclick = async () => {
+  const button = el('openGroups');
+  button.disabled = true;
+  try {
+    await request('open_groups');
+    message('Запускаю две группы WebView2. При первом запуске потребуется вход в каждый профиль.');
+  } catch (e) { message(e.message); }
+  finally { button.disabled = false; }
+};
+el('help').onclick = el('helpTop').onclick = () => el('guide').showModal();
+el('nextJuicer').onclick = () => launchJuicer();
+el('bulkImportBtn').onclick = openBulkImport;
+el('brandBtn').onclick = el('wordmarkBtn').onclick = () => navigate('all');
+el('add').onclick = () => page === 'proxies' ? editProxy() : edit('create');
+el('first').onclick = () => edit('create');
+el('reset').onclick = () => navigate('all');
+el('scheme').onchange = () => { el('preset').value = ''; authHint(); };
+el('endpoint').oninput = () => { el('preset').value = ''; parseAddress(); };
+el('preset').onchange = () => { const v = el('preset').value; el('endpoint').value = v; if (v) parseAddress(); };
+el('search').oninput = el('sort').onchange = render;
+async function focusProfile(p) {
+  if (!state.window_control) return message('Переключение окон доступно в приложении Windows.');
+  try { await request('layout_focus',{id:p.id}); }
+  catch (err) { message(err.message); }
+}
+function jumpTarget(text, rows) {
+  const key = text.trim().toUpperCase().replace(/^#/, '');
+  if (!key) return null;
+  const exact = rows.find(p => p.badge?.toUpperCase()===key || p.character?.[0]===key);
+  return exact || (rows.length === 1 ? rows[0] : null);
+}
+el('search').onkeydown=async event=>{
+  if (event.key!=='Enter' || event.repeat || event.isComposing || !['all','live'].includes(page)) return;
+  event.preventDefault();
+  const p=jumpTarget(el('search').value,lastVisibleRows);
+  if (!p) return message('Уточните поиск или введите первую букву позывного.');
+  if (!p.running) return message('Окно '+p.name+' закрыто.');
+  await focusProfile(p);
+};
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => navigate(b.dataset.page));
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => navigate(b.dataset.tab));
+document.addEventListener('keydown', event => {
+  if (document.querySelector('dialog[open]') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+  if (event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.target.isContentEditable) return;
+  if (event.code === 'KeyG' || event.key.toLowerCase()==='g') { event.preventDefault(); layoutEditor.open(); }
+  else if (event.key === '/' || event.code==='Slash') { event.preventDefault(); el('search').focus(); el('search').select(); }
+  else if (event.code === 'KeyJ' || event.key.toLowerCase() === 'j') { event.preventDefault(); launchJuicer(); }
+  else if (event.code === 'KeyI' || event.key.toLowerCase() === 'i') { event.preventDefault(); openBulkImport(); }
+  else if (event.code === 'KeyN' || event.key.toLowerCase() === 'n') { event.preventDefault(); edit('create'); }
+});
+
+el('editor').onclose = () => { el('initPassword').value = el('initLogin').value = ''; };
+el('bulkDialog').onclose = () => { el('bulkText').value = ''; };
+for(const [id,pref] of [['rofl','rofl'],['compactChats','compact']])el(id).onchange=async e=>{
+  const input=e.target;
+  input.disabled=true;
+  try { await request('set_'+pref,{enabled:input.checked});await refresh(true); }
+  catch(err) {input.checked=!!state[pref];message(err.message);}
+  finally {input.disabled=false;}
+};
+el('otherForm').onsubmit=async e=>{
+  e.preventDefault();
+  const p=state.profiles.find(p=>p.id===selected);
+  if (!p) return;
+  const data=reference(p);
+  for (const service of ['gemini','claude']) {
+    const value=el(service).value;
+    data[service]=value==='' ? null : Number(value);
+  }
+  try {
+    await request('other_limits',data);
+    await refresh(true);
+    if (p.id===selected) umsg('Сохранено. Лимиты ChatGPT не изменились.');
+  } catch (err) { if (p.id===selected) umsg(err.message,true); }
+};
+document.querySelectorAll('dialog').forEach(d=>{
+  const h=d.querySelector('h2');
+  if (h) { if (!h.id) h.id=d.id+'-heading';d.setAttribute('aria-labelledby',h.id); }
+});
+
+refresh();
+setInterval(() => { if (!pending) refresh(); }, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !pending) refresh(); });

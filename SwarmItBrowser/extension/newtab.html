@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Новая вкладка · SwarmIt</title>
+<link rel="stylesheet" href="ext.css">
+</head>
+<body class="nt" id="body">
+<div class="nt-card" id="card">
+  <div class="nt-top">
+    <div class="nt-avatar" id="avatar">🐾</div>
+    <div>
+      <span class="nt-num" id="num">#1</span>
+      <h1 class="nt-title" id="title">Профиль</h1>
+      <div class="nt-sub" id="sub"></div>
+    </div>
+  </div>
+  <div class="nt-links">
+    <a class="nt-link" href="https://chatgpt.com/"><span>💬</span>ChatGPT</a>
+    <a class="nt-link" href="https://chatgpt.com/codex/settings/usage"><span>📊</span>Лимиты</a>
+    <a class="nt-link" href="https://github.com/"><span>🐙</span>GitHub</a>
+    <a class="nt-link" href="https://api64.ipify.org/"><span>🌐</span>Мой IP</a>
+  </div>
+  <div class="nt-limits" id="limits" hidden>
+    <div class="nt-meter">
+      <div><span>5 часов</span><b id="fiveVal">—</b></div>
+      <progress id="fiveBar" aria-label="Остаток за 5 часов" max="100" value="0"></progress>
+    </div>
+    <div class="nt-meter">
+      <div><span>Неделя</span><b id="weekVal">—</b></div>
+      <progress id="weekBar" aria-label="Остаток за неделю" max="100" value="0"></progress>
+    </div>
+  </div>
+</div>
+<script src="faces.js"></script>
+<script src="identity.js"></script>
+<script src="newtab.js"></script>
+</body>
+</html>

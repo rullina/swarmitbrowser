@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="ext.css">
+</head>
+<body class="popup">
+<div class="hero" id="hero">
+  <div class="em" id="emoji">🐾</div>
+  <div class="meta">
+    <h1 id="name">Профиль</h1>
+    <small id="sub">SwarmIt</small>
+  </div>
+</div>
+<div class="section">
+  <h2>Быстрые ссылки</h2>
+  <div class="quick">
+    <button class="qbtn" id="openGithub">GitHub</button>
+    <button class="qbtn" id="openUsage">Лимиты GPT</button>
+    <button class="qbtn" id="openIp">Проверить IP</button>
+    <button class="qbtn" id="openChat">ChatGPT</button>
+  </div>
+</div>
+<div class="section">
+  <h2>Подключение</h2>
+  <p id="connection" role="status">Проверяем связь…</p>
+  <p class="empty">Пароли и 2FA доступны в окне SwarmIt по кнопке с ключом.</p>
+</div>
+<div class="section">
+  <button class="qbtn" id="openSidepanel" style="width:100%">📌 Открыть боковую панель</button>
+</div>
+<div class="section">
+  <label class="toggle">
+    <span>Показывать значок на страницах</span>
+    <input type="checkbox" id="pillToggle" checked>
+  </label>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="faces.js"></script>
+<script src="identity.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

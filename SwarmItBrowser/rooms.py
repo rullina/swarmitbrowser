@@ -1,0 +1,65 @@
+"""Optional Windows WebView2 workspace. Separate from Chrome and from the vault."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import sqlite3
+
+from characters import FILES, PORTRAITS
+
+ROOT = Path(__file__).resolve().parent
+
+
+def snapshot(store, validate_proxy):
+    result = []
+    labels = {key: label for _, label, key in PORTRAITS}
+    with store.tx(write=False) as c:
+        for r in c.execute("""SELECT id,name,number,character,mascot,proxy FROM profiles
+                              WHERE archived=0 ORDER BY number"""):
+            if not re.fullmatch('[0-9a-f]{32}',r['id']):
+                continue
+            face = r['mascot']
+            result.append(dict(id=r['id'], name=r['name'], character=r['character'],
+                               portrait=face if face in FILES else '', label=labels.get(face,''),
+                               proxy=validate_proxy(r['proxy'])))
+    return result
+
+
+def launch(store, error, validate_proxy):
+    if os.name != 'nt':
+        raise error('Группы WebView2 доступны на Windows x64.')
+    app = ROOT / 'Windows' / 'SwarmDesk.exe'
+    if not app.is_file():
+        raise error('Распакуйте папку Windows целиком.')
+    profiles = snapshot(store,validate_proxy)
+    if not profiles:
+        raise error('Сначала создайте хотя бы один профиль.')
+    folder = store.root / 'groups'
+    if folder.is_symlink() or folder.resolve()!=store.root.resolve()/'groups':
+        raise error('Проверьте папку групп.')
+    folder.mkdir(exist_ok=True,mode=0o700)
+    temp = folder / (secrets.token_hex(8)+'.tmp')
+    try:
+        temp.write_text(json.dumps(profiles,ensure_ascii=False),encoding='utf-8')
+        temp.replace(folder/'profiles.json')
+    finally:
+        temp.unlink(missing_ok=True)
+    return subprocess.Popen([str(app)],cwd=str(app.parent),shell=False)
+
+
+if __name__ == '__main__':
+    from polka import Profiles, data_root, installed, Problem, show_error, proxy_address
+    try:
+        store=Profiles(data_root(), installed())
+        if not snapshot(store,proxy_address):
+            subprocess.Popen([sys.executable,str(ROOT/'polka.py')],cwd=str(ROOT))
+        else:
+            launch(store,Problem,proxy_address)
+    except (Problem,OSError,sqlite3.Error) as exc:
+        show_error(str(exc))
+        sys.exit(1)

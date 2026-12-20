@@ -1,0 +1,31 @@
+# Windows build output and optional portable browser
+*.exe
+*.pdb
+/SwarmItBrowser/chrome-win64/
+.vs/
+
+# Local profile stores, session data and backups
+PolkaProfiles/
+polka-profiles/
+profiles/
+panel/
+groups/
+usage-addon/
+*.sqlite3*
+*.swarm
+profiles.json
+seats.json
+.env
+.env.*
+
+# Development and generated demos
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+/QA/output/
+/Preview/*.html
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

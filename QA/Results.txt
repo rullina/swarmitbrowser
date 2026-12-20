@@ -1,0 +1,70 @@
+test_auto_load_and_revoke (test_features.AddedFeatures.test_auto_load_and_revoke) ... ok
+test_bad_response (test_features.AddedFeatures.test_bad_response) ... ok
+test_bind_data_and_copy_isolation (test_features.AddedFeatures.test_bind_data_and_copy_isolation) ... ok
+test_change_shared_proxy (test_features.AddedFeatures.test_change_shared_proxy) ... ok
+test_character_changes_archive_and_extension (test_features.AddedFeatures.test_character_changes_archive_and_extension) ... ok
+test_check_and_invalidation (test_features.AddedFeatures.test_check_and_invalidation) ... ok
+test_invalid_import_rollback (test_features.AddedFeatures.test_invalid_import_rollback) ... ok
+test_legacy_import (test_features.AddedFeatures.test_legacy_import) ... ok
+test_local_auth_prompt_real_curl (test_features.AddedFeatures.test_local_auth_prompt_real_curl) ... ok
+test_manual_percentages (test_features.AddedFeatures.test_manual_percentages) ... ok
+test_new_and_remove (test_features.AddedFeatures.test_new_and_remove) ... ok
+test_panel_totp_preview_and_taskbar_priority (test_features.AddedFeatures.test_panel_totp_preview_and_taskbar_priority) ... ok
+test_postcommit_addon_failure_keeps_profiles (test_features.AddedFeatures.test_postcommit_addon_failure_keeps_profiles) ... ok
+test_profile_only_receives_view_data (test_features.AddedFeatures.test_profile_only_receives_view_data) ... ok
+test_randomize_stop_and_delete (test_features.AddedFeatures.test_randomize_stop_and_delete) ... ok
+test_receiver (test_features.AddedFeatures.test_receiver) ... ok
+test_settings_and_optional_limits (test_features.AddedFeatures.test_settings_and_optional_limits) ... ok
+test_starter_pack_and_reserve (test_features.AddedFeatures.test_starter_pack_and_reserve) ... ok
+test_tab_independence_and_expiry (test_features.AddedFeatures.test_tab_independence_and_expiry) ... ok
+test_template_is_clean_and_identity_read_failure (test_features.AddedFeatures.test_template_is_clean_and_identity_read_failure) ... ok
+test_totp_bulk_import_cooldown_and_backup (test_features.AddedFeatures.test_totp_bulk_import_cooldown_and_backup) ... ok
+test_vault_backup_roundtrip_and_conflict (test_features.AddedFeatures.test_vault_backup_roundtrip_and_conflict) ... ok
+test_website_buttons_and_live_edit_block (test_features.AddedFeatures.test_website_buttons_and_live_edit_block) ... ok
+test_chat_app_and_browser_fallback (test_polka.ProfileTests.test_chat_app_and_browser_fallback) ... ok
+test_copy_failure_rolls_back (test_polka.ProfileTests.test_copy_failure_rolls_back) ... ok
+test_copy_moves_only_bookmarks (test_polka.ProfileTests.test_copy_moves_only_bookmarks) ... ok
+test_copy_optional_bookmarks_and_missing (test_polka.ProfileTests.test_copy_optional_bookmarks_and_missing) ... ok
+test_group_export_keeps_only_display_identity_and_proxy (test_polka.ProfileTests.test_group_export_keeps_only_display_identity_and_proxy) ... ok
+test_html_ids (test_polka.ProfileTests.test_html_ids) ... ok
+test_http_ui_and_commands (test_polka.ProfileTests.test_http_ui_and_commands) ... ok
+test_launch_groups_dispatch (test_polka.ProfileTests.test_launch_groups_dispatch) ... ok
+test_layout_geometry (test_polka.ProfileTests.test_layout_geometry) ... ok
+test_layout_save_revision_roles (test_polka.ProfileTests.test_layout_save_revision_roles) ... ok
+test_multiple_launches_and_close (test_polka.ProfileTests.test_multiple_launches_and_close) ... ok
+test_parallel_launch_deduplication (test_polka.ProfileTests.test_parallel_launch_deduplication) ... ok
+test_persistence_and_edit (test_polka.ProfileTests.test_persistence_and_edit) ... ok
+test_portable_browser_explicit_path_only (test_polka.ProfileTests.test_portable_browser_explicit_path_only) ... ok
+test_proxy_formats (test_polka.ProfileTests.test_proxy_formats) ... ok
+test_real_process_tracking (test_polka.ProfileTests.test_real_process_tracking) ... ok
+test_required_inputs (test_polka.ProfileTests.test_required_inputs) ... ok
+test_same_name_and_archive_restore (test_polka.ProfileTests.test_same_name_and_archive_restore) ... ok
+test_start_page_and_id (test_polka.ProfileTests.test_start_page_and_id) ... ok
+test_stop_compare_and_set (test_polka.ProfileTests.test_stop_compare_and_set) ... ok
+test_stop_failure_keeps_pid (test_polka.ProfileTests.test_stop_failure_keeps_pid) ... ok
+test_two_monitors_partial_failure_and_undo (test_polka.ProfileTests.test_two_monitors_partial_failure_and_undo) ... ok
+test_windows_browser_discovery_simulation (test_polka.ProfileTests.test_windows_browser_discovery_simulation) ... ok
+test_inventory (test_windows.WindowsIntegration.test_inventory) ... skipped 'Windows desktop required'
+test_native_dpapi (test_windows.WindowsIntegration.test_native_dpapi) ... skipped 'Windows desktop required'
+test_taskbar_and_handles (test_windows.WindowsIntegration.test_taskbar_and_handles) ... skipped 'Windows desktop required'
+
+----------------------------------------------------------------------
+Ran 49 tests in 3.576s
+
+OK (skipped=3)
+OK: refresh, unread logo, mode, selection,  proxies, usage bars, extension form, new, edit form, pasted proxy parsing, copy dialog, search, archive, restore.
+MV3 OK · popup, side panel, snapshots, SPA, tab order, unread, focus, limit, login.
+Parsed 24 synthetic usage panels successfully.
+Desk OK · 384 folding states · assignments · templates · keyboard · copy · Atlas
+2560 [ 2560, 0 ]
+1920 [ 1920, 0 ]
+1366 [ 1366, 0 ]
+1120 [ 1120, 0 ]
+920 [ 920, 0 ]
+760 [ 760, 0 ]
+500 [ 500, 0 ]
+390 [ 390, 0 ]
+Prototype OK
+Mock host OK · 6 native layout round trips, 2K, 125% · copy · atlas · move · first role · multi-settings
+Local Atlas DOM OK
+Demo checks []

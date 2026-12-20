@@ -1,0 +1,501 @@
+"""Offline tests for proxy profiles, automatic snapshots and isolated login."""
+import http.client
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import threading
+from tempfile import TemporaryDirectory
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import unittest
+from unittest.mock import patch
+
+from polka import Profiles, Problem
+import proxy_book
+import usage
+from test_polka import SimulatedProcesses
+
+
+class AddedFeatures(unittest.TestCase):
+    def setUp(self):
+        directory=TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root=Path(directory.name)
+        self.sim=SimulatedProcesses()
+        self.manager=Profiles(self.root, {"Chrome":"FakeBrowser"}, self.sim,self.sim.running.__contains__)
+        self.manager.receiver=True
+        self.do=self.manager.perform
+        # A test-only object table emulates the OS boundary on non-Windows runners.
+        if os.name!="nt":
+            objects={}
+            def protect(text):
+                key=b"D1:"+str(len(objects)).encode()
+                objects[key]=text
+                return key
+            def read(blob):
+                if blob not in objects:
+                    raise OSError("test object not found")
+                return objects[blob]
+            for name,impl in (("encrypt_secret",protect),("decrypt_secret",read)):
+                mock=patch("vault."+name,side_effect=impl)
+                mock.start()
+                self.addCleanup(mock.stop)
+
+    def origin(self, uid):
+        return usage.extension_origin(self.root/"usage-addon"/uid)
+
+    def create(self,name="Личный"):
+        return self.do(dict(action='create',name=name,engine="Chrome",proxy="http://proxy.example:80"))['id']
+
+    def get(self,uid):
+        return next(p for p in self.manager.listing()['profiles'] if p['id']==uid)
+
+    def entry(self):
+        return self.manager.listing()['proxies'][0]
+
+    def setup_usage(self,uid):
+        result=self.do(dict(id=uid,action="usage_setup",reload=True))
+        folder=Path(result['path'])
+        files={f.name for f in folder.iterdir()}
+        self.assertTrue({'manifest.json','local.js','identity.js','worker.js','watch.js','parse.js',
+                         'badge.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
+                         'ext.css','faces.js','prompts.js','icon16.png','icon48.png','icon128.png'}.issubset(files))
+        binding=json.loads((folder/'local.js').read_text().split(' = ')[1].strip().rstrip(';'))
+        manifest=json.loads((folder/'manifest.json').read_text('utf8'))
+        self.assertEqual(manifest['permissions'],['storage','sidePanel'])
+        self.assertEqual(manifest['host_permissions'],['http://127.0.0.1/*'])
+        self.assertNotIn(binding,json.dumps(self.manager.listing()))
+        self.assertTrue((folder/'icon128.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n'))
+        return binding
+
+    def test_starter_pack_and_reserve(self):
+        import characters
+        self.manager.receiver=False
+        clean=dict(action="bulk_import",base_name="SwarmIt",character_names=True,
+                   engine="Chrome",proxies=["http://proxy.test:80"])
+        r=self.do(dict(clean,clone_count=15))
+        self.assertEqual((r["created"],r["addons_ready"]),(15,0))
+        profiles=sorted(self.manager.listing()["profiles"],key=lambda p:p["number"])
+        self.assertEqual([(p["name"],p["mascot"]) for p in profiles],list(characters.CAST[:15]))
+        self.assertEqual(len({p["mascot"] for p in profiles}),15)
+        self.assertEqual([p["character"] for p in profiles[6:8]],["Пашок","Тейт"])
+        self.assertEqual([p["badge"] for p in profiles[:2]],["1С","2Л"])
+        self.assertTrue(all(not p["creds_count"] and not p["running"] for p in profiles))
+        self.do(dict(clean,clone_count=15))
+        self.do(dict(clean,clone_count=20))
+        profiles=Profiles(self.root, {"Chrome":"fake"}).listing()["profiles"]
+        self.assertEqual(len({p["number"] for p in profiles}),50)
+        self.assertEqual(len({p["character"][0] for p in profiles}),50)
+
+    def test_character_changes_archive_and_extension(self):
+        uid=self.create("Работа")
+        other=self.create("Свой проект")
+        self.do(dict(self.get(other), action="archive"))
+        with self.assertRaisesRegex(Problem,"Буква"):
+            self.do(dict(self.get(uid),action="update",character="лук"))
+        self.assertEqual(self.get(uid)["character"],"Серёга")
+        binding=self.setup_usage(uid)
+        self.do(dict(self.get(uid),action="update",character="тигр",mascot="cat"))
+        target=self.root/"usage-addon"/uid
+        tags=json.loads((target/"identity.js").read_text("utf8").split(" = ")[1].strip().rstrip(";"))
+        self.assertEqual((tags["badge"],tags["character"],tags["name"]),("1Т","Тигр","Работа"))
+        self.assertEqual(self.setup_usage(uid),binding)
+        self.do(dict(self.get(uid),action="randomize"))
+        self.assertEqual(self.get(uid)["badge"],"1Т")
+        self.do(dict(self.get(other),action="restore"))
+        self.assertEqual(self.get(other)["badge"],"2Л")
+
+    def test_legacy_import(self):
+        first=self.create()
+        self.create('Второй')
+        with self.manager.tx() as db:
+            db.execute("DROP TABLE proxy_book")
+            db.execute("DROP TABLE readings")
+        fresh=Profiles(self.root,{"Chrome":"fake"})
+        self.assertEqual(len(fresh.listing()['proxies']),1)
+        self.assertEqual(self.entry()['uses'],2)
+        self.assertEqual(self.get(first)['proxy'],self.entry()['address'])
+
+    def test_change_shared_proxy(self):
+        self.create()
+        self.create("Другой")
+        q=self.entry()
+        self.do(dict(q,action='proxy_update',address='socks5://proxy.example:1080',label='Основной'))
+        self.assertEqual(self.entry()['label'],'Основной')
+        self.assertTrue(all(p['proxy']=='socks5://proxy.example:1080' for p in self.manager.listing()['profiles']))
+        with self.assertRaises(Problem):
+            self.do(dict(self.entry(),action='proxy_remove'))
+        with self.assertRaises(Problem):
+            self.do(dict(q,action='proxy_update'))
+
+    def test_new_and_remove(self):
+        self.do(dict(action='proxy_new',label='Другой',address='http://proxy.example:3128'))
+        with self.assertRaises(Problem):
+            self.do(dict(action='proxy_new',label='Другая метка',address='http://proxy.example:3128'))
+        self.do(dict(self.entry(),action='proxy_remove'))
+        self.assertEqual(self.manager.listing()['proxies'],[])
+
+    def test_website_buttons_and_live_edit_block(self):
+        p=self.create()
+        self.do(dict(self.get(p),action='github'))
+        self.assertEqual(self.sim.calls[0][-1], 'https://github.com/login')
+        self.do(dict(self.get(p),action='dashboard'))
+        self.assertEqual(self.sim.calls[1][-1],usage.USAGE_PAGE)
+        self.assertEqual(self.sim.calls[0][1],self.sim.calls[1][1])
+        with self.assertRaises(Problem):
+            self.do(dict(self.entry(),action='proxy_update',address='http://proxy.example:82'))
+
+    def test_check_and_invalidation(self):
+        self.create()
+        q=self.entry()
+        response=subprocess.CompletedProcess([],0,stdout=b"192.0.2.12\n200 200")
+        with patch('proxy_book.subprocess.run',return_value=response) as mock,patch('proxy_book.shutil.which',return_value="curl"):
+            answer=self.do(dict(q,action="proxy_test"))
+            cmd=mock.call_args.args[0]
+            self.assertEqual(cmd[-1],proxy_book.IP_PAGE)
+            self.assertEqual(cmd[cmd.index('--proxy')+1],q['address'])
+            self.assertEqual(cmd[cmd.index('--noproxy')+1],'')
+            self.assertFalse(mock.call_args.kwargs['shell'])
+            self.assertEqual(answer['status'],'ok')
+        self.assertEqual(self.entry()['ip'],'192.0.2.12')
+        self.do(dict(q,action='proxy_update',address='https://else.example:80'))
+        self.assertEqual(self.entry()['ip'],'')
+
+    def test_bad_response(self):
+        for code,body,status in ((56,b'\n000 407','auth'),(0,b'<html>\n200 200','error'),
+                                 (28,b'\n000 000','error'),(0,b'192.0.2.1\n503 200','error'),
+                                 (0,b'2001:db8::1\n200 000','ok')):
+            with patch('proxy_book.subprocess.run',return_value=subprocess.CompletedProcess([],code,stdout=body)) as run,patch('proxy_book.shutil.which',return_value='curl'):
+                self.assertEqual(proxy_book.connectivity("socks5://test.example:1080")['status'],status)
+                self.assertIn('socks5h://test.example:1080',run.call_args.args[0])
+
+    @unittest.skipUnless(shutil.which('curl'), 'curl is optional')
+    def test_local_auth_prompt_real_curl(self):
+        # Controlled loopback endpoint. CONNECT ends here. It never connects onwards.
+        hits=[]
+        class Endpoint(BaseHTTPRequestHandler):
+            def log_message(self,*args):
+                pass
+            def do_CONNECT(self):
+                hits.append(self.path)
+                self.send_response(407)
+                self.send_header("Proxy-Authenticate",'Basic realm="example"')
+                self.end_headers()
+        with HTTPServer(('127.0.0.1',0),Endpoint) as server:
+            th=threading.Thread(target=server.serve_forever,daemon=True)
+            th.start()
+            try:
+                result=proxy_book.connectivity("http://127.0.0.1:"+str(server.server_port))
+                self.assertEqual(hits,["api64.ipify.org:443"])
+                self.assertEqual(result['status'],'auth')
+            finally:
+                server.shutdown()
+                th.join()
+
+    def test_manual_percentages(self):
+        uid=self.create()
+        self.do(dict(action='usage_save',id=uid,five=0,week=None))
+        data=self.get(uid)['usage']
+        self.assertEqual(data['five'],0)
+        self.assertEqual(data['source'],'manual')
+        self.assertIsNone(data['week'])
+        for x in ('73',True,101,-1,0.4):
+            with self.assertRaises(Problem):
+                self.do(dict(action='usage_save',id=uid,week=x))
+        self.do(dict(action='usage_save',id=uid,five=None,week=None))
+        self.assertIsNone(self.get(uid)['usage']['stamp'])
+
+    def test_bind_data_and_copy_isolation(self):
+        uid=self.create()
+        binding=self.setup_usage(uid)
+        obj=dict(binding=binding,five=30,week=70)
+        self.assertTrue(usage.accept(self.manager,obj,self.origin(uid))['reload'])
+        self.assertEqual(self.get(uid)['usage']['five'],30)
+        other=self.do(dict(self.get(uid),name="Второй",action="copy"))['id']
+        self.assertFalse(self.get(other)['usage'])
+        self.assertNotEqual(binding,self.setup_usage(other))
+        self.do(dict(action="usage_off",id=uid))
+        with self.assertRaises(ValueError):
+            usage.accept(self.manager,obj,self.origin(uid))
+        self.assertNotEqual(binding,self.setup_usage(uid))
+
+    def test_template_is_clean_and_identity_read_failure(self):
+        uid = self.create("Template")
+        src = self.manager.folder(uid)
+        (src / "Default").mkdir()
+        (src / "Default/Preferences").write_text('{"extra":42}')
+        (src / "Default/Bookmarks").write_text('{}')
+        (src / "Local State").write_text('invalid data')
+        with self.assertRaises(Problem):
+            self.do(dict(self.get(uid), action="launch"))
+        self.assertEqual((src / "Default/Preferences").read_text(), '{"extra":42}')
+        self.assertEqual((src / "Local State").read_text(), 'invalid data')
+        with self.assertRaises(Problem):
+            self.do(dict(self.get(uid), action="copy", name="Copy", session=True))
+        copied = self.do(dict(self.get(uid), action="copy", name="Copy", bookmarks=True))
+        dst = self.manager.folder(copied["id"])
+        self.assertTrue((dst / "Default/Bookmarks").is_file())
+        self.assertFalse((dst / "Local State").exists())
+        self.assertFalse((dst / "Default/Preferences").exists())
+        self.do(dict(self.get(copied["id"]), action="launch"))
+        self.assertEqual(json.loads((dst / "Default/Preferences").read_text("utf8"))["profile"]["name"][:8], "Copy")
+
+    def test_profile_only_receives_view_data(self):
+        uid=self.create("Main")
+        token=self.setup_usage(uid)
+        self.do(dict(action="cred_save",id=uid,site="chatgpt.com",login="demo",password="sample"))
+        profile=usage.handle_profile(self.manager, {"binding":token}, self.origin(uid))
+        self.assertEqual(profile["name"],"Main")
+        self.assertTrue({"login","password","creds","note","binding"}.isdisjoint(profile))
+        self.assertEqual(set(usage.ROUTES),{"/profile","/chat_status","/snapshot"})
+        self.assertEqual(self.do(dict(action="cred_list",id=uid))["credentials"][0]["login"], "demo")
+
+    def test_vault_backup_roundtrip_and_conflict(self):
+        first,other = self.create("A"),self.create("B")
+        self.do(dict(action="cred_save", id=first, site="chatgpt.com", login="sample", password="dummy"))
+        archive=self.do(dict(action="cred_backup",id=first))["archive"]
+        self.assertNotIn("sample",archive)
+        for target in (first,other):
+            with self.assertRaises(Problem):
+                self.do(dict(action="cred_restore",id=target,archive=archive))
+        cid=self.do(dict(action="cred_list",id=first))["credentials"][0]["id"]
+        self.do(dict(action="cred_delete",id=first,cred_id=cid))
+        with self.assertRaises(Problem):
+            self.do(dict(action="cred_restore",id=first,archive="bad data"))
+        self.assertEqual(self.do(dict(action="cred_restore",id=first,archive=archive))["count"],1)
+        self.assertEqual(self.do(dict(action="cred_list",id=first))["credentials"][0]["login"],"sample")
+
+    def test_randomize_stop_and_delete(self):
+        uid = self.create("Demo")
+        before = self.get(uid)
+        r = self.do(dict(before, action="randomize"))
+        after = self.get(uid)
+        self.assertTrue(after["color"] != before["color"] or after["mascot"] != before["mascot"])
+
+        # Cannot delete unarchived profile
+        with self.assertRaises(Problem):
+            self.do(dict(after, action="delete"))
+        self.do(dict(after, action="archive"))
+        self.do(dict(self.get(uid), action="delete"))
+        self.assertEqual(self.manager.listing()["profiles"], [])
+
+        # Legacy v1.1 schema migration
+        with self.manager.tx() as db:
+            db.execute("DROP TABLE profiles")
+            db.execute("""CREATE TABLE profiles (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, namekey TEXT UNIQUE NOT NULL,
+                engine TEXT NOT NULL, proxy TEXT NOT NULL, home TEXT NOT NULL,
+                collection TEXT NOT NULL, note TEXT NOT NULL, archived INTEGER DEFAULT 0,
+                created INTEGER NOT NULL, launched INTEGER DEFAULT 0, pid INTEGER DEFAULT 0,
+                revision INTEGER DEFAULT 1)""")
+            db.execute("""INSERT INTO profiles VALUES('0123456789abcdef0123456789abcdef','Old','old',
+                'Chrome','http://proxy.example:80','','','',0,1000,0,0,1)""")
+        migrated = Profiles(self.root, {"Chrome": "fake"}).listing()["profiles"][0]
+        self.assertEqual(migrated["number"], 1)
+        self.assertTrue(migrated["color"].startswith("#"))
+        self.assertTrue(migrated["mascot"])
+        self.assertEqual((migrated["name"],migrated["character"],migrated["badge"]), ("Old","Серёга","1С"))
+
+    def test_totp_bulk_import_cooldown_and_backup(self):
+        import vault
+        # RFC 6238 official SHA-1 test vector ("12345678901234567890" base32)
+        secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+        code, rem = vault.generate_totp(secret, when=59)
+        self.assertEqual(code, "287082")
+        self.assertEqual(rem, 1)
+        self.assertEqual(vault.normalize_totp_secret(f"otpauth://totp/Test?secret={secret}&issuer=GPT"), secret)
+
+        # TOTP stays in the local panel.
+        tpl_id = self.create("Template")
+        src = self.manager.folder(tpl_id)
+        (src / "Default/Network").mkdir(parents=True)
+        (src / "Default/Network/Cookies").write_bytes(b"gh-session")
+        token = self.setup_usage(tpl_id)
+        self.do(dict(action="cred_save", id=tpl_id, site="chatgpt.com", login="t@mail.com", password="pw", totp=secret))
+        cred_id = self.do(dict(action="cred_list", id=tpl_id))["credentials"][0]["id"]
+        t_res = self.do(dict(action="cred_totp", id=tpl_id, cred_id=cred_id))
+        self.assertEqual(len(t_res["code"]), 6)
+        self.assertTrue(1 <= t_res["remaining"] <= 30)
+
+        # Separate profile folders and independent usage settings
+        text = "\n".join([
+            "acc1@mail.com:pass1:" + secret,
+            "acc2@mail.com:pass2|25 дек",
+            "# comment ignored",
+            "acc3@mail.com;pass3",
+        ])
+        imp = self.do(dict(
+            action="bulk_import",
+            base_name="GPT",
+            engine="Chrome",
+            proxies=["http://p1.example:8080", "http://p2.example:8080"],
+            site="chatgpt.com",
+            text=text,
+            template_id=tpl_id,
+            copy_session=False,
+        ))
+        self.assertEqual(imp["created"], 3)
+        p1, p2, p3 = [self.get(i) for i in imp["ids"]]
+        self.assertEqual(p1["proxy"], "http://p1.example:8080")
+        self.assertEqual(p2["proxy"], "http://p2.example:8080")
+        self.assertEqual(p3["proxy"], "http://p1.example:8080")
+        self.assertEqual(p1["totp_count"], 1)
+        self.assertEqual(p1["home"], "https://chatgpt.com/")
+        self.assertEqual(imp["addons_ready"], 3)
+        self.assertEqual(p2["sub_date"], "25 дек")
+        self.assertFalse((self.manager.folder(p1["id"]) / "Default/Network/Cookies").exists())
+
+        # Cooldown & bulk actions
+        self.do(dict(p1, action="cooldown", hours=5))
+        self.assertGreater(self.get(p1["id"])["cooldown_until"], 0)
+        self.do(dict(action="bulk_action", op="cooldown", ids=imp["ids"], hours=0))
+        self.assertEqual(self.get(p1["id"])["cooldown_until"], 0)
+        self.do(dict(action="bulk_action", op="set_sub", ids=imp["ids"], sub_date="31 дек"))
+        self.assertEqual(self.get(p3["id"])["sub_date"], "31 дек")
+
+        # Export backup has no plaintext passwords
+        bak = self.do(dict(action="export_backup"))
+        self.assertEqual(bak["app"], "SwarmIt Browser")
+        self.assertEqual(len(bak["profiles"]), 4)
+        self.assertNotIn("pass1", json.dumps(bak))
+
+        self.assertNotIn("note",bak["profiles"][0])
+        usage.handle_chat_status(self.manager,dict(binding=token,state="generating",tab=1),self.origin(tpl_id))
+        self.assertEqual(self.get(tpl_id)["chat_status"]["state"],"generating")
+
+    def test_panel_totp_preview_and_taskbar_priority(self):
+        import taskbar
+        from polka import browser_args
+        p1 = self.create("One")
+        with self.assertRaises(Problem):
+            self.do(dict(action="cred_broadcast", id=p1))
+        # Standalone local 2FA preview
+        tp = self.do(dict(action="totp_preview", secret="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"))
+        self.assertEqual(len(tp["code"]), 6)
+        self.assertTrue(1 <= tp["remaining"] <= 30)
+
+        # Taskbar badge state priority & sticky unread "done"
+        now = 1000
+        self.assertEqual(taskbar.pick_badge_state({"a": {"state": "generating", "ts": now},
+                                                   "b": {"state": "done", "ts": now}}, now=now), "done")
+        self.assertEqual(taskbar.pick_badge_state({"a": {"state": "done", "ts": now},
+                                                   "b": {"state": "limit", "ts": now}}, now=now), "limit")
+        self.assertEqual(taskbar.pick_badge_state({"a": {"state": "limit", "ts": now - 200}}, now=now), "")
+        self.assertEqual(taskbar.pick_badge_state({"a": {"state": "done", "ts": now - 900}}, now=now), "done")
+
+        # Sticky "done" survives >95s in listing() while profile is running
+        self.manager.perform(dict(self.get(p1), action="launch"))
+        with patch("chat_state.time.time",return_value=1):
+            self.manager.chats.update(p1, 1, "done")
+        self.assertEqual(self.get(p1)["chat_status"]["state"], "done")
+        self.sim.running.clear()
+
+        # --load-extension added for Chromium / Chrome for Testing, omitted for branded Chrome
+        ext_dir = self.root / "ext_demo"
+        ext_dir.mkdir()
+        args_chr = browser_args("C:/Chromium/chrome.exe", self.root, "http://p:80", "", extension_dir=ext_dir, engine="Chromium")
+        args_goo = browser_args("C:/Program Files/Google/Chrome/Application/chrome.exe", self.root, "http://p:80", "", extension_dir=ext_dir)
+        self.assertTrue(any(a.startswith("--load-extension=") for a in args_chr))
+        self.assertFalse(any(a.startswith("--load-extension=") for a in args_goo))
+
+        watcher=taskbar.TaskbarWatcher(self.manager)
+        watcher.start()
+        watcher.stop()
+        watcher.join(3)
+        self.assertFalse(watcher.is_alive())
+
+    def test_tab_independence_and_expiry(self):
+        uid=self.create()
+        p=self.get(uid)
+        self.do(dict(p, action="launch"))
+        binding=self.setup_usage(uid)
+        def report(tab,state):
+            usage.handle_chat_status(self.manager,dict(binding=binding,state=state,tab=tab),self.origin(uid))
+        report(3,"done")
+        report(4,"idle")
+        self.assertEqual(self.get(uid)["chat_status"]["state"],"done")
+        report(5,"done")
+        self.assertEqual(self.get(uid)["chat_status"]["unread"],2)
+        report(3,"closed")
+        self.assertEqual(self.get(uid)["chat_status"]["unread"],1)
+        report(5,"idle")
+        self.assertEqual(self.get(uid)["chat_status"]["unread"],0)
+        with patch("chat_state.time.time",return_value=1):
+            report(5,"done")
+        self.assertEqual(self.get(uid)["chat_status"]["state"],"done")
+        self.sim.running.clear()
+        self.assertEqual(self.get(uid)["chat_status"]["state"],"idle")
+        self.do(dict(action="usage_off",id=uid))
+        self.assertIsNone(self.get(uid)["chat_status"])
+
+    def test_auto_load_and_revoke(self):
+        self.manager.browsers.update({"Chrome for Testing": "portable/chrome.exe"})
+        uid=self.do(dict(action="create",name="A",engine="Chrome for Testing",proxy="http://proxy.test:80"))["id"]
+        self.do(dict(self.get(uid),action="launch"))
+        self.assertTrue(any(x.startswith("--load-extension=") for x in self.sim.calls[0]))
+        self.sim.running.clear()
+        self.do(dict(action="usage_off",id=uid))
+        self.do(dict(self.get(uid),action="launch"))
+        self.assertFalse(any(x.startswith("--load-extension=") for x in self.sim.calls[1]))
+
+    def test_invalid_import_rollback(self):
+        for txt in ("demo:password:bad", "demo:password|not-a-date", "demo:password\nbadrow"):
+            with self.assertRaises(Problem):
+                self.do(dict(action="bulk_import",base_name="A",engine="Chrome",text=txt,
+                             proxies=["http://proxy.test:80"]))
+            self.assertFalse(self.manager.listing()["profiles"])
+
+    def test_postcommit_addon_failure_keeps_profiles(self):
+        import sqlite3
+        with patch("usage.apply",side_effect=sqlite3.OperationalError("busy")):
+            result=self.do(dict(action="bulk_import",base_name="A",engine="Chrome",text="demo:password",
+                                proxies=["http://proxy.test:80"]))
+        self.assertEqual(result["addon_failures"],result["ids"])
+        self.assertTrue(self.manager.folder(result["ids"][0]).is_dir())
+        self.assertEqual(len(self.manager.listing()["profiles"]),1)
+
+    def test_settings_and_optional_limits(self):
+        uid=self.create()
+        self.do(dict(action="set_rofl",enabled=True))
+        self.do(dict(self.get(uid),action="other_limits",gemini=0,claude=86))
+        fresh=Profiles(self.root, self.manager.browsers).listing()
+        self.assertTrue(fresh["rofl"])
+        self.assertEqual(fresh["profiles"][0]["other_limits"]["gemini"]["remaining"],0)
+        self.assertFalse(fresh["profiles"][0]["usage"])
+        self.do(dict(self.get(uid),action="other_limits",gemini=None))
+        self.assertNotIn("gemini",self.get(uid)["other_limits"])
+        self.assertEqual(self.get(uid)["other_limits"]["claude"]["remaining"],86)
+
+    def test_receiver(self):
+        uid=self.create()
+        token=self.setup_usage(uid)
+        valid=dict(binding=token,five=55,week=0)
+        with usage.Receiver(self.manager,0) as receiver:
+            t=threading.Thread(target=receiver.serve_forever,daemon=True)
+            t.start()
+            def push(data,origin=self.origin(uid)):
+                conn=http.client.HTTPConnection('127.0.0.1',receiver.server_port,timeout=2)
+                try:
+                    conn.request('POST','/snapshot',json.dumps(data),{'Origin':origin,'Content-Type':'application/json'})
+                    response=conn.getresponse()
+                    response.read()
+                    return response.status
+                finally:
+                    conn.close()
+            try:
+                self.assertEqual(push(valid),200)
+                self.assertEqual(self.get(uid)['usage']['week'],0)
+                self.assertEqual(push(valid,origin='https://example.org'),403)
+                for invalid in (dict(valid,other='unexpected'),dict(valid,binding='0'*64),dict(valid,week=104),
+                                dict(valid,five=None,week=None),dict(valid,five='5')):
+                    self.assertEqual(push(invalid),403)
+                self.do(dict(self.get(uid),action='archive'))
+                self.assertEqual(push(valid),403)
+            finally:
+                receiver.shutdown()
+                t.join()
+
+
+if __name__=="__main__":
+    unittest.main()

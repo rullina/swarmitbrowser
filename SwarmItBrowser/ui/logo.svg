@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Top-left dark hex -->
+  <path d="M23 11a3 3 0 0 1 1.5.4l9.5 5.5a3 3 0 0 1 1.5 2.6v11a3 3 0 0 1-1.5 2.6l-9.5 5.5a3 3 0 0 1-3 0L12 33.1a3 3 0 0 1-1.5-2.6v-11A3 3 0 0 1 12 16.9l9.5-5.5A3 3 0 0 1 23 11z" fill="#16181a"/>
+  <!-- Top-right honey-gold hex -->
+  <path d="M41 11a3 3 0 0 1 1.5.4l9.5 5.5a3 3 0 0 1 1.5 2.6v11a3 3 0 0 1-1.5 2.6l-9.5 5.5a3 3 0 0 1-3 0L30 33.1a3 3 0 0 1-1.5-2.6v-11A3 3 0 0 1 30 16.9l9.5-5.5A3 3 0 0 1 41 11z" fill="#ffcc1a" stroke="#16181a" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- Bottom center amber-yellow hex -->
+  <path d="M32 26.5a3 3 0 0 1 1.5.4l9.5 5.5a3 3 0 0 1 1.5 2.6v11a3 3 0 0 1-1.5 2.6l-9.5 5.5a3 3 0 0 1-3 0L21 48.6a3 3 0 0 1-1.5-2.6V35a3 3 0 0 1 1.5-2.6l9.5-5.5a3 3 0 0 1 1.5-.4z" fill="#ffe44d" stroke="#16181a" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- Crisp subtle white inner dot (core profile spark) -->
+  <circle cx="32" cy="40.5" r="4" fill="#16181a"/>
+</svg>

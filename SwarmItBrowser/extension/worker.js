@@ -1,0 +1,103 @@
+"use strict";
+importScripts("local.js", "identity.js", "faces.js");
+
+const BASE = "http://127.0.0.1:38746";
+
+function postLocal(path, body, timeout = 4500) {
+  return fetch(BASE + path, {
+    method: "POST",
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(timeout),
+    body: JSON.stringify({ binding: LOCAL_BINDING, ...body })
+  });
+}
+
+// Render the local portrait once per worker wake. Chrome owns the text badge.
+async function paintIcon() {
+  if (typeof SwarmFaces === "undefined" || typeof OffscreenCanvas === "undefined") return;
+  const rect = SwarmFaces.box(POLKA_PROFILE.mascot);
+  if (!rect) return;
+  const blob = await (await fetch(chrome.runtime.getURL(SwarmFaces.atlas))).blob();
+  const bitmap = await createImageBitmap(blob, ...rect);
+  const imageData = {};
+  try {
+    for (const size of [16, 24, 32, 48]) {
+      const ctx = new OffscreenCanvas(size,size).getContext("2d");
+      const k = size / Math.max(bitmap.width,bitmap.height);
+      const w=bitmap.width*k, h=bitmap.height*k;
+      ctx.imageSmoothingQuality="high";
+      ctx.drawImage(bitmap,(size-w)/2,(size-h)/2,w,h);
+      imageData[size] = ctx.getImageData(0,0,size,size);
+    }
+    await chrome.action.setIcon({imageData});
+  } finally { bitmap.close(); }
+}
+if (typeof POLKA_PROFILE !== "undefined") paintIcon().catch(() => {});
+
+function paintToolbarBadge() {
+  if (typeof POLKA_PROFILE === "undefined") return;
+  const num = POLKA_PROFILE.character?.[0] || "";
+  if (num) {
+    chrome.action.setBadgeText({ text: num }).catch(() => {});
+    chrome.action.setBadgeBackgroundColor({ color: POLKA_PROFILE.fg || "#141414" }).catch(() => {});
+  }
+  const title = `SwarmIt · ${POLKA_PROFILE.emoji || ""} ${POLKA_PROFILE.name || ""}`;
+  chrome.action.setTitle({ title }).catch(() => {});
+}
+paintToolbarBadge();
+function announce() {
+  paintToolbarBadge();
+  // A prepared folder is not proof of installation. Confirm contact even on a blank tab.
+  postLocal("/profile", {}).then(r => r.body?.cancel()).catch(() => {});
+}
+chrome.runtime.onInstalled?.addListener(announce);
+chrome.runtime.onStartup?.addListener(announce);
+
+// Keep events in tab order. Only browser-issued numeric tab IDs leave the worker.
+const queues = new Map();
+function sendStatus(tab, state) {
+  const prior = queues.get(tab) || Promise.resolve();
+  const next = prior.then(() => postLocal("/chat_status", {tab, state}))
+    .then(r => ({ok:r.ok}), () => ({ok:false}));
+  queues.set(tab, next);
+  next.then(() => { if (queues.get(tab) === next) queues.delete(tab); });
+  return next;
+}
+chrome.tabs.onRemoved.addListener(tab => { sendStatus(tab, "closed"); });
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || !message || typeof message !== "object") return;
+  const local = sender.url?.startsWith(chrome.runtime.getURL(""));
+  const top = sender.frameId === 0 && Number.isInteger(sender.tab?.id);
+  const chat = top && /^https:\/\/(?:chatgpt\.com|auth\.openai\.com)\//.test(sender.url || "");
+  if (message.type === "polka_profile") {
+    if (!local && !chat && !(top && /^https:\/\/github\.com\//.test(sender.url || ""))) return;
+    postLocal("/profile", {}).then(async r => {
+      if (!r.ok) throw Error();
+      const profile = await r.json();
+      respond({ok:true, profile});
+    }).catch(() => respond({ok:false}));
+    return true;
+  }
+  if (!chat) return;
+  if (message.type === "polka_chat_status") {
+    if (!["generating", "done", "idle", "limit", "login", "closed"].includes(message.state)) return;
+    sendStatus(sender.tab.id, message.state).then(respond);
+    return true;
+  }
+  if (message.type || !/^https:\/\/chatgpt\.com\/(?:codex\/)?settings\/usage\/?(?:\?[^#]*)?$/.test(sender.url || "")) return;
+  const { five, week } = message;
+  if ([five, week].some(v => v !== null && (!Number.isInteger(v) || v < 0 || v > 100)) || (five === null && week === null)) return;
+  postLocal("/snapshot", { five, week })
+    .then(async response => {
+      if (!response.ok) throw Error();
+      const config = await response.json();
+      respond({ ok: true, reload: config.reload === true });
+    })
+    .catch(() => { respond({ ok: false }); });
+  return true;
+});

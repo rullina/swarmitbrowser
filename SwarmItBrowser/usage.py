@@ -1,0 +1,333 @@
+"""Optional local receiver for usage snapshots, profile identity, and chat status."""
+from __future__ import annotations
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+import re
+import secrets
+import sqlite3
+import time
+
+import identity
+import characters
+from chat_state import PRIORITY
+
+PORT = 38746
+USAGE_PAGE = "https://chatgpt.com/codex/settings/usage"
+GITHUB_PAGE = "https://github.com/login"
+TEMPLATE = Path(__file__).resolve().parent / "extension"
+EXT_ASSETS = ("watch.js", "worker.js", "parse.js", "badge.js",
+              "chat_status.js", "popup.html", "panel.js", "sidepanel.html",
+              "newtab.html", "newtab.js", "ext.css")
+
+
+def extension_origin(target: Path) -> str:
+    """Chromium crx_file::GenerateIdForPath for unpacked extensions without a key."""
+    path = str(target.resolve())
+    if os.name == "nt":
+        if path[1:2] == ":":
+            path = path[0].upper() + path[1:]
+        raw = path.encode("utf-16-le")
+    else:
+        raw = os.fsencode(path)
+    digits = hashlib.sha256(raw).hexdigest()[:32]
+    return "chrome-extension://" + digits.translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
+
+
+def initialize(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS readings (
+        uid TEXT PRIMARY KEY, five INTEGER, week INTEGER, stamp INTEGER, source TEXT,
+        binding TEXT UNIQUE, reload INTEGER DEFAULT 0)""")
+
+    columns = {row["name"] for row in c.execute("PRAGMA table_info(readings)")}
+    for name, kind in (("origin", "TEXT"), ("disabled", "INTEGER DEFAULT 0")):
+        if name not in columns:
+            c.execute(f"ALTER TABLE readings ADD COLUMN {name} {kind}")
+            if name == "disabled":
+                # A legacy manual reading with no link must not opt in implicitly.
+                c.execute("UPDATE readings SET disabled=1 WHERE binding IS NULL")
+
+
+def readings(c):
+    return {x["uid"]: dict(x) for x in c.execute("""SELECT uid, five, week, stamp, source,
+                  binding IS NOT NULL AND origin IS NOT NULL AS linked, reload, disabled FROM readings""")}
+
+
+def validate(obj):
+    for key in ("five", "week"):
+        x = obj.get(key)
+        if x is not None and (type(x) is not int or not 0 <= x <= 100):
+            raise ValueError("Invalid percentage")
+    return obj.get("five"), obj.get("week")
+
+
+def _binding_profile(c, binding, origin):
+    if not isinstance(binding, str) or not re.fullmatch("[0-9a-f]{64}", binding):
+        raise ValueError()
+    r = c.execute("""SELECT p.id, p.name, p.number, p.character, p.color, p.mascot, p.sub_date, r.reload, b.label AS proxy_label
+                     FROM readings r
+                     JOIN profiles p ON r.uid = p.id
+                     LEFT JOIN proxy_book b ON p.proxy = b.address
+                     WHERE r.binding=? AND r.origin=? AND p.archived=0""", (binding, origin)).fetchone()
+    if not r:
+        raise ValueError()
+    return r
+
+
+def _identity(row):
+    m = identity.mascot_info(row["mascot"])
+    col = identity.color_info(row["color"])
+    return {
+        "number": row["number"] or 0, "name": row["name"],
+        "character": row["character"], "badge": characters.code(row),
+        "color": col["hex"], "bg": col["bg"], "fg": col["fg"],
+        "mascot": m["id"], "portrait": m["id"] in characters.FILES, "mascot_name": m["name"], "emoji": m["emoji"],
+        "sub_date": row["sub_date"] or "", "proxy_label": row["proxy_label"] or "",
+    }
+
+
+def _target(store, uid):
+    target = store.root / "usage-addon" / uid
+    if target.resolve() != store.root.resolve() / "usage-addon" / uid or target.is_symlink():
+        raise OSError("Проверьте папку расширения.")
+    return target
+
+
+def write_extension_files(target: Path, row, code: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    m = identity.mascot_info(row["mascot"])
+    col = identity.color_info(row["color"])
+    prefix = row["character"][:1] + " · "
+
+    files = {}
+    for f in EXT_ASSETS:
+        src = TEMPLATE / f
+        files[f] = src.read_text("utf8")
+
+    manifest = json.loads((TEMPLATE / "manifest.json").read_text("utf8"))
+    manifest["name"] = f"SwarmIt Browser · {prefix}{m['emoji']} {row['name'][:30].replace('_', ' ')}"
+    files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2)
+    files["local.js"] = "const LOCAL_BINDING = " + json.dumps(code) + ";\n"
+
+    files["identity.js"] = "const POLKA_PROFILE = " + json.dumps(_identity(row), ensure_ascii=False) + ";\n"
+    # Prepare a complete generation on the same volume before touching the destination.
+    staging = Path(tempfile.mkdtemp(prefix=".prepare-", dir=target.parent))
+    try:
+        for name, text in files.items():
+            (staging / name).write_text(text, encoding="utf8")
+        ui = TEMPLATE.parent / "ui"
+        shutil.copyfile(ui / "faces.js", staging / "faces.js")
+        shutil.copyfile(TEMPLATE.parent / "desk" / "prompts.js", staging / "prompts.js")
+        face = m["id"]
+        if face in characters.FILES:
+            sizes = characters.FILES[face]
+            def photo(requested):
+                return ui / "avatars" / (requested if requested in sizes else sizes[0]) / (face+".png")
+            shutil.copyfile(photo("256px"), staging / ("face-"+face+".png"))
+            for size, source in ((16,"32px"), (48,"64px"), (128,"256px")):
+                shutil.copyfile(photo(source), staging / f"icon{size}.png")
+        else:
+            atlas = ui / "faces-1.png"
+            existing = target / atlas.name
+            if not existing.is_file() or existing.stat().st_size != atlas.stat().st_size:
+                shutil.copyfile(atlas, staging / atlas.name)
+            for size in (16, 48, 128):
+                (staging / f"icon{size}.png").write_bytes(identity.make_badge_png(col["hex"], size))
+        if not target.exists():
+            staging.rename(target)
+            return
+        # Keep the absolute location stable. Manifest published last, per-file atomic refresh.
+        for item in sorted(staging.iterdir(), key=lambda p: p.name == "manifest.json"):
+            item.replace(target / item.name)
+    finally:
+        if staging.is_dir():
+            shutil.rmtree(staging)
+
+
+def sync_extension_if_exists(store, uid: str) -> bool:
+    """Serialize with setup/off. Never remove the committed profile on refresh failure."""
+    try:
+        with store.tx() as c:
+            target = _target(store, uid)
+            if not target.is_dir():
+                return True
+            row = c.execute("""SELECT p.*, b.label AS proxy_label, r.binding
+                               FROM profiles p JOIN readings r ON r.uid=p.id
+                               LEFT JOIN proxy_book b ON p.proxy=b.address
+                               WHERE p.id=? AND p.archived=0 AND r.origin=? AND r.binding IS NOT NULL""",
+                            (uid, extension_origin(target))).fetchone()
+            if row:
+                write_extension_files(target, row, row["binding"])
+    except (OSError, sqlite3.Error, ValueError):
+        return False
+    return True
+
+
+def prepare(store, c, uid, reload=False):
+    target = _target(store, uid)
+    row = c.execute("""SELECT p.*, b.label AS proxy_label FROM profiles p
+                       LEFT JOIN proxy_book b ON p.proxy=b.address
+                       WHERE p.id=? AND p.archived=0""", (uid,)).fetchone()
+    if not row:
+        raise ValueError("Профиль недоступен.")
+    origin = extension_origin(target)
+    current = c.execute("SELECT binding FROM readings WHERE uid=? AND origin=?", (uid, origin)).fetchone()
+    code = current[0] if current and current[0] else secrets.token_hex(32)
+    write_extension_files(target, row, code)
+    c.execute("""INSERT INTO readings(uid,binding,origin,reload) VALUES(?,?,?,?)
+                 ON CONFLICT(uid) DO UPDATE SET binding=excluded.binding, origin=excluded.origin,
+                 reload=excluded.reload, disabled=0""", (uid, code, origin, int(reload)))
+    return target
+
+
+def apply(store, payload, error):
+    uid = payload.get("id")
+    if not isinstance(uid, str) or not re.fullmatch("[0-9a-f]{32}", uid):
+        raise error("Профиль не выбран.")
+    action = payload["action"]
+    with store.tx() as c:
+        row = c.execute("""SELECT p.*, b.label AS proxy_label
+                           FROM profiles p
+                           LEFT JOIN proxy_book b ON p.proxy = b.address
+                           WHERE p.id=? AND p.archived=0""", (uid,)).fetchone()
+        if not row:
+            raise error("Профиль недоступен.")
+        c.execute("INSERT OR IGNORE INTO readings(uid) VALUES(?)", (uid,))
+        if action == "usage_save":
+            try:
+                five, week = validate(payload)
+            except ValueError:
+                raise error("Введите целые проценты от 0 до 100.") from None
+            stamp = int(time.time()) if five is not None or week is not None else None
+            c.execute("UPDATE readings SET five=?,week=?,stamp=?,source='manual' WHERE uid=?",
+                      (five, week, stamp, uid))
+        elif action == "usage_off":
+            c.execute("UPDATE readings SET binding=NULL,origin=NULL,reload=0,disabled=1 WHERE uid=?", (uid,))
+        elif action == "usage_setup":
+            if not store.receiver:
+                raise error("Приём данных недоступен. Закройте второе окно SwarmIt Browser или используйте ручной ввод.")
+            return {"path": str(prepare(store, c, uid, payload.get("reload") is True))}
+    if action == "usage_off":
+        store.chats.forget(uid)
+        with store.contact_lock:
+            store.last_contact.pop(uid, None)
+    return {}
+
+
+def accept(store, data, origin):
+    if not isinstance(data, dict) or set(data) != {"binding", "five", "week"}:
+        raise ValueError()
+    binding = data["binding"]
+    if not isinstance(binding, str) or not re.fullmatch("[0-9a-f]{64}", binding):
+        raise ValueError()
+    five, week = validate(data)
+    if five is None and week is None:
+        raise ValueError()
+    with store.tx() as c:
+        r = _binding_profile(c, binding, origin)
+        c.execute("UPDATE readings SET five=?, week=?, stamp=?, source='page' WHERE uid=?",
+                  (five, week, int(time.time()), r["id"]))
+        store.contact(r["id"])
+        return {"reload": bool(r["reload"])}
+
+
+def handle_profile(store, data, origin):
+    if not isinstance(data, dict) or set(data) != {"binding"}:
+        raise ValueError()
+    with store.tx(write=False) as c:
+        row = _binding_profile(c, data["binding"], origin)
+        reading = c.execute("SELECT five,week,stamp FROM readings WHERE uid=?", (row["id"],)).fetchone()
+        store.contact(row["id"])
+        return {**_identity(row), **dict(reading)}
+
+
+def handle_chat_status(store, data, origin):
+    if not isinstance(data, dict) or set(data) != {"binding", "state", "tab"}:
+        raise ValueError()
+    state, tab = data["state"], data["tab"]
+    if state not in (*PRIORITY, "closed") or type(tab) is not int or not 0 <= tab < 2**31:
+        raise ValueError()
+    with store.tx(write=False) as c:
+        row = _binding_profile(c, data["binding"], origin)
+        if state != "closed":
+            store.contact(row["id"])
+        store.chats.update(row["id"], tab, state)
+    return {"ok": True}
+
+
+ROUTES = {"/snapshot": accept, "/profile": handle_profile, "/chat_status": handle_chat_status}
+
+
+class ReceiverHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(5)
+
+    def trusted_origin(self):
+        origin = self.headers.get("Origin", "")
+        if (self.path in ROUTES
+                and self.headers.get_all("Host") == [f"127.0.0.1:{self.server.server_port}"]
+                and self.headers.get_all("Origin") == [origin]
+                and re.fullmatch("chrome-extension://[a-p]{32}", origin)):
+            return origin
+        return None
+
+    def do_OPTIONS(self):
+        origin = self.trusted_origin()
+        if not origin or self.headers.get("Access-Control-Request-Method") != "POST":
+            return self.send_error(403)
+        try:
+            with self.server.store.tx(write=False) as c:
+                if not c.execute("""SELECT 1 FROM readings r JOIN profiles p ON r.uid=p.id
+                                    WHERE r.origin=? AND r.binding IS NOT NULL AND p.archived=0""",
+                                 (origin,)).fetchone():
+                    return self.send_error(403)
+        except sqlite3.Error:
+            return self.send_error(503)
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "POST")
+        self.send_header("Vary", "Origin")
+        self.end_headers()
+
+    def do_POST(self):
+        try:
+            origin = self.trusted_origin()
+            if not origin or self.headers.get_content_type() != "application/json":
+                raise ValueError()
+            if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) != 1
+                    or len(self.headers.get_all("Content-Type", [])) != 1):
+                raise ValueError()
+            size = int(self.headers["Content-Length"])
+            if not 0 < size < 1024:
+                raise ValueError()
+            handler = ROUTES[self.path]
+            body = json.dumps(handler(self.server.store, json.loads(self.rfile.read(size)), origin), ensure_ascii=False).encode()
+        except (ValueError, OSError, sqlite3.Error, RecursionError):
+            self.send_error(403)
+            return
+        self.send_response(200)
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Receiver(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+    request_queue_size = 64
+
+    def __init__(self, store, port=PORT):
+        super().__init__(("127.0.0.1", port), ReceiverHandler)
+        self.store = store

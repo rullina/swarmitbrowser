@@ -15,6 +15,30 @@ from characters import FILES, PORTRAITS
 ROOT = Path(__file__).resolve().parent
 
 
+def ensure_host(folder: Path, error) -> Path:
+    """Build the Windows host from a source checkout, including after git pull."""
+    app = folder / 'SwarmDesk.exe'
+    inputs = [folder / name for name in (
+        'Build.cmd', 'SwarmDesk.cs', 'SwarmDesk.exe.manifest',
+        'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll',
+    )]
+    if not all(p.is_file() for p in [*inputs, folder / 'WebView2Loader.dll', folder / 'SwarmDesk.exe.config']):
+        raise error('Распакуйте папку Windows целиком.')
+    if app.is_file() and app.stat().st_mtime_ns >= max(p.stat().st_mtime_ns for p in inputs):
+        return app
+    try:
+        # Pass the directory via cwd so that its name never becomes a shell command.
+        cmd = Path(os.environ['SystemRoot']) / 'System32' / 'cmd.exe'
+        subprocess.run([str(cmd), '/d', '/c', r'.\Build.cmd'], cwd=folder,
+                       check=True, timeout=60, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise error('Не удалось собрать SwarmDesk. Закройте группы, проверьте .NET Framework 4.8 '
+                    'и права на запись. Для диагностики запустите Windows\\Build.cmd.') from exc
+    if not app.is_file():
+        raise error('После сборки отсутствует Windows\\SwarmDesk.exe.')
+    return app
+
+
 def snapshot(store, validate_proxy):
     result = []
     labels = {key: label for _, label, key in PORTRAITS}
@@ -33,12 +57,10 @@ def snapshot(store, validate_proxy):
 def launch(store, error, validate_proxy):
     if os.name != 'nt':
         raise error('Группы WebView2 доступны на Windows x64.')
-    app = ROOT / 'Windows' / 'SwarmDesk.exe'
-    if not app.is_file():
-        raise error('Распакуйте папку Windows целиком.')
     profiles = snapshot(store,validate_proxy)
     if not profiles:
         raise error('Сначала создайте хотя бы один профиль.')
+    app = ensure_host(ROOT / 'Windows', error)
     folder = store.root / 'groups'
     if folder.is_symlink() or folder.resolve()!=store.root.resolve()/'groups':
         raise error('Проверьте папку групп.')

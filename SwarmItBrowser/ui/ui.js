@@ -91,7 +91,7 @@ async function request(action, fields = {}) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Polka': key || '' },
       body: JSON.stringify({ action, ...fields }),
-      signal: AbortSignal.timeout(action==='bulk_import' ? 120000 :
+      signal: AbortSignal.timeout(action==='bulk_import'||action==='open_groups' ? 120000 :
         action==='bulk_action' ? Math.max(17500, (fields.ids?.length || 0)*5500 + 5000) : 17500)
     });
   } catch (_) {

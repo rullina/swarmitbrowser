@@ -78,7 +78,8 @@ function updateDynamicLogo(live) {
 
   const link = document.querySelector('link[rel="icon"]');
   if (link) {
-    const href = topState ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) : '/logo.svg';
+    const favicon = svg.replace('viewBox="0 0 64 64"', 'viewBox="8 6 48 48"');
+    const href = topState ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(favicon) : '/taskbar.ico';
     if (link.getAttribute('href') !== href) link.href = href;
   }
 }

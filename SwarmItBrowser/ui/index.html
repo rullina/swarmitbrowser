@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="/logo.svg">
+<link rel="icon" href="/taskbar.ico">
 <title>SwarmIt Browser</title>
 <link rel="stylesheet" href="/ui.css">
 <script defer src="/faces.js"></script>
@@ -142,7 +142,7 @@
         <div class="pick-controls">
           <div class="pair tight">
             <label>Маскот<select id="mascot"></select></label>
-            <label>Цвет<select id="color"></select></label>
+            <label>Цвет<select id="color"></select><output id="characterColor" hidden>По позывному</output></label>
           </div>
           <div class="pair tight">
             <label>Позывной · <span id="badgePreview"></span><input id="character" maxlength="24" title="Первая буква уникальна во всех профилях, включая архив"></label>
@@ -180,6 +180,10 @@
       </div>
 
       <label>Стартовая страница<input type="url" id="home" placeholder="https://chatgpt.com/" maxlength="2048" spellcheck="false"></label>
+
+      <label class="check" id="githubTemplateOption" hidden>
+        <input type="checkbox" id="githubTemplate"> Шаблон GitHub · сразу в архив
+      </label>
 
       <div id="initCredBox">
         <details>
@@ -289,7 +293,13 @@
           <select id="proxyKind" aria-label="Протокол"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></select>
           <input required id="proxyInput" maxlength="300" aria-label="Хост и порт" placeholder="proxy.example.com:8080" spellcheck="false">
         </div>
-        <p class="hint">Без логина и пароля. Можно вставить полный адрес со схемой. Для HTTP/HTTPS логин и пароль запросит сам браузер.</p>
+        <p class="hint">Можно вставить адрес со схемой. Для прокси с авторизацией заполните оба поля ниже.</p>
+        <div class="pair">
+          <label>Логин прокси<input id="proxyLogin" maxlength="254" spellcheck="false"></label>
+          <label>Пароль прокси<input id="proxyPassword" type="password" maxlength="255" autocomplete="new-password"></label>
+        </div>
+        <label class="check" id="proxyClearOption" hidden><input id="proxyClear" type="checkbox">Удалить сохранённую авторизацию</label>
+        <p class="hint" id="proxySavedAuth" hidden>Авторизация сохранена. Оставьте поля пустыми, чтобы её сохранить.</p>
       </fieldset>
       <div id="usedBy" class="hint notice" hidden></div>
       <div class="warning" id="proxyError" role="alert" hidden></div>

@@ -8,6 +8,9 @@ import subprocess
 import threading
 import time
 
+from proxy_relay import ProxyRelays
+import vault
+
 IP_PAGE = "https://api64.ipify.org/"
 
 
@@ -64,12 +67,16 @@ def initialize(c):
         id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, label_key TEXT UNIQUE NOT NULL,
         address TEXT UNIQUE NOT NULL, revision INTEGER DEFAULT 1, status TEXT DEFAULT '',
         ip TEXT DEFAULT '', ms INTEGER, checked INTEGER, reason TEXT DEFAULT '')""")
+    cols = {row["name"] for row in c.execute("PRAGMA table_info(proxy_book)")}
+    if "auth_enc" not in cols:
+        c.execute("ALTER TABLE proxy_book ADD COLUMN auth_enc BLOB NOT NULL DEFAULT X''")
     for p in c.execute('SELECT DISTINCT proxy FROM profiles').fetchall():
         register(c, p["proxy"])
 
 
 def entries(c):
-    rows = c.execute("""SELECT b.*, count(p.id) AS uses FROM proxy_book b
+    rows = c.execute("""SELECT b.id,b.label,b.address,b.revision,b.status,b.ip,b.ms,b.checked,b.reason,
+         length(b.auth_enc)>0 AS has_auth,count(p.id) AS uses FROM proxy_book b
          LEFT JOIN profiles p ON b.address=p.proxy GROUP BY b.id ORDER BY b.id DESC""")
     return [dict(row) for row in rows]
 
@@ -78,6 +85,41 @@ class ProxyBook:
     def __init__(self, store, validate, field, error):
         self.store, self.validate, self.field, self.error = store, validate, field, error
         self.lock = threading.Lock()
+        self.relays = ProxyRelays()
+
+    def route(self, c, address):
+        address = self.validate(address)
+        row = c.execute("SELECT auth_enc FROM proxy_book WHERE address=?", (address,)).fetchone()
+        if not row or not row["auth_enc"]:
+            return address
+        try:
+            return self.relays.route(address, row["auth_enc"], vault.decrypt_secret)
+        except (OSError, ValueError) as exc:
+            raise self.error("Не удалось открыть сохранённую авторизацию прокси.") from exc
+
+    def credentials(self, address, data, existing):
+        login = self.field(data, "proxy_login", 254)
+        password = data.get("proxy_password", "")
+        remove = data.get("proxy_clear") is True
+        if not isinstance(password, str) or any(ord(ch) < 32 or 127 <= ord(ch) <= 159 or
+                0xD800 <= ord(ch) <= 0xDFFF for ch in password):
+            raise self.error("Проверьте пароль прокси.")
+        if remove and (login or password):
+            raise self.error("Введите новые данные либо удалите сохранённые.")
+        if remove:
+            return b""
+        if not login and not password:
+            if existing and address != existing["address"] and existing["auth_enc"]:
+                raise self.error("Для нового адреса введите данные заново или удалите сохранённые.")
+            return existing["auth_enc"] if existing else b""
+        if not login or not password or len(login.encode("utf-8")) > 255 or len(password.encode("utf-8")) > 255:
+            raise self.error("Введите логин и пароль прокси. До 255 байт на поле.")
+        if not address.startswith("socks5://") and ":" in login:
+            raise self.error("Логин HTTP-прокси не может содержать двоеточие.")
+        try:
+            return vault.encrypt_secret(login + "\n" + password)
+        except OSError as exc:
+            raise self.error("Для хранения пароля прокси нужна защита Windows DPAPI.") from exc
 
     def find(self, c, payload):
         if type(payload.get("id")) is not int:
@@ -94,7 +136,8 @@ class ProxyBook:
             try:
                 with self.store.tx() as c:
                     row = self.find(c, data)
-                result = connectivity(self.validate(row['address']))
+                    route = self.route(c, row["address"])
+                result = connectivity(route)
                 with self.store.tx() as c:
                     self.find(c, data)
                     c.execute("""UPDATE proxy_book SET status=:status, ip=:ip, ms=:ms,
@@ -112,19 +155,20 @@ class ProxyBook:
                     return {}
                 name = self.field(data, 'label', 55, True)
                 address = self.validate(self.field(data, 'address', 300, True))
+                auth = self.credentials(address, data, existing)
                 if not existing:
-                    item=c.execute("INSERT INTO proxy_book(label,label_key,address) VALUES(?,?,?)",
-                                   (name,name.casefold(),address))
+                    item=c.execute("INSERT INTO proxy_book(label,label_key,address,auth_enc) VALUES(?,?,?,?)",
+                                   (name,name.casefold(),address,auth))
                     return {"id":item.lastrowid}
-                if existing['address'] != address:
+                if existing['address'] != address or existing['auth_enc'] != auth:
                     used=c.execute("SELECT pid FROM profiles WHERE proxy=?", (existing["address"],)).fetchall()
                     if any(self.store.alive(item["pid"]) for item in used):
                         raise self.error("Сначала закройте все профили с этим прокси.")
                     c.execute("UPDATE profiles SET proxy=?,revision=revision+1 WHERE proxy=?",(address,existing["address"]))
                     c.execute("UPDATE proxy_book SET ip='', checked=NULL, status='', ms=NULL, reason='' WHERE id=?",
                               (existing["id"],))
-                c.execute("""UPDATE proxy_book SET label=?,label_key=?,address=?,revision=revision+1 WHERE id=?""",
-                          (name,name.casefold(),address,existing['id']))
+                c.execute("""UPDATE proxy_book SET label=?,label_key=?,address=?,auth_enc=?,revision=revision+1 WHERE id=?""",
+                          (name,name.casefold(),address,auth,existing['id']))
                 return {"id":existing["id"]}
         except sqlite3.IntegrityError:
             raise self.error("Такое имя или адрес уже есть в списке.") from None

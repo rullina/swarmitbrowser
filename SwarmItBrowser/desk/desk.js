@@ -262,7 +262,10 @@
     const a=el('article',p.id===active?'active':'');a.dataset.id=p.id;
     a.dataset.slot=String(p.place);
     a.classList.toggle('folded',!p.open);
-    const tab=el('div','tab');tab.draggable=true;tab.ondragstart=e=>{dragged=p.id;e.dataTransfer.setData('text/plain','SwarmIt');};
+    const tab=el('div','tab');
+    if(/^#[0-9a-f]{6}$/i.test(p.color_bg))tab.style.setProperty('--character-bg',p.color_bg);
+    if(/^#[0-9a-f]{6}$/i.test(p.color))tab.style.setProperty('--character-color',p.color);
+    tab.draggable=true;tab.ondragstart=e=>{dragged=p.id;e.dataTransfer.setData('text/plain','SwarmIt');};
     tab.ondragend=()=>{dragged='';document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));};
     bindDrop(a,p.place);
     const name=btn('Кто я? · '+titleOf(p),()=>who(p));name.className='role';name.textContent='';

@@ -38,7 +38,7 @@ header{height:44px;background:#fff;padding:0 10px 0 8px;border-bottom:1px solid 
 article{background:white;border-radius:6px;overflow:hidden;border:1px solid #d8dce1;display:flex;flex-direction:column;min-width:0;min-height:0;box-shadow:0 1px 2px #15181b05;position:relative}
 article.active{border-color:#d6a415;box-shadow:0 0 0 1px #ffd443aa}
 article.over{box-shadow:0 0 0 3px #ffd74c}
-.tab{padding:1px 5px 1px 7px;min-height:32px;border-bottom:1px solid #ebedf0;gap:5px}
+.tab{background:var(--character-bg,#fff);box-shadow:inset 3px 0 var(--character-color,transparent);padding:1px 5px 1px 7px;min-height:32px;border-bottom:1px solid #ebedf0;gap:5px}
 .tab button,.compose button{padding:3px;min-width:25px;min-height:25px;color:#515a66}
 .tab button:hover,.compose button:hover{background:#edf0f3}
 .tab .role{font-weight:630;color:var(--black);min-width:0;overflow:hidden;justify-content:flex-start;gap:4px}

@@ -14,13 +14,14 @@ import sqlite3
 import time
 
 import identity
+from app_paths import APP_DIR
 import characters
 from chat_state import PRIORITY
 
 PORT = 38746
 USAGE_PAGE = "https://chatgpt.com/codex/settings/usage"
 GITHUB_PAGE = "https://github.com/login"
-TEMPLATE = Path(__file__).resolve().parent / "extension"
+TEMPLATE = APP_DIR / "extension"
 EXT_ASSETS = ("watch.js", "worker.js", "parse.js", "badge.js",
               "chat_status.js", "popup.html", "panel.js", "sidepanel.html",
               "newtab.html", "newtab.js", "ext.css")
@@ -81,7 +82,7 @@ def _binding_profile(c, binding, origin):
 
 def _identity(row):
     m = identity.mascot_info(row["mascot"])
-    col = identity.color_info(row["color"])
+    col = identity.character_color(row["character"], row["color"])
     return {
         "number": row["number"] or 0, "name": row["name"],
         "character": row["character"], "badge": characters.code(row),
@@ -101,7 +102,7 @@ def _target(store, uid):
 def write_extension_files(target: Path, row, code: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     m = identity.mascot_info(row["mascot"])
-    col = identity.color_info(row["color"])
+    col = identity.character_color(row["character"], row["color"])
     prefix = row["character"][:1] + " · "
 
     files = {}

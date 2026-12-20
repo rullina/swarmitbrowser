@@ -74,6 +74,8 @@ if os.name == "nt":
     _user32.IsWindowVisible.argtypes = (wintypes.HWND,)
     _user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
     _user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    _user32.GetDpiForWindow.argtypes = (wintypes.HWND,)
+    _user32.GetDpiForWindow.restype = wintypes.UINT
     _user32.GetForegroundWindow.restype = wintypes.HWND
     _user32.FlashWindowEx.argtypes = (ctypes.POINTER(_FLASHWINFO),)
     _user32.CreateIconIndirect.argtypes = (ctypes.POINTER(_ICONINFO),)
@@ -134,16 +136,15 @@ if os.name == "nt":
             pixels = (ctypes.c_uint32 * (size * size)).from_address(bits.value)
             cx = cy = (size - 1) / 2.0
             outer_r = size / 2.0 - 0.6
-            inner_r = outer_r - 1.8
+            inner_r = outer_r - size * 0.11
             for y in range(size):
                 for x in range(size):
                     dist = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
-                    if dist > outer_r + 0.5:
-                        pixels[y * size + x] = 0x00000000
-                    elif dist > inner_r:
-                        pixels[y * size + x] = 0xFFFFFFFF  # crisp white ring
-                    else:
-                        pixels[y * size + x] = (0xFF << 24) | (r << 16) | (g << 8) | b
+                    alpha = round(255 * max(0, min(1, outer_r + 0.5 - dist)))
+                    rim = max(0, min(1, dist - inner_r + 0.5))
+                    # Windows overlays expect premultiplied ARGB.
+                    rr, gg, bb = (round((v + (255 - v) * rim) * alpha / 255) for v in (r, g, b))
+                    pixels[y * size + x] = (alpha << 24) | (rr << 16) | (gg << 8) | bb
             mask_data = (ctypes.c_ubyte * (size * 2 * ((size + 15) // 16)))()
             hbm_mask = _gdi32.CreateBitmap(size, size, 1, 1, mask_data)
             if not hbm_mask:
@@ -244,7 +245,9 @@ class TaskbarWatcher(threading.Thread):
                     state = next((key for key in PRIORITY[:-1] if key in active), "")
                 except (OSError, sqlite3.Error):
                     continue
-                same = last == (hwnd, state)
+                dpi = _user32.GetDpiForWindow(hwnd) or 96
+                size = round(16 * dpi / 96)
+                same = last == (hwnd, state, size)
                 if same and (not state or time.monotonic() - applied < 60):
                     continue
                 if tbl is None:
@@ -254,7 +257,7 @@ class TaskbarWatcher(threading.Thread):
                 icon, desc = None, ""
                 if state:
                     rgb, desc = STATE_COLORS[state]
-                    icon = _make_dot_hicon(rgb, 16)
+                    icon = _make_dot_hicon(rgb, size)
                     if not icon:
                         continue
                 try:
@@ -268,7 +271,7 @@ class TaskbarWatcher(threading.Thread):
                     continue
                 if not same and state in ("done", "limit"):
                     _flash_once(hwnd)
-                last = hwnd, state
+                last = hwnd, state, size
                 applied = time.monotonic()
         except (OSError, ValueError, ctypes.ArgumentError):
             return

@@ -20,8 +20,8 @@ for i, (name,status,f,w,role) in enumerate([
     ('','idle',51,34,'Сборка'),('','idle',33,11,'Проверка данных'),
     ('','idle',55,90,'Система'),('','idle',22,74,'Производительность'),
     ('','idle',67,33,'Релиз'),('','idle',48,78,'Координатор')]):
-    col=identity.PALETTE[i%len(identity.PALETTE)]
     name,mas=characters.CAST[i]
+    col=identity.character_color(name)
     profiles.append(dict(id=f'{i+1:032x}',number=i+1,name=name,role=role,running=True,color=col['hex'],color_bg=col['bg'],color_fg=col['fg'],badge=str(i+1)+name[0],character=name,mascot=mas,chat_status={'state':status},usage={'five':f,'week':w}))
 head='''<!doctype html><html lang="ru"><head>
 <meta charset="utf-8">

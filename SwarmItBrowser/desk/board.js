@@ -2,12 +2,15 @@
 const $ = selector => document.querySelector(selector);
 const bridge = window.chrome.webview;
 const send = data => bridge.postMessage(data);
+const framePath='M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z';
 const icons = {
   keys:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.2h.1M10 12.2h.1M14 12.2h.1M18 12.2h.1M8 15.5h8',
   download:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6.5v11m-4.5-4.6 4.5 4.6 4.5-4.6',
-  reveal:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
-  rail:'M3 4h18v16H3z M9 4v16', single:'M3 4h18v16H3z', split:'M3 4h18v16H3z M12 4v16',
-  grid:'M3 4h18v16H3z M12 4v16 M3 12h18', six:'M2 4h20v16H2z M9 4v16 M15 4v16 M2 12h20',
+  reveal:'M2 8V6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8h20',
+  down:'M5 9l7 7 7-7',
+  rail:framePath+' M9 4v16 M5.3 8h.6m-.6 3h.6m-.6 3h.6',
+  single:framePath, split:framePath+' M12 4v16', grid:framePath+' M12 4v16 M2 12h20',
+  six:framePath+' M9 4v16 M15 4v16 M2 12h20',
   left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', close:'M6 6l12 12M6 18L18 6',
   grip:'M9 5v1m0 5v1m0 5v1M15 5v1m0 5v1m0 5v1', plus:'M5 12h14M12 5v14',
   reload:'M20 5v6h-6 M20 11a8 8 0 1 0-1 6', home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -19,6 +22,7 @@ const icons = {
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
   svg.innerHTML = '<path stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="'+icons[name]+'"/>';
   return svg;
 }
@@ -94,6 +98,13 @@ downloadPanel.onkeydown = event=>{
     event.stopPropagation();
     event.preventDefault();
     closeDownloads(true);
+  }
+  if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+    event.preventDefault();
+    const files=[...downloadPanel.querySelectorAll('.file')];
+    const current=files.indexOf(event.target.closest('.downloadRow')?.querySelector('.file'));
+    const next=event.key==='ArrowDown' ? current+1 : current<0 ? files.length-1 : current-1;
+    files[Math.max(0,Math.min(next,files.length-1))]?.focus();
   }
   if (event.ctrlKey && event.code==='KeyC') {
     const row=event.target.closest('.downloadRow') || $('.downloadRow');

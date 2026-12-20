@@ -63,7 +63,10 @@ async function run(browser) {
   await page.waitForTimeout(180);
   await page.screenshot({path:path.join(output,multi?'downloads-multi.png':'downloads.png'),
     clip:{x:Math.floor(openLayout.overlay.left-80),y:0,width:512,height:430}});
-  await page.locator('.file').nth(1).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.locator('.file:focus .fileName').textContent(),files[1].name);
+  await page.keyboard.press('Enter');
   assert.deepEqual(await last('copyDownload'),{type:'copyDownload',id:'file-1'});
   assert.ok(!(await last('layout')).overlay);
   await page.click('#downloadButton');

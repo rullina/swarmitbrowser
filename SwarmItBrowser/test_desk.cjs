@@ -72,13 +72,37 @@ assert.equal(vm.runInNewContext(script('observe'),ctx),'idle');
 location.origin='https://auth.openai.com';
 assert.equal(vm.runInNewContext(script('observe'),ctx),'login');
 
-let photo;
-const card={id:'live-job-r-first',dataset:{status:'Передано'},querySelector:q=>q==='strong'?{textContent:'Серега · Задача'}:photo,prepend:pic=>{photo=pic;}};
-const atlas=vm.runInNewContext(script('atlas'), {location,document:{querySelectorAll:()=>[card],createElement:()=>({dataset:{},style:{}})}});
-assert.equal(atlas([]).length,0);
+let photo,waiting=false;
+const clock={dataset:{error:'false'},textContent:'Журнал · 10:30'};
+const card={id:'live-job-r-first',dataset:{status:'Результат передан'},
+  matches:q=>q==='button.live-card',hasAttribute:q=>q==='data-waiting'&&waiting,
+  querySelector:q=>q==='strong'?{textContent:'Серега · Задача'}:photo,
+  prepend:pic=>{photo=pic;}};
+const list={children:[card],childElementCount:1,firstElementChild:card,closest:()=>null,
+  querySelector:()=>card,querySelectorAll:()=>photo?[photo]:[]};
+const dock={querySelector:()=>clock,contains:x=>x===list};
+const atlas=vm.runInNewContext(script('atlas'),{location,document:{
+  querySelector:q=>q==='#live-dock'?dock:list,
+  createElement:()=>({dataset:{},style:{},remove(){photo=null;}})
+}});
+assert.equal(atlas(null),null);
 location.origin='https://rullina.github.io';location.pathname='/kvartal01/';
-const jobs=atlas([]);assert.equal(jobs[0].node,'r-first');assert.equal(jobs[0].status,'Передано');
+const jobs=atlas(null);
+assert.equal(jobs[0].node,'r-first');
+assert.equal(jobs[0].status,'Результат передан');
+assert.equal(jobs[0].waiting,false);
+waiting=true;
+assert.equal(atlas(null)[0].waiting,true);
+const face={name:'Серега',node:'r-first',photo:'local-image'};
+atlas({faces:[{...face,node:'issue-350'},{...face,name:'Серёга'}]});
 assert(!photo);
-atlas([{labels:['Серёга'],photo:'local-image'}]);
+atlas({faces:[face]});
 assert.equal(photo.src,'local-image');
+const saved=photo;
+atlas({faces:[face]});
+assert.equal(photo,saved);
+atlas({faces:[]});
+assert(!photo);
+clock.dataset.error='true';clock.textContent='Нет связи · Журнал';
+assert.equal(atlas(null),null);
 console.log('Desk OK · 448 folding states · balanced widths · assignments · templates · keyboard · copy · Atlas');

@@ -10,8 +10,11 @@ async function shells(browser, snapshots) {
   const [exe, ...args] = process.argv.slice(2);
   const input = snapshots.map(item=>typeof item==='string'?item:JSON.stringify(item)).join('\n');
   const stdout = require('node:child_process').execFileSync(exe,args,{input,encoding:'utf8',timeout:15000});
+  const messages = stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line));
+  const lastSighting = Math.max(...messages.filter(m=>m.atlasHint?.seenAt).map(m=>Date.parse(m.atlasHint.seenAt)));
   const pages = await Promise.all([0,1].map(async () => {
     const page = await browser.newPage({viewport:{width:1600,height:900}});
+    await page.clock.install({time:new Date(lastSighting+1000)});
     await page.addInitScript(()=>{
       window.chrome.webview = {
         addEventListener(_,callback){ window.sync=data=>callback({data}); },
@@ -23,7 +26,7 @@ async function shells(browser, snapshots) {
   }));
   const log = [];
   const target = 'article[data-id="0"]';
-  for(const message of stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line))){
+  for(const message of messages){
     if(message.type==='sync'){
       const page = pages[message.group];
       await page.evaluate(m=>window.sync(m),message);
@@ -35,19 +38,25 @@ async function shells(browser, snapshots) {
       }
       if(message.profiles[0].group===1 && message.group===1){
         assert.equal(message.profiles[0].atlasHint.node,'issue-352');
-        assert.equal(await page.locator(target+' .job').innerText(),'issue-352 · Ждёт вашего ответа');
+        const signal = page.locator(target+' .atlas-state');
+        assert.equal(await signal.getAttribute('data-kind'),'waiting');
+        assert.match(await signal.getAttribute('title'),/issue-352 · Ждёт вашего ответа/);
       }
       continue;
     }
     await Promise.all(pages.map(p=>p.evaluate(m=>window.sync(m),message)));
     if(message.id!=='0')continue;
     log.push(message.atlasHint.match);
-    if(log.length===1)await pages[0].focus(target+' .role');
+    if(log.length===1){
+      assert.equal(await pages[0].locator(target+' .atlas-state').getAttribute('data-kind'),'handed');
+      await pages[0].focus(target+' .role');
+    }
     if(log.length===2){
       assert.equal(message.atlasHint.waiting,true);
       assert.equal(await pages[0].locator(target+' .role:focus').count(),1);
+      assert.equal(await pages[0].locator(target+' .atlas-state').getAttribute('data-handoff'),'');
     }
-    if(log.length===5)assert.equal(await pages[1].locator(target+' .job').count(),0);
+    if(log.length===5)assert.equal(await pages[1].locator(target+' .atlas-state').getAttribute('data-kind'),'unknown');
   }
   assert.deepEqual(log,['one','one','many','one','unknown']);
   console.log('Two shells OK · 20 profiles, six open chats, transfer, focus and invalidation');

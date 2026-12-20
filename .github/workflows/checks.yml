@@ -79,6 +79,11 @@ jobs:
           }
       - name: Move a local draft between two WebView2 windows
         run: python QA/webview_smoke.py
+      - name: Relay Atlas observations from the Windows host to both group shells
+        run: |
+          $env:SWARMIT_TEST_BROWSER = python -c "import sys; sys.path.insert(0, 'SwarmItBrowser'); import polka; print(polka.installed()['Chrome'])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python QA/atlas_match.py --browser
       - name: Build and start the Windows EXE
         run: |
           python -m pip install pyinstaller==6.22.3

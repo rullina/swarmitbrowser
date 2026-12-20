@@ -15,12 +15,36 @@
     b.onclick=fn;return b;
   }
   const face=(p,s=28)=>{const a=el('img','face');a.src=p.photo;a.alt='';a.width=a.height=s;a.draggable=false;return a;};
-  const dot=p=>el('i','dot '+p.state);
-  const labels={done:'Готово!',idle:'Свободен',login:'Вход',limit:'Лимит',generating:'Работает',open:'Открыт'};
+  const chatSignals={
+    done:['✦','Новый ответ','Чат сообщил о новом ответе'],
+    generating:['↻','Генерация','Чат генерирует ответ'],
+    limit:['⊘','Лимит','Чат сообщил об исчерпанном лимите'],
+    login:['↪','Вход','Требуется вход в сервис'],
+    idle:['·','Чат открыт','Чат ожидает ввода'],
+    open:['?','Нет сигнала','Состояние чата недоступно']
+  };
+  const atlasSignals={
+    waiting:['!','От вас'], handed:['↗','Передано'], one:['✓','В Атласе'],
+    many:['≋','Несколько'], none:['–','Нет связи'], unknown:['?','Нет данных'],
+    stale:['◷','Устарело'], legacy:['?','Без сверки'], mismatch:['?','Сверьте ID']
+  };
+  // This is the age of the shell's observation of an Atlas card.
+  const hintLifetime=5*60*1000;
+  const utcStamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/;
+  const observationTime=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'medium'});
+  const nodeId=/^[A-Za-z0-9_-]{1,72}$/;
+  function normalizeNode(input){
+    if(input==='')return '';
+    const value=input.trim();
+    if(/^[mм][0-4]$/i.test(value))return 'hz-m'+value[1];
+    return nodeId.test(value)?value.toLowerCase():null;
+  }
   const ref='https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=';
   const native=typeof window.SWARM_DEMO==='undefined' && !!window.chrome?.webview;
   const host=payload=>{ if(native)window.chrome.webview.postMessage(payload); };
   let mode='desk',g=0,atlas=false,zoom='',active='',timer,dragged='',version=0,profiles=[],styles=['auto','auto'],draft={},settings=new Set(),lastFocus=null,custom=[],ready=false;
+  let liveDialog=null,expiryTimer,ownerRowsKey,demoActions=false,demoTask='';
+  const hintSince=new Map(),scrolls=new Map();
   const at=i=>profiles.filter(p=>p.group===i);
   const members=()=>at(g);
   const byId=id=>profiles.find(p=>p.id===id);
@@ -28,13 +52,75 @@
   const titleOf=p=>p.character || p.name;
   const modal=$('modal'),body=$('body');
   if(native)document.body.classList.add('native');
+  function atlasInfo(p,now=Date.now()){
+    const hint=p.atlasHint;
+    if(hint===undefined&&p.job)return {kind:'legacy',detail:'Подпись старого хоста без времени наблюдения · '+p.job};
+    const unknown={kind:'unknown',detail:'Данные о связи с Атласом недоступны'};
+    if(hint?.match==='none'&&hint.seenAt===null){
+      return {kind:'none',detail:'Подходящих карточек нет · время наблюдения не передано'};
+    }
+    const seen=utcStamp.test(hint?.seenAt)?Date.parse(hint.seenAt):NaN;
+    if(!Number.isFinite(seen)||seen>now||seen<(hintSince.get(p.id)??-Infinity))return unknown;
+    const observed='Наблюдение в Атласе · '+observationTime.format(seen);
+    const expires=seen+hintLifetime;
+    if(now>=expires)return {kind:'stale',detail:'Данные о связи устарели · '+observed};
+    if(hint.match==='many')return {kind:'many',expires,detail:'Найдено несколько карточек · '+observed};
+    if(hint.match==='none')return {kind:'none',expires,detail:'Подходящих карточек нет · '+observed};
+    const node=hint.node;
+    if(hint.match!=='one'||typeof node!=='string'||!nodeId.test(node)||typeof hint.waiting!=='boolean')return unknown;
+    const configured=normalizeNode(p.node||'');
+    if(configured&&configured!==node)return {kind:'mismatch',expires,detail:'Атлас показывает '+node+' · в карточке чата указан '+configured+' · '+observed};
+    const prefix=node+' · ';
+    const job=typeof p.job==='string'&&p.job.startsWith(prefix)?p.job.slice(prefix.length):'';
+    const handed=job==='Результат передан'||job==='Передано';
+    const kind=hint.waiting?'waiting':handed?'handed':'one';
+    const details=[hint.waiting?'Ждёт решения или проверки в «От вас»':'Найдена одна карточка',node,job,observed];
+    return {kind,node,expires,handed,detail:details.filter(Boolean).join(' · ')};
+  }
+  function updateBadge(badge,kind,[glyph,label],detail){
+    if(badge.dataset.kind!==kind){
+      badge.dataset.kind=kind;
+      badge.firstChild.textContent=glyph;
+      badge.lastChild.textContent=label;
+    }
+    if(badge.title!==detail){badge.title=detail;badge.setAttribute('aria-label',detail);}
+  }
+  function liveSignals(){
+    const now=Date.now(),info=new Map(profiles.map(p=>[p.id,atlasInfo(p,now)]));
+    $('stage').querySelectorAll('article').forEach(article=>{
+      const p=byId(article.dataset.id),item=info.get(p.id);
+      const chatKind=Object.hasOwn(chatSignals,p.state)?p.state:'open';
+      const chat=chatSignals[chatKind];
+      updateBadge(article.querySelector('.chat-state'),chatKind,chat,chat[2]);
+      const badge=article.querySelector('.atlas-state');
+      updateBadge(badge,item.kind,atlasSignals[item.kind],item.detail);
+      badge.toggleAttribute('data-handoff',item.kind==='waiting'&&item.handed);
+    });
+    const pending=members().filter(p=>info.get(p.id).kind==='waiting').length;
+    const badge=$('atlas').querySelector('.owner-count');
+    const count=pending?'От вас · '+pending:'';
+    if(badge){badge.hidden=!pending;if(badge.textContent!==count)badge.textContent=count;}
+    $('atlas').title=atlas?'Вернуться к чатам · A':'Атлас · A'+(pending?' · '+count+' в этой группе':'');
+    document.querySelectorAll('[data-group] b').forEach((b,i)=>{
+      const n=at(i).filter(p=>p.state==='done').length;
+      b.hidden=!n;b.textContent=n||'';b.title=n?'Новые ответы · '+n:'';
+    });
+    const summary='Группа '+(g+1)+'   ·   открыто '+opened().length+' из '+members().length+
+      '   ·   новых ответов '+members().filter(p=>p.state==='done').length;
+    if($('summary').textContent!==summary)$('summary').textContent=summary;
+    if(modal.open)liveDialog?.(info);
+    if(!$('ownerPicker').hidden)updateOwnerPicker(info);
+    clearTimeout(expiryTimer);
+    const next=Math.min(...[...info.values()].map(item=>item.expires??Infinity));
+    if(Number.isFinite(next))expiryTimer=setTimeout(liveSignals,Math.max(1,next-Date.now()));
+  }
   function toast(text){$('toast').hidden=false;$('toast').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3600);}
   function publish(){
     if(native)host({type:'state',version,styles,profiles:profiles.map(({id,group,place,open,started,role,service,node})=>({id,group,place,open,started,role,service,node})),custom});
   }
   function commit(){publish();render();}
   function show(title,wide=false){
-    $('topic').textContent=title;body.replaceChildren();modal.classList.toggle('wide',wide);
+    liveDialog=null;$('topic').textContent=title;body.replaceChildren();modal.classList.toggle('wide',wide);
     if(!modal.open){lastFocus=document.activeElement;host({type:'cover',hidden:true});modal.showModal();}
   }
   function close(){modal.close();}
@@ -149,9 +235,26 @@
     });
   }
   function who(p,launch=false,position=0){
-    show(launch?'Кто я?':'Роль в группе');
+    show('Кто я?');
     const role=el('input');role.maxLength=48;role.value=p.role;
-    const node=el('input');node.maxLength=72;node.value=p.node||'';node.placeholder='Например, r-first';
+    const node=el('input');node.value=p.node||'';node.placeholder='Например, М2 или issue-350';node.spellcheck=false;
+    node.setAttribute('aria-describedby','node-format node-match');
+    const format=el('div','node-note');format.id='node-format';format.setAttribute('aria-live','polite');
+    const match=el('div','node-note');match.id='node-match';match.setAttribute('aria-live','polite');
+    function explainNode(info=atlasInfo(byId(p.id)||p)){
+      const value=normalizeNode(node.value),saved=normalizeNode(p.node||'');
+      const invalid=String(value===null);
+      if(node.getAttribute('aria-invalid')!==invalid)node.setAttribute('aria-invalid',invalid);
+      const rule=value===null
+        ?'Введите М0–М4 или ID до 72 знаков из латиницы, цифр, дефиса и подчёркивания. Сохранённый узел — '+(p.node||'пусто')+'.'
+        :value?value+' · '+(value===p.node?'допустимый формат ID':'будет сохранён как ID'):'Узел вручную не задан';
+      if(format.textContent!==rule)format.textContent=rule;
+      const detail=value===null||value===saved?info.detail
+        :value&&info.node===value?info.detail:'Сверка новой привязки появится после сохранения и наблюдения в Атласе';
+      if(match.textContent!==detail)match.textContent=detail;
+    }
+    node.oninput=()=>explainNode();
+    liveDialog=info=>explainNode(info.get(p.id));
     const service=el('select');
     ['ChatGPT','Claude','Gemini'].forEach(x=>service.append(new Option(x,x)));
     service.value=p.service||'ChatGPT';service.disabled=p.started;
@@ -178,11 +281,14 @@
       if(!sameSeat(p)||current.role!==p.role||current.node!==p.node||current.service!==p.service){
         close();toast('Другая группа изменила этот чат. Откройте карточку ещё раз.');return;
       }
+      const value=normalizeNode(node.value);
+      if(value===null){node.focus();return;}
       if(launch&&(!position||seat(position)?.id!==expected))return pickAgain();
       p=current;
       if(launch&&!SwarmSlots.move(p,members(),g,position))return staleSelection();
       p.role=role.value.trim()||'Исполнитель';p.service=service.value;
-      p.node=/^[a-zA-Z0-9_-]+$/.test(node.value)?node.value:'';
+      if(value!==(p.node||''))hintSince.set(p.id,Date.now());
+      p.node=value;
       if(launch){
         p.open=p.started=true;zoom='';atlas=false;active=p.id;
       }
@@ -190,7 +296,8 @@
       close();
     }
     const intro=row(face(p,58),el('h2','',titleOf(p)),el('span','',p.name!==titleOf(p)?'· '+p.name:''));
-    body.append(intro,label('Роль в проекте',role),label('Узел Атласа',node),label('Сервис',service),conflict,
+    explainNode();
+    body.append(intro,label('Роль в проекте',role),label('Узел Атласа',node),format,match,label('Сервис',service),conflict,
       el('p','','Кнопка с буфером в заголовке копирует текст. Вставить его в чат можно через Ctrl+V.'),
       row(primary(launch?'Открыть чат':'Сохранить',apply)));
     if(!launch)body.append(row(btn('Освободить место',()=>{
@@ -225,21 +332,79 @@
     const b=btn('Открыть настройки ChatGPT · '+ids.length,()=>command(ids,'settings'));b.disabled=!ids.length;
     const back=btn('Вернуться к чатам',()=>command(ids,'back'));back.disabled=!ids.length;
     list.append(b,back,btn('Кнопки копирования',editCopies),btn('Свернуть все панели',()=>{all.forEach(p=>p.open=false);zoom='';close();commit();}),
-      btn('Развернуть все на сетке',()=>{members().filter(p=>p.place).forEach(p=>p.open=true);zoom='';atlas=false;close();commit();}),
-      btn('Развернуть готовые на сетке',()=>{members().filter(p=>p.place&&p.state==='done').forEach(p=>p.open=true);zoom='';atlas=false;close();commit();}));
+      btn('Развернуть все на сетке',()=>{members().filter(p=>p.place).forEach(p=>p.open=true);zoom='';atlas=false;close();commit();}));
     body.append(el('p','','Настройки откроются только в видимых панелях ChatGPT этой группы. Данные аккаунта не меняются.'),list);
   }
-  function switchAtlas(){atlas=!atlas;render();}
+  function setAtlas(open){
+    atlas=open;render();
+  }
+  function switchAtlas(){setAtlas(!atlas);}
+  function setOwnerPicker(open){
+    $('ownerPicker').hidden=!open;
+    $('ownerChat').setAttribute('aria-expanded',String(open));
+    if(!open)ownerRowsKey=undefined;
+  }
+  function toggleOwnerPicker(){
+    const open=$('ownerPicker').hidden;
+    setOwnerPicker(open);
+    if(open){liveSignals();$('ownerNote').focus({preventScroll:true});}
+    else{$('ownerChat').focus({preventScroll:true});layout();}
+  }
+  function updateOwnerPicker(info){
+    const list=$('ownerOptions');
+    const rows=profiles.filter(p=>info.get(p.id)?.kind==='waiting').sort((a,b)=>
+      Number(a.group!==g)-Number(b.group!==g)||(a.place||7)-(b.place||7));
+    const key=JSON.stringify(rows.map(p=>[p.id,p.group,p.place,titleOf(p),p.role,info.get(p.id).node]));
+    if(ownerRowsKey===key)return;
+    ownerRowsKey=key;
+    const focused=document.activeElement;
+    const focus=focused?.dataset.ownerProfile;
+    $('ownerNote').textContent=rows.length?'Сверьте исполнителя и код узла или номер задачи по ссылкам в «От вас».':'Свежих совпадений для «От вас» пока нет. Список вопросов и обновление доступны в Атласе.';
+    list.replaceChildren();
+    for(const p of rows){
+      const node=info.get(p.id).node;
+      const place=p.place?'Группа '+(p.group+1)+' · место '+p.place:'Группа '+(p.group+1)+' · без места';
+      const here=p.group===g&&p.place;
+      const entry=here?btn(titleOf(p)+' · '+node+' · '+place,()=>{
+        const current=byId(p.id);
+        const item=current&&atlasInfo(current);
+        if(!atlas||!current||current.group!==g||current.place!==p.place||item.kind!=='waiting'||item.node!==node)return liveSignals();
+        enter(current);
+        if(!native)document.querySelector('article.active .role')?.focus();
+      }):el('div','owner-location');
+      entry.textContent='';entry.dataset.ownerProfile=p.id;
+      entry.append(face(p),el('strong','',titleOf(p)),el('span','owner-role',p.role),el('code','',node),el('small','',place));
+      list.append(entry);
+    }
+    const restored=[...list.querySelectorAll('button')].find(b=>b.dataset.ownerProfile===focus&&b.title===focused.title);
+    if(restored)restored.focus({preventScroll:true});
+    else if(focus)$('ownerNote').focus({preventScroll:true});
+    // Resizing the Atlas bounds keeps the existing WebView visible while choosing.
+    layout();
+  }
   function mapDemo(){
     const box=el('section','atlas');
     const go=el('a','','Открыть оригинал');go.href=ref+'r-first';go.target='_blank';go.rel='noopener noreferrer';
-    box.append(row(el('h2','','Квартал 01 · Атлас'),el('div','spacer'),go),el('span','','Демо назначений. Нажмите на персонажа, чтобы вернуться в его чат.'));
+    const actions=btn('От вас',()=>{demoActions=!demoActions;demoTask='';render();});
+    actions.setAttribute('aria-pressed',String(demoActions));
+    box.append(row(el('h2','','Квартал 01 · Атлас'),el('div','spacer'),actions,go));
     const grid=el('div','map');
     const tasks=['Первый запуск общего проекта','Сборка демо','Прототип комнаты','Импорт моделей','Поведение NPC','Проверка сцен','Локализация','Сверка с планом'];
     members().forEach((p,i)=>{
-      const b=btn('',()=>{atlas=false;enter(p);});
-      b.append(face(p,48),el('strong','',tasks[i%tasks.length]),el('small','',titleOf(p)+'  ·  '+labels[p.state]));grid.append(b);
-    });box.append(grid);return box;
+      const item=atlasInfo(p);
+      if(demoActions&&item.kind!=='waiting')return;
+      const task=tasks[i%tasks.length];
+      const b=btn(task,()=>{demoTask=p.id;render();});
+      b.textContent='';b.setAttribute('aria-pressed',String(demoTask===p.id));
+      b.append(face(p,48),el('strong','',task),el('small','',[titleOf(p),item.node,atlasSignals[item.kind][1]].filter(Boolean).join(' · ')));
+      grid.append(b);
+    });
+    const selected=byId(demoTask),item=selected&&atlasInfo(selected);
+    if(selected?.group===g&&(!demoActions||item.kind==='waiting')){
+      box.append(el('p','demo-question',(item.node?item.node+' · ':'')+(selected.hint||selected.question)));
+    }
+    if(!grid.childElementCount)grid.append(el('p','','В этой группе нет вопросов к вам.'));
+    box.append(grid);return box;
   }
   function sample(p){
     const pane=el('div','pane');
@@ -268,27 +433,38 @@
     tab.draggable=true;tab.ondragstart=e=>{dragged=p.id;e.dataTransfer.setData('text/plain','SwarmIt');};
     tab.ondragend=()=>{dragged='';document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));};
     bindDrop(a,p.place);
-    const name=btn('Кто я? · '+titleOf(p),()=>who(p));name.className='role';name.textContent='';
-    name.append(face(p,23),el('span','',titleOf(p)),el('small','','· '+p.role));
-    const st=el('span','state '+p.state);st.append(dot(p),labels[p.state]||'');st.title=(labels[p.state]||'')+(p.job?' · '+p.job:'');
+    function identity(label,fn){
+      const b=btn(label+' · '+titleOf(p)+' · '+p.role,fn);
+      b.className='role';b.textContent='';
+      b.append(face(p,23),el('span','',titleOf(p)),el('small','',p.role));
+      return b;
+    }
+    const signals=el('div','signals');
+    for(const type of ['chat','atlas']){
+      const badge=el('span','signal '+type+'-state');badge.setAttribute('role','img');
+      const glyph=el('span','signal-glyph');glyph.setAttribute('aria-hidden','true');
+      badge.append(glyph,el('span'));signals.append(badge);
+    }
     const number=el('kbd','',String(slot(p)));number.title='Место в группе';
+    const transfer=btn('В группу '+(2-g),()=>move(p),'move');transfer.className='transfer';
+    if(!p.open){
+      const reopen=identity('Развернуть на месте',()=>enter(p));
+      reopen.classList.add('reopen');
+      tab.append(number,reopen,signals,transfer,btn('Развернуть на месте',()=>enter(p),'restore'));
+      tab.onclick=e=>{if(!e.target.closest('button'))enter(p);};
+      a.append(tab);return a;
+    }
+    const name=identity('Кто я?',()=>who(p));
     name.onkeydown=e=>{
       if(!e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
       e.preventDefault();swap(p,p.place+(e.key==='ArrowRight'?1:-1));document.querySelector('article.active .role')?.focus();
     };
-    name.title='Кто я? · '+titleOf(p)+' · '+p.role+' · Alt + ← или → меняет место';
-    if(!p.open){
-      const reopen=btn('Развернуть на месте · '+titleOf(p),()=>enter(p));
-      reopen.textContent='';reopen.className='role reopen';
-      reopen.append(face(p,22),el('span','',titleOf(p)),el('small','','· '+p.role));
-      tab.append(number,reopen,st,btn('В группу '+(2-g),()=>move(p),'move'),btn('Развернуть на месте',()=>enter(p),'restore'));
-      tab.onclick=e=>{if(!e.target.closest('button'))enter(p);};
-      a.append(tab);return a;
-    }
-    tab.append(number,name,el('div','spacer'),st,copyBar(p),btn('В группу '+(2-g),()=>move(p),'move'),btn('Свернуть',()=>shrink(p),'min'),btn(zoom?'Вернуть сетку':'Развернуть',()=>full(p),zoom?'restore':'expand'));
+    name.title+=' · Alt + ← или → меняет место';
+    const fold=btn('Свернуть',()=>shrink(p),'min');fold.className='fold-tool';
+    const expand=btn(zoom?'Вернуть сетку':'Развернуть',()=>full(p),zoom?'restore':'expand');expand.className='full-tool';
+    tab.append(number,name,el('div','spacer'),signals,copyBar(p),transfer,fold,expand);
     a.append(tab);
     const view=native?el('div','pane'):sample(p);a.append(view);
-    if(p.job)a.append(el('div','job',p.job));
     a.onpointerdown=()=>{document.querySelector('article.active')?.classList.remove('active');a.classList.add('active');active=p.id;};
     return a;
   }
@@ -301,10 +477,12 @@
     document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
     document.querySelectorAll('[data-group]').forEach((b,i)=>{
       b.textContent='Группа '+(i+1);b.setAttribute('aria-pressed',String(g===i));
-      const n=at(i).filter(p=>p.state==='done').length;if(n)b.append(el('b','',String(n)));});
+      b.append(el('b'));});
     $('atlas').classList.toggle('on',atlas);
     $('atlas').replaceChildren(icon(atlas?'back':'atlas'),atlas?'К чатам':'Атлас');
-    $('atlas').title=atlas?'Вернуться к чатам':'Атлас · A';
+    if(!atlas)$('atlas').append(el('span','owner-count'));
+    $('ownerChat').hidden=!atlas;
+    if(!atlas)setOwnerPicker(false);
     $('arrange').replaceChildren(icon('grid'),'Сетка');$('arrange').title='Сетка';
     $('all').replaceChildren(icon('all'),'Группа');$('all').title='Действия со всей группой';
     const stage=$('stage'),style=styles[g];
@@ -314,7 +492,7 @@
     stage.classList.toggle('balanced',!atlas&&!expanded&&style==='balanced');
     stage.classList.toggle('single',!atlas&&!expanded&&style==='auto'&&slots.length===1);
     stage.style.setProperty('--cols',atlas||expanded?1:Math.max(1,slots.length));
-    const scrolls=new Map([...stage.querySelectorAll('article .thread')].map(t=>[t.closest('article').dataset.id,t.scrollTop]));
+    for(const t of stage.querySelectorAll('article .thread'))scrolls.set(t.closest('article').dataset.id,t.scrollTop);
     if(atlas)stage.replaceChildren(native?el('div','atlas-view'):mapDemo());
     else if(expanded)stage.replaceChildren(card(expanded));
     else if(!slots.length){
@@ -336,9 +514,9 @@
       return stack;
     }));
     for(const t of stage.querySelectorAll('article .thread'))t.scrollTop=scrolls.get(t.closest('article').dataset.id)||0;
-    $('summary').textContent='Группа '+(g+1)+'   ·   открыто '+opened().length+' из '+members().length+'   ·   готово '+members().filter(p=>p.state==='done').length;
     $('windowsBar').hidden=mode!=='chrome';
     if(mode==='chrome')$('windowsBar').replaceChildren(el('small','','Окна Windows'),...members().filter(p=>p.started).map(p=>{const b=btn('',()=>enter(p));b.append(face(p,20),titleOf(p));return b;}));
+    liveSignals();
     layout();
   }
   function layout(){
@@ -380,38 +558,61 @@
     <p class="fine">Это локальная модель интерфейса. Ответы вымышленные. Режим Б иллюстрирует отдельные окна, сам HTML не управляет Windows. Шаблоны и черновики живут до перезагрузки.</p>`;
     body.append(row(primary('Попробовать А',()=>{mode='desk';close();render();}),btn('Попробовать Б',()=>{mode='chrome';close();render();})));
   }
-  $('atlas').onclick=switchAtlas;$('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
+  $('atlas').onclick=switchAtlas;$('ownerChat').onclick=toggleOwnerPicker;$('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});
   document.querySelectorAll('[data-group]').forEach(b=>b.onclick=()=>switchGroup(Number(b.dataset.group)));
   document.addEventListener('keydown',e=>{
     if(modal.open||e.repeat||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||SwarmPrompts.isWriting(e))return;
     if(/^[1-6]$/.test(e.key)){
       const p=seat(Number(e.key));e.preventDefault();if(p){enter(p);document.querySelector('article.active')?.scrollIntoView({block:'nearest'});}else choosePerson(Number(e.key));
-    }else if(e.key==='Escape'){if(atlas)atlas=false;else zoom='';render();}
+    }else if(e.key==='Escape'){
+      if(!$('ownerPicker').hidden)toggleOwnerPicker();
+      else if(atlas)setAtlas(false);
+      else{zoom='';render();}
+    }
     else if(e.code==='KeyA'){e.preventDefault();switchAtlas();}
   });
   window.addEventListener('resize',layout);
+  window.addEventListener('focus',()=>{if(ready)liveSignals();});
+  document.addEventListener('visibilitychange',()=>{if(ready&&!document.hidden)liveSignals();});
   $('stage').addEventListener('scroll',layout);
   if(native){
     window.chrome.webview.addEventListener('message',e=>{
       const m=e.data;
       if(m.type==='sync'){
+        for(const next of m.profiles){
+          const previous=byId(next.id);
+          if(previous&&(previous.node||'')!==(next.node||''))hintSince.set(next.id,Date.now());
+        }
         g=m.group;profiles=m.profiles;styles=m.styles;custom=m.custom||[];version=m.version;
         ready=true;render();
       }else if(m.type==='status'){
         const p=byId(m.id);
-        if(p&&(p.state!==m.state||p.job!==m.job)){p.state=m.state;p.job=m.job;render();}
+        if(p){
+          p.state=m.state;p.job=m.job;p.atlasHint=m.atlasHint;
+          liveSignals();
+        }
       }else if(m.type==='info')toast(m.text);
       else if(m.type==='atlas')switchAtlas();
-      else if(m.type==='atlasOff'){atlas=false;render();}
+      else if(m.type==='atlasOff')setAtlas(false);
       else if(m.type==='copyFailed')manualCopy(m.text);
-      else if(m.type==='focused'){
+      else if(m.type==='focused'&&m.id!=='atlas'){
         active=m.id;
         document.querySelectorAll('article').forEach(n=>n.classList.toggle('active',n.dataset.id===m.id));
       }
     });
     host({type:'ready'});
   }else if(window.SWARM_DEMO){
-    profiles=window.SWARM_DEMO;SwarmSlots.assign(at(0));SwarmSlots.assign(at(1));ready=true;active=profiles[0].id;render();
+    profiles=window.SWARM_DEMO;
+    const now=Date.now();
+    const examples=[['unknown'],['one',true],['none'],['one',false],['many'],['one',false,40]];
+    for(const [i,p] of profiles.entries()){
+      if(p.atlasHint!==undefined)continue;
+      const [match,waiting,age=0]=examples[i%examples.length];
+      p.atlasHint={match,waiting:waiting??null,node:match==='one'?p.node:null,seenAt:new Date(now-age*60000).toISOString()};
+      if(match==='one')p.job=p.node+' · Результат передан';
+      if(age)p.state='limit';
+    }
+    SwarmSlots.assign(at(0));SwarmSlots.assign(at(1));ready=true;active=profiles[0].id;render();
   }
 })();

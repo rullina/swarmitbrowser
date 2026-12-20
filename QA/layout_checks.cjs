@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const {openLocal} = require('./local_page.cjs');
+const {checkHeaders} = require('./owner_view_checks.cjs');
 
 async function compare(page, width, height) {
   await page.setViewportSize({width, height});
@@ -57,6 +58,62 @@ async function compare(page, width, height) {
   console.log(width+' × '+height, {full, tall, wide});
 }
 
+async function checkOwnerLayout(browser) {
+  for (const ratio of [1,1.25,1.5]) {
+    const viewport = {width: Math.floor(2560/ratio), height: Math.floor(1440/ratio)};
+    const page = await browser.newPage({viewport,deviceScaleFactor:ratio});
+    try {
+      await openLocal(page,'SwarmIt-Prototype.html');
+      const arrange = async key => {
+        await page.locator('#arrange').click();
+        await page.locator(`[data-layout="${key}"]`).click();
+      };
+      const expanded = () => page.locator('article:not(.folded)').count();
+      await arrange('balanced');
+      assert.equal(await expanded(),6);
+      await checkHeaders(page);
+      for (const position of [2,5,4]) await page.locator(`[data-slot="${position}"] .fold-tool`).click();
+      assert.equal(await expanded(),3);
+      await checkHeaders(page);
+      for (const position of [2,5]) {
+        const folded = page.locator(`[data-slot="${position}"]`);
+        const {height,width} = await folded.boundingBox();
+        assert.equal(height,32);
+        assert(width>=224&&width<455);
+      }
+      if (ratio===1.5) {
+        const draft = page.locator('[data-slot="3"] textarea');
+        await draft.fill('Черновик для проверки ');
+        await draft.press('End');
+        await draft.press('2');
+        await draft.press('a');
+        assert.equal(await draft.inputValue(),'Черновик для проверки 2a');
+        assert.equal(await expanded(),3);
+        await page.locator('#atlas').click();
+        await page.locator('.atlas .row button').click();
+        await page.locator('.atlas .map button').first().click();
+        const question = await page.locator('.demo-question').textContent();
+        await page.locator('#ownerChat').click();
+        await page.locator('.owner-options button').first().click();
+        assert.equal(await expanded(),4);
+        assert.equal(await page.locator('article.active').getAttribute('data-slot'),'2');
+        assert.equal(await draft.inputValue(),'Черновик для проверки 2a');
+        await page.keyboard.press('a');
+        assert.equal(await page.locator('.demo-question').textContent(),question);
+        await page.keyboard.press('Escape');
+        await page.locator('[data-slot="2"] .fold-tool').click();
+      }
+      await arrange('six');
+      assert.equal(await expanded(),3);
+      await checkHeaders(page);
+      for (const position of [2,5,4]) await page.keyboard.press(String(position));
+      assert.equal(await expanded(),6);
+      await checkHeaders(page);
+    } finally { await page.close(); }
+  }
+  console.log('Owner layout OK · 3/6 chats · 100/125/150% · labels and controls · draft and return to question');
+}
+
 (async () => {
   const browser=await chromium.launch({executablePath:process.env.SWARMIT_TEST_BROWSER || chromium.executablePath()});
   try {
@@ -66,5 +123,6 @@ async function compare(page, width, height) {
     await openLocal(page,'SwarmIt-Layout.html');
     for (const [w,h] of [[2560,1440],[1366,768],[930,640]]) await compare(page,w,h);
     assert.deepEqual(errors,[]);
+    await checkOwnerLayout(browser);
   } finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exitCode=1;});

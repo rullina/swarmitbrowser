@@ -106,8 +106,24 @@ async function check(browser) {
   await right.locator('#body .list button').filter({hasText: /^Чат 1Из/}).click();
   await noChange(right);
   assert.equal(await card(right, 3).getAttribute('data-slot'), '2');
+
+  // An Atlas observation follows the profile to its new group and seat.
+  profiles[3].atlasHint = {match:'one',node:'issue-303',waiting:true,seenAt:new Date().toISOString()};
+  await broadcast();
+  assert.equal(await left.locator('.owner-count').isVisible(), false);
+  assert.equal(await right.locator('.owner-count').textContent(), 'От вас · 1');
+  await right.click('#atlas');
+  await right.click('#ownerChat');
+  assert.match(await right.locator('button[data-owner-profile="3"]').textContent(), /issue-303.*Группа 2 · место 2/);
+  await right.keyboard.press('Escape');
+  await right.keyboard.press('Escape');
+  await move(right, 3);
+  await commit(right);
+  assert.equal(await right.locator('.owner-count').isVisible(), false);
+  assert.equal(await left.locator('.owner-count').textContent(), 'От вас · 1');
+  assert.equal(await card(left, 3).getAttribute('data-slot'), '4');
   assert.deepEqual(errors, []);
-  console.log('Two shells OK · concurrent seat assignment · stale replacement · confirmed transfer');
+  console.log('Two shells OK · concurrent seat assignment · stale replacement · confirmed transfer · Atlas hint follows the profile');
 }
 
 (async () => {

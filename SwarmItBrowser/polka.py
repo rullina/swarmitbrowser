@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import ctypes
-from app_paths import APP_DIR, profile_store
+from app_paths import APP_DIR, profile_store, persistent_store, packaged_store
+import recovery
 from browser_runtime import AUTO_ENGINES, portable_cft, process_exists, start_process, stop_profile_process
 from chat_state import ChatState
 import identity
@@ -62,6 +63,9 @@ class Problem(Exception):
 
 
 def data_root() -> Path:
+    target = packaged_store()
+    if target is not None:
+        return persistent_store(APP_DIR, target)
     return profile_store(APP_DIR)
 
 
@@ -1376,6 +1380,8 @@ def main():
         if not (UI / filename).is_file():
             raise Problem("Распакуйте архив целиком. Не хватает файлов интерфейса в папке ui.")
     root = data_root()
+    if packaged_store() is not None:
+        recovery.before_upgrade(root)
     with Panel(Profiles(root, browsers)) as panel, ExitStack() as stack:
         stack.callback(panel.store.book.relays.close)
         try:
@@ -1402,8 +1408,9 @@ def main():
         stack.callback(watcher.join, 3)
         stack.callback(watcher.stop)
         # No resident service: stop after the panel stops sending authenticated heartbeats.
+        grace = 8 if packaged_store() is not None else 150
         while True:
-            if proc.poll() is not None and time.monotonic() - panel.last >= 150:
+            if proc.poll() is not None and time.monotonic() - panel.last >= grace:
                 with panel.store.tx(write=False) as c:
                     rows = c.execute("""SELECT p.pid FROM profiles p JOIN proxy_book b ON b.address=p.proxy
                                         WHERE p.pid>0 AND length(b.auth_enc)>0""").fetchall()
@@ -1427,12 +1434,36 @@ def show_error(msg):
         print(msg, file=sys.stderr)
 
 
+def startup():
+    root = packaged_store()
+    if root is None:
+        return main()
+    with recovery.exclusive(root.parent):
+        if sys.argv[1:] == ["--backup"]:
+            destination = recovery.backup(root)
+            ctypes.windll.user32.MessageBoxW(None, str(destination), "SWARM IT · Копия создана", 0x40)
+        elif sys.argv[1:2] == ["--restore"]:
+            snapshots = sorted(p for p in (root.parent/"Backups").glob("*") if (p/"integrity.dpapi").is_file())
+            if not snapshots:
+                raise Problem("Нет локальных резервных копий.")
+            selected = Path(sys.argv[2]).resolve() if len(sys.argv)>2 else snapshots[-1]
+            if selected not in snapshots:
+                raise Problem("Укажите папку копии внутри Backups.")
+            prompt = "Восстановить копию " + selected.name + "?\nТекущие данные сохранятся отдельно."
+            if ctypes.windll.user32.MessageBoxW(None, prompt, "SWARM IT", 0x124)==6:
+                previous = recovery.restore(root, selected)
+                note = "Предыдущее хранилище сохранено в " + str(previous) if previous.exists() else str(root)
+                ctypes.windll.user32.MessageBoxW(None, note, "SWARM IT · Данные восстановлены", 0x40)
+        else:
+            main()
+
+
 if __name__ == "__main__":
     if os.name == "nt" and getattr(sys, "frozen", False):
         # Let external Chrome and WebView2 processes load their own DLLs.
         ctypes.windll.kernel32.SetDllDirectoryW(None)
     try:
-        main()
+        startup()
     except Problem as exc:
         show_error(str(exc))
         sys.exit(1)

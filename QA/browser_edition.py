@@ -10,7 +10,7 @@ BROWSER = ROOT / "QA/output/browser-source"
 FILES = (
     "app_paths.py", "browser_runtime.py", "characters.py", "chat_state.py", "identity.py", "extension_health.py",
     "polka.py", "proxy_book.py", "proxy_relay.py", "rooms.py", "taskbar.py", "usage.py",
-    "vault.py", "win_windows.py", "workspaces.py",
+    "vault.py", "win_windows.py", "workspaces.py", "recovery.py",
     "ui/*.html", "ui/*.css", "ui/*.js", "ui/*.svg", "ui/*.ico", "ui/*.png", "ui/avatars/*/*.png",
     "desk/board.html", "desk/board.css", "desk/board.js", "desk/logo.svg",
     "extension/manifest.json", "extension/*.html", "extension/ext.css", "extension/badge.js",

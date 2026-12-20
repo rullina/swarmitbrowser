@@ -73,6 +73,9 @@ def main():
     ], check=True)
 
     package = dist / name
+    for command in ("Backup", "Restore"):
+        (package/(command+".cmd")).write_text(
+            f'@echo off\n"%~dp0{name}.exe" --{command.lower()}\n', encoding="ascii")
     for folder in ("ui", "desk", "extension"):
         shutil.copytree(source / folder, package / folder)
     bundle_chromium(package)

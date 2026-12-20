@@ -1377,7 +1377,8 @@ class BrowserWindow:Form {
 static class Desk {
     public static bool Exiting;
     static readonly string AppDir=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
-    static readonly string Root=Path.Combine(AppDir,"profiles","groups");
+    static readonly string Root=Path.GetFullPath(Environment.GetEnvironmentVariable("SWARMIT_GROUPS_ROOT")
+        ??Path.Combine(AppDir,"profiles","groups"));
     public static readonly string UI=Path.Combine(AppDir,"desk");
 #if !BROWSER_ONLY
     public const string ShellUrl="https://swarmit.example/desk.html";

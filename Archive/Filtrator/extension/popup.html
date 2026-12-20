@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Фильтратор</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="profiles.js"></script>
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <header class="header">
+    <img src="icons/icon-48.png" width="42" height="42" alt="">
+    <div><h1>Фильтратор</h1><p id="site-label">Текущая страница</p></div>
+    <label class="switch">
+      <input type="checkbox" id="enabled" aria-label="Включить фильтрацию">
+      <span></span>
+    </label>
+  </header>
+
+  <main id="dashboard">
+    <section class="results" aria-label="Результаты фильтрации">
+      <h2 id="results-title">Результаты на странице</h2>
+      <div id="result-grid" class="result-grid" hidden>
+        <div><strong id="kept">0</strong><span id="kept-label">Подходят</span></div>
+        <div><strong id="rejected">0</strong><span id="rejected-label">Затемнено</span></div>
+      </div>
+      <div id="result-bar" class="bar" hidden aria-hidden="true"><div id="bar-kept"></div></div>
+      <p id="result-message" aria-live="polite"></p>
+      <button type="button" id="apply" class="primary apply" hidden>Применить на странице</button>
+    </section>
+
+    <div class="field">
+      <div class="field-heading"><label for="profile">Профиль</label><button class="text-button" type="button" id="edit" hidden>Изменить</button></div>
+      <select id="profile"></select>
+    </div>
+
+    <fieldset class="display">
+      <legend>Неподходящие блоки</legend>
+      <div class="segments">
+        <label><input type="radio" name="display" value="dim"><span>Затемнять</span></label>
+        <label><input type="radio" name="display" value="hide"><span>Скрывать</span></label>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" id="new" class="primary">Новый профиль</button>
+      <button type="button" id="import" class="secondary">Импорт JSON</button>
+    </div>
+    <p id="notice" role="status" hidden></p>
+  </main>
+
+  <main id="editor" hidden>
+    <div class="view-heading"><button class="text-button back" type="button" data-back>Назад</button><h2 id="editor-title">Новый профиль</h2></div>
+    <form id="profile-form">
+      <label class="field">Название<input name="name" required maxlength="48" placeholder="Без рекламы"></label>
+      <label class="field">Где применять
+        <select name="scope"><option value="web">Другие сайты</option><option value="funpay">FunPay · ChatGPT</option></select>
+      </label>
+
+      <label id="selector-field" class="field">CSS-селектор одного блока
+        <input name="selector" maxlength="300" placeholder=".product-card">
+        <small>Пустое поле включает поиск типовых карточек и строк.</small>
+      </label>
+      <div id="funpay-fields" hidden>
+        <label class="field">Тип лотов<select name="base"></select></label>
+        <fieldset class="field">
+          <legend>Тарифы</legend>
+          <div id="plans" class="chips"></div>
+          <small>Без отметок подходят все тарифы.</small>
+        </fieldset>
+      </div>
+
+      <label class="field">Оставлять с фразами
+        <textarea name="include" rows="2" placeholder="Каждая фраза с новой строки"></textarea>
+      </label>
+      <label class="field">Совпадение фраз
+        <select name="match"><option value="all">Все из списка</option><option value="any">Хотя бы одна</option></select>
+      </label>
+      <label class="field">Убирать с фразами
+        <textarea name="exclude" rows="2" placeholder="Каждая фраза с новой строки"></textarea>
+      </label>
+      <p id="editor-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="primary" type="submit">Сохранить профиль</button>
+        <button class="danger" type="button" id="delete" hidden>Удалить</button>
+      </div>
+    </form>
+  </main>
+
+  <main id="importer" hidden>
+    <div class="view-heading"><button class="text-button back" type="button" data-back>Назад</button><h2>Импорт профиля</h2></div>
+    <form id="import-form">
+      <label class="field">JSON от ChatGPT
+        <textarea name="json" rows="8" spellcheck="false" required placeholder='{ "name": "Без рекламы", … }'></textarea>
+      </label>
+      <p id="import-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="primary" type="submit">Импортировать</button>
+        <a class="secondary" href="prompt.txt" target="_blank">Шаблон промпта</a>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

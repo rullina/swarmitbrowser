@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Фильтратор для Chrome и Edge. Затемняйте и скрывайте лишние карточки, объявления и строки по своим правилам.">
+  <title>Фильтратор для Chrome и Edge</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <header class="top wrap">
+    <a class="wordmark" href="#top"><img src="icon.png" width="34" height="34" alt="">Фильтратор</a>
+    <nav aria-label="Разделы"><a href="#setup">Установка</a><a href="#rules">Свои правила</a></nav>
+  </header>
+  <main id="top">
+    <section class="hero wrap">
+      <div>
+        <p class="platform">Расширение для Chrome и Edge</p>
+        <h1>Оставьте в выдаче<br class="wide"> то, что ищете</h1>
+        <p class="intro">Фильтруйте карточки, объявления и строки по своим словам. Лишнее можно приглушить, чтобы видеть его в списке, или скрыть целиком.</p>
+        <div class="actions"><a class="button primary" href="filtrator.zip" download>Скачать расширение</a><a class="button secondary" href="#setup">Как установить</a></div>
+      </div>
+      <section class="demo" aria-labelledby="demo-heading">
+        <header>
+          <div><p class="hint">Демонстрация</p><h2 id="demo-heading">Личные аккаунты</h2></div>
+          <img src="icon.png" width="36" height="36" alt="">
+        </header>
+        <fieldset>
+          <legend class="visually-hidden">Вид неподходящих лотов</legend>
+          <label><input type="radio" name="demo-mode" value="dim" checked><span>Затемнять</span></label>
+          <label><input type="radio" name="demo-mode" value="hide"><span>Скрывать</span></label>
+        </fieldset>
+        <div class="list" id="demo-list" data-mode="dim">
+          <div class="lot"><div><strong>Личный аккаунт · Plus</strong><span>Гарантия 7 дней</span></div><span class="verdict match">Подходит</span></div>
+          <div class="lot excluded"><div><strong>Аренда · Plus</strong><span>Доступ на 7 дней</span></div><span class="verdict">Аренда</span></div>
+          <div class="lot excluded"><div><strong>Общий аккаунт · Go</strong><span>Доступ на месяц</span></div><span class="verdict">Общий</span></div>
+        </div>
+        <p class="demo-stat" id="demo-stat" aria-live="polite">1 подходит · 2 затемнены</p>
+      </section>
+    </section>
+
+    <section class="section wrap" id="setup">
+      <div class="section-heading"><h2>Установка и первый запуск</h2></div>
+      <ol class="steps">
+        <li><h3>Распакуйте архив</h3><p>Сохраните папку в удобном месте. Внутри должен быть файл <code>manifest.json</code>.</p></li>
+        <li><h3>Загрузите расширение</h3><p>Откройте <code>chrome://extensions</code> или <code>edge://extensions</code>. Включите режим разработчика и через «Загрузить распакованное расширение» выберите папку.</p></li>
+        <li><h3>Выберите профиль</h3><p>Закрепите иконку расширения. На FunPay готовые профили уже доступны. На другом сайте откройте иконку, создайте или импортируйте профиль и нажмите «Применить на странице».</p></li>
+      </ol>
+      <p class="detail">На других сайтах повторно запускайте фильтр после перезагрузки страницы. На FunPay откройте раздел аккаунтов ChatGPT, чтобы применить встроенные профили.</p>
+    </section>
+
+    <section class="section rules wrap" id="rules">
+      <div>
+        <h2>Настройте свои правила</h2>
+        <p>Когда нужно убрать одну фразу, откройте «Фильтратор» в правом верхнем углу страницы, введите её и нажмите «Добавить». Чтобы вернуть блоки с этой фразой, нажмите × рядом с ней.</p>
+        <p>В полном редакторе через иконку браузера можно менять обязательные фразы, исключения и селектор карточки. Если автоматический поиск пропускает блоки, укажите CSS-селектор, например <code>.product-card</code>.</p>
+      </div>
+      <div class="prompt-card">
+        <h3>Профиль через ChatGPT</h3>
+        <ol>
+          <li>Скачайте шаблон. Укажите сайт, что оставлять и что убирать. Добавьте примеры и, если есть, HTML одной карточки.</li>
+          <li>Отправьте промпт ChatGPT. Скопируйте JSON-объект из ответа.</li>
+          <li>Откройте «Импорт JSON» в расширении и вставьте результат.</li>
+        </ol>
+        <a class="button secondary" href="prompt.txt" download>Скачать шаблон промпта</a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer"><span>Фильтратор</span><span>Настройки и профили хранятся в браузере.</span></footer>
+</body>
+</html>

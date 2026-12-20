@@ -848,7 +848,7 @@ class Profiles:
     def open_workspace(self, **options):
         with self.groups_lock:
             if self.groups_process is not None and self.groups_process.poll() is None:
-                raise Problem("Вкладки или группы уже открыты. Закройте текущее окно для смены режима.")
+                raise Problem("Доска или группы уже открыты. Закройте текущее окно для смены режима.")
             process = rooms.launch(self, Problem, proxy_address, **options)
             self.groups_process = process
             threading.Thread(target=process.wait, daemon=True).start()
@@ -889,7 +889,7 @@ class Profiles:
         with self.tx(write=action in ("rename", "limits", "add_login")) as c:
             profile = c.execute("SELECT * FROM profiles WHERE id=? AND archived=0", (uid,)).fetchone()
             if not profile:
-                raise Problem("Профиль недоступен. Обновите вкладки.")
+                raise Problem("Профиль недоступен. Обновите доску.")
             if action == "extensions":
                 return {"extensions": usage.profile_extensions(self.folder(uid))}
             if action == "route":

@@ -649,6 +649,8 @@ class BrowserWindow:Form {
                 if(web!=null)web.Dispose();
                 if(!IsLive(tab))return;
                 options.AreBrowserExtensionsEnabled=false;
+            }
+            if(!options.AreBrowserExtensionsEnabled){
                 tab.Environment=await CoreWebView2Environment.CreateAsync(null,folder,options);
                 if(!IsLive(tab))return;
                 web=AddView(tab.Frame);

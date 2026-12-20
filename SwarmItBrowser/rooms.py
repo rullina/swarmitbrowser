@@ -62,7 +62,7 @@ def snapshot(store, validate_proxy):
 
 def launch(store, error, validate_proxy, *, browser_channel=None):
     if os.name != 'nt':
-        raise error('Вкладки и группы WebView2 доступны на Windows x64.')
+        raise error('Доска и группы WebView2 доступны на Windows x64.')
     app = ensure_host(APP_DIR / 'Windows', error)
     folder = store.root / 'groups'
     if folder.is_symlink() or folder.resolve()!=store.root.resolve()/'groups':

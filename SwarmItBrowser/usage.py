@@ -49,6 +49,40 @@ def login_page(url):
     )
 
 
+def profile_extensions(folder: Path) -> list[str]:
+    """Mirror enabled, installed MV3 packages from this profile's Default directory."""
+    default = folder / "Default"
+    if default.resolve() != folder.resolve() / "Default":
+        return []
+    settings = {}
+    for filename in ("Preferences", "Secure Preferences"):
+        path = default / filename
+        if not path.is_file() or path.is_symlink():
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        settings.update(data.get("extensions", {}).get("settings", {}))
+    paths = []
+    for key, entry in settings.items():
+        if not re.fullmatch("[a-p]{32}", key) or not isinstance(entry, dict):
+            continue
+        if entry.get("location") != 1 or entry.get("state", 1) != 1 or entry.get("disable_reasons"):
+            continue
+        relative = Path(entry.get("path") or "")
+        if len(relative.parts) != 2 or relative.parts[0] != key or not re.fullmatch(r"[0-9._]+", relative.name):
+            continue
+        package = default / "Extensions" / relative
+        manifest = package / "manifest.json"
+        if not manifest.is_file() or manifest.resolve() != folder.resolve() / "Default" / "Extensions" / relative / "manifest.json":
+            continue
+        try:
+            meta = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if meta.get("manifest_version") == 3 and "theme" not in meta:
+            paths.append(str(package.resolve()))
+    return paths
+
+
 def extension_origin(target: Path) -> str:
     """Chromium crx_file::GenerateIdForPath for unpacked extensions without a key."""
     path = str(target.resolve())

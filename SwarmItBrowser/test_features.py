@@ -79,7 +79,7 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual((r["created"],r["addons_ready"]),(15,0))
         profiles=sorted(self.manager.listing()["profiles"],key=lambda p:p["number"])
         self.assertEqual([(p["character"],p["mascot"]) for p in profiles],list(characters.CAST[:15]))
-        self.assertEqual([p["name"] for p in profiles[:4]],["Серёга","Резок","Папич","Шваб"])
+        self.assertEqual([p["name"] for p in profiles[:4]],["Серёга","Лизок","Папич","Шваб"])
         self.assertEqual(len({p["mascot"] for p in profiles}),15)
         self.assertEqual([p["character"] for p in profiles[6:8]],["Пашок","Тейт"])
         self.assertEqual([p["badge"] for p in profiles[:2]],["1С","2Л"])

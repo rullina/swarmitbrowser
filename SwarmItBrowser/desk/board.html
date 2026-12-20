@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SWARM IT · Мета-браузер</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="board.css">
+<script defer src="board.js"></script>
+</head>
+<body>
+<header>
+  <button id="sidebar" title="Показать или скрыть профили" data-icon="rail"></button>
+  <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
+  <h1>Доска</h1>
+  <div id="sizes" role="group" aria-label="Панелей на доске">
+    <button data-size="1" data-icon="single" title="Один профиль">1</button>
+    <button data-size="2" data-icon="split" title="Две панели">2</button>
+    <button data-size="4" data-icon="grid" title="Четыре панели">4</button>
+    <button data-size="6" data-icon="six" title="Шесть панелей">6</button>
+  </div>
+  <nav>
+    <button id="prev" data-icon="left" title="Предыдущая страница"></button>
+    <span id="counter"></span>
+    <button id="next" data-icon="right" title="Следующая страница"></button>
+  </nav>
+</header>
+<aside>
+  <input id="filter" type="search" placeholder="Поиск профиля" aria-label="Поиск профиля">
+  <div id="profiles"></div>
+</aside>
+<main></main>
+<footer aria-label="Отдельные окна" hidden></footer>
+<div id="empty">Открываем профили…</div>
+<output hidden></output>
+<template id="panel">
+  <article>
+    <div class="bar">
+      <button class="handle" draggable="true" data-icon="grip" title="Перетащить · Alt + стрелки"></button>
+      <img alt="">
+      <button class="name" title="Переименовать профиль"></button>
+      <button data-action="back" data-icon="left" title="Назад"></button>
+      <button data-action="forward" data-icon="right" title="Вперёд"></button>
+      <button data-action="reload" data-icon="reload" title="Обновить"></button>
+      <button data-action="home" data-icon="home" title="Домашняя страница"></button>
+      <input class="address" aria-label="Адрес" spellcheck="false" placeholder="Адрес">
+      <button class="addons" data-icon="addon" title="Расширения"></button>
+      <button data-action="close" data-icon="close" title="Закрыть временное окно" hidden></button>
+      <button class="expand" data-icon="expand" title="Развернуть"></button>
+    </div>
+    <div class="access">
+      <span class="hint"></span>
+      <select aria-label="Аккаунт"></select>
+      <button data-action="login" data-icon="copy">Логин</button>
+      <button data-action="password" data-icon="key">Пароль</button>
+      <button data-action="add" data-icon="plus" title="Добавить логин и пароль">Логин и пароль</button>
+    </div>
+    <div class="view"></div>
+  </article>
+</template>
+</body></html>

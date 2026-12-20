@@ -219,6 +219,10 @@ def _migrate_profiles(c):
     legacy_names = not c.execute("SELECT 1 FROM sqlite_master WHERE name='unique_character_slot'").fetchone()
     if legacy_names:
         c.execute("DROP INDEX IF EXISTS unique_character_letter")
+    index = c.execute("SELECT sql FROM sqlite_master WHERE name='unique_character_slot'").fetchone()
+    upgrade_names = not index or "Тони" not in index["sql"]
+    if upgrade_names:
+        c.execute("DROP INDEX IF EXISTS unique_character_slot")
     rows = c.execute("SELECT id, number, color, mascot, character, name, namekey FROM profiles ORDER BY created, rowid").fetchall()
     seen = set()
     initials = {characters.slot(r["character"]) for r in rows if r["character"]}
@@ -237,8 +241,8 @@ def _migrate_profiles(c):
             changed = True
         seen.add(num)
         nick = r["character"]
-        if nick == "Файтер":
-            nick = "Тайлер"
+        if nick in ("Файтер", "Энтони"):
+            nick = "Тайлер" if nick == "Файтер" else "Тони"
             changed = True
         if not nick:
             nick, face = characters.first_free(initials, mas)
@@ -258,7 +262,9 @@ def _migrate_profiles(c):
         if changed:
             c.execute("UPDATE profiles SET number=?, color=?, mascot=?, character=? WHERE id=?",
                       (num, col, mas, nick, r["id"]))
-        if legacy_names and (r["name"] == f"ChatGPT {num}" or (r["name"] == "Файтер" and nick == "Тайлер")):
+        old_default = (nick, r["name"]) in {("Лизок", "Резок"), ("Тони", "Энтони"), ("Тони", "Тони · инженер")}
+        numbered = r["name"] == f"ChatGPT {num}" or (r["name"] == "Файтер" and nick == "Тайлер")
+        if (upgrade_names and old_default) or (legacy_names and numbered):
             names.discard(r["namekey"])
             name = characters.profile_name(nick, names)
             key = name.casefold()
@@ -266,7 +272,7 @@ def _migrate_profiles(c):
             names.add(key)
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS unique_profile_number ON profiles(number) WHERE number>0")
     c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unique_character_slot
-                 ON profiles(CASE character WHEN 'Тайлер' THEN 'Ф' ELSE substr(character,1,1) END)
+                 ON profiles(CASE character WHEN 'Тайлер' THEN 'Ф' WHEN 'Тони' THEN 'Э' ELSE substr(character,1,1) END)
                  WHERE character!=''""")
 
 
@@ -526,7 +532,7 @@ class Profiles:
         synced = action != "update" or usage.sync_extension_if_exists(self, uid)
         return dict(id=uid, copied=copied, synced=synced)
 
-    def run(self, payload, check, link=None):
+    def run(self, payload, check, link=None, *, standalone=False):
         with self.tx() as c:
             p = self.resolve(c, payload, allow_running=bool(link))
             if p["archived"] and not (p["github_template"] and link == usage.GITHUB_PAGE):
@@ -554,7 +560,7 @@ class Profiles:
             pref = c.execute("SELECT value FROM ui_settings WHERE key='compact'").fetchone()
             args = browser_args(exe, folder, route, link or p["home"], check,
                                 extension_dir=addon_dir, engine=p["engine"],
-                                compact=not link and (pref is None or bool(pref[0])))
+                                compact=not standalone and not link and (pref is None or bool(pref[0])))
             proc = self.runner(args)
             if link and already_running:
                 threading.Thread(target=proc.wait, daemon=True).start()
@@ -852,16 +858,33 @@ class Profiles:
         action = data.get("action")
         if action == "roster":
             with self.tx(write=False) as c:
-                rows = c.execute("""SELECT id,name,revision,home,character FROM profiles
-                                    WHERE archived=0 ORDER BY number""")
-                return {"profiles": [dict(row) for row in rows]}
+                rows = c.execute("""SELECT id,name,revision,home,character,mascot,pid FROM profiles
+                                    WHERE archived=0 ORDER BY number""").fetchall()
+            running = {r["id"] for r in rows if self.alive(r["pid"])}
+            status = self.chats.snapshot(running)
+            profiles = []
+            for row in rows:
+                item = dict(row)
+                del item["pid"]
+                item["running"] = row["id"] in running
+                item["state"] = status.get(row["id"], {}).get("state") if item["running"] else None
+                profiles.append(item)
+            return {"profiles": profiles}
         uid = field(data, "profile_id", 32, True)
         if not re.fullmatch("[a-f0-9]{32}", uid):
             raise ValueError()
-        with self.tx(write=action in ("rename", "limits")) as c:
+        if action == "external":
+            with self.tx(write=False) as c:
+                profile = self.resolve(c, {"id": uid, "revision": data.get("revision")}, allow_running=True)
+            if self.alive(profile["pid"]):
+                return self.layouts.perform({"action": "layout_focus", "id": uid})
+            return self.run({"id": uid, "revision": profile["revision"]}, False, standalone=True)
+        with self.tx(write=action in ("rename", "limits", "add_login")) as c:
             profile = c.execute("SELECT * FROM profiles WHERE id=? AND archived=0", (uid,)).fetchone()
             if not profile:
                 raise Problem("Профиль недоступен. Обновите вкладки.")
+            if action == "extensions":
+                return {"extensions": usage.profile_extensions(self.folder(uid))}
             if action == "route":
                 return {"proxy": self.book.route(c, profile["proxy"])}
             if action == "limits":
@@ -871,6 +894,22 @@ class Profiles:
                 c.execute("""INSERT INTO readings(uid,five,week,stamp,source) VALUES(?,?,?,?,'webview')
                              ON CONFLICT(uid) DO UPDATE SET five=excluded.five,week=excluded.week,
                              stamp=excluded.stamp,source=excluded.source""", (uid, five, week, int(time.time())))
+                return {}
+            if action == "add_login":
+                if set(data) != {"action", "profile_id", "url", "login", "password"}:
+                    raise ValueError()
+                url = usage.site_credential_url(data["url"])
+                site = "https://" + urlsplit(url).netloc
+                if len(site) > 200:
+                    raise ValueError()
+                login = field(data, "login", 254, True)
+                password = data["password"]
+                if not isinstance(password, str) or not 1 <= len(password) <= 512:
+                    raise Problem("Введите пароль длиной до 512 символов.")
+                if c.execute("SELECT 1 FROM credentials WHERE uid=? AND site_key=? AND login=?",
+                             (uid, vault.normalize_site(site), login)).fetchone():
+                    raise Problem("Логин уже сохранён. Измените пароль в менеджере профилей.")
+                vault.add_login(c, uid, site, login, password)
                 return {}
             if action == "credentials":
                 if ("id" in data) != ("field" in data):

@@ -12,7 +12,7 @@ PORTRAITS = (
     ("Босс","Босс","09-big-russian-boss"), ("Окси","Окси","10-oxxxymiron"),
     ("Вячеслав","Славик","11-slava-kpss"), ("Ярик","Ярик","12-yarik"),
     ("Инкогнито","Димас","13-dimas"), ("Никс","Никс","14-nix"),
-    ("Энтони","Тони · инженер","15-tony"), ("Джарвис","Джарвис","16-jarvis"),
+    ("Тони","Тони","15-tony"), ("Джарвис","Джарвис","16-jarvis"),
 )
 CAST = tuple((name, face) for name, _, face in PORTRAITS)
 FILES = {face: (("large",) if i>=14 else ("32px","64px","256px"))
@@ -44,12 +44,12 @@ def first_free(used, prefer=""):
 
 
 def slot(name):
-    # Keep Tyler's reserved letter distinct from Tate's after the display name change.
-    return "Ф" if name == "Тайлер" else name[:1]
+    # Keep the original reserved letters and colors independent of Tate.
+    return {"Тайлер": "Ф", "Тони": "Э"}.get(name, name[:1])
 
 
 def profile_name(name, taken):
-    base = {"Король Папич": "Папич", "Лизок": "Резок"}.get(name, name)
+    base = "Папич" if name == "Король Папич" else name
     candidate = base
     suffix = 1
     while candidate.casefold() in taken:

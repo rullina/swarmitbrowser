@@ -104,12 +104,12 @@ class BrowserProfiles(unittest.TestCase):
         self.assertEqual(by_id[tate]["name"], "Тейт")
 
     def test_missing_name_uses_next_available_character_name(self):
-        self.create(name="Резок")
+        self.create(name="Лизок")
         second = self.create()
         third = self.create()
         by_id = self.profiles()
         self.assertEqual(by_id[second]["character"], "Лизок")
-        self.assertEqual(by_id[second]["name"], "Резок 2")
+        self.assertEqual(by_id[second]["name"], "Лизок 2")
         self.assertEqual(by_id[third]["name"], "Папич")
 
     def test_proxy_auth_is_optional_and_shared_by_template_address(self):
@@ -207,6 +207,45 @@ class BrowserProfiles(unittest.TestCase):
             self.assertEqual((by_id[second]["usage"]["five"], by_id[second]["usage"]["week"]), (43, 65))
             self.perform({**by_id[first], "action": "archive"})
             self.assertEqual(limits()[0], 400)
+
+    def test_grid_add_login_is_bound_to_profile_and_https_origin(self):
+        uid = self.create()
+        other = self.create()
+        ask = self.manager.browser_request
+        record = dict(action="add_login", profile_id=uid, url="https://desk.example/",
+                      login="fixture", password=" fixture pass ")
+        with self.assertRaises(ValueError):
+            ask(dict(record, url="http://desk.example/"))
+        self.assertEqual(ask(record), {})
+        with self.assertRaises(Problem):
+            ask(record)
+        request = dict(action="credentials", profile_id=uid, url="https://desk.example/path")
+        self.assertEqual(ask(dict(request, profile_id=other))["entries"], [])
+        self.assertEqual(ask(dict(request, url="https://elsewhere.example/"))["entries"], [])
+        entry, = ask(request)["entries"]
+        self.assertEqual(entry["login"], "fixture")
+        self.assertEqual(ask(dict(request, id=entry["id"], field="password"))["value"], record["password"])
+        self.assertNotIn(record["password"].encode(), self.manager.db.read_bytes())
+        self.perform({**self.profiles()[uid], "action": "archive"})
+        with self.assertRaises(Problem):
+            ask(dict(record, login="archived"))
+
+    def test_legacy_defaults_and_tony_slot(self):
+        ids = self.perform({"action": "bulk_import", "engine": "Chrome", "proxies": [self.proxy],
+                            "clone_count": 15})["ids"]
+        with self.manager.tx() as db:
+            db.execute("DROP INDEX unique_character_slot")
+            db.execute("UPDATE profiles SET character='Энтони',name='Энтони',namekey='энтони' WHERE id=?", (ids[14],))
+            db.execute("UPDATE profiles SET name='Резок',namekey='резок' WHERE id=?", (ids[1],))
+            db.execute("CREATE UNIQUE INDEX unique_character_slot ON profiles("
+                       "CASE character WHEN 'Тайлер' THEN 'Ф' ELSE substr(character,1,1) END)")
+        reopened = Profiles(self.root, self.manager.browsers)
+        self.addCleanup(reopened.book.relays.close)
+        profiles = self.profiles()
+        self.assertEqual(profiles[ids[1]]["name"], "Лизок")
+        self.assertEqual(profiles[ids[14]]["name"], "Тони")
+        self.assertEqual(profiles[ids[14]]["character"], "Тони")
+        self.assertEqual(profiles[ids[7]]["character"], "Тейт")
 
     def test_tab_credential_requests_require_token_profile_and_site(self):
         first = self.create()

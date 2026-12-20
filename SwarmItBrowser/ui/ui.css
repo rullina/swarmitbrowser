@@ -244,6 +244,9 @@ main { padding: 14px 22px 28px; min-width: 0; }
   border: 1px solid #16181a; border-radius: 8px;
   background: #16181a; color: #fff; font-size: 12px; font-weight: 680;
 }
+#openBrowser { display:inline-flex; align-items:center; gap:6px; background:#ffcf32; color:#191b20; border-color:#f5c325; }
+#openBrowser:hover { background:#ffd956; }
+#openBrowser svg { width:15px; height:15px; }
 .hud-next-btn:hover { background: #2c2f33; }
 
 /* Row grid with checkbox */

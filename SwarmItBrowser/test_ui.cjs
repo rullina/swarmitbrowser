@@ -32,7 +32,7 @@ const act=async (url,o)=>{
    assert(payload.proxy.includes('://'));assert(payload.engine);
    assert(!Object.hasOwn(payload,'character'));
    if (payload.action==='copy')assert.equal(payload.id,1);
-   list.push({...payload,name:payload.name || 'Резок',id:++serial,number:serial,revision:1,usage:{},archived:!!payload.github_template});resp={id:serial};
+   list.push({...payload,name:payload.name || 'Лизок',id:++serial,number:serial,revision:1,usage:{},archived:!!payload.github_template});resp={id:serial};
  }else if(payload.action==='usage_save'){
     list.find(x=>x.id===payload.id).usage={five:payload.five,week:payload.week,stamp:Date.now()/1000,source:'manual'};
  }else if(payload.action==='proxy_new'){

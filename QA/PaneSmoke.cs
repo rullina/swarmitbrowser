@@ -25,50 +25,50 @@ namespace SwarmIt {
             var root = AppDomain.CurrentDomain.BaseDirectory;
             var exited = new TaskCompletionSource<bool>[2];
             using (var window = new BrowserWindow(broker, Path.Combine(root, "sessions"), Path.Combine(root, "absent.js"))) {
-                var tabControl = window.Controls.OfType<Panel>().SelectMany(panel =>
-                    panel.Controls.OfType<TabControl>()).Single();
                 window.Show(owner);
                 try {
-                    await WaitFor(() => tabControl.TabCount == 2, "Roster did not open two tabs.");
-                    var first = (DeskTab)tabControl.TabPages[0].Tag;
-                    var second = (DeskTab)tabControl.TabPages[1].Tag;
-                    await WaitFor(() => first.Main != null && first.Main.Ready, "First profile did not load.");
-                    if (second.Main != null) throw new Exception("Unselected profile started eagerly.");
+                    await WaitFor(() => window.Profiles.Count == 2, "Roster did not open.");
+                    var first = window.Profiles[new string('1', 32)];
+                    var second = window.Profiles[new string('2', 32)];
+                    await WaitFor(() => first.Main != null && first.Main.Ready && second.Main != null && second.Main.Ready,
+                        "Board did not open both profiles: " + first.Error + second.Error);
+                    if (!first.Frame.Visible || !second.Frame.Visible || first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))
+                        throw new Exception("Panels are hidden or overlap.");
+                    if (!first.Extensions.Contains("Fixture addon") || second.Extensions.Contains("Fixture addon"))
+                        throw new Exception("Incorrect extension assignment: " + String.Join(", ", first.Extensions));
                     var firstView = first.Main.View;
                     exited[0] = new TaskCompletionSource<bool>();
                     first.Environment.BrowserProcessExited += (s, e) => exited[0].TrySetResult(true);
                     await firstView.ExecuteScriptAsync(
                         "localStorage.setItem('fixture', 'first'); document.querySelector('#draft').value='keep this draft';");
 
-                    tabControl.SelectedIndex = 1;
-                    await WaitFor(() => second.Main != null && second.Main.Ready, "Second profile did not load.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelectorAll('.expand')[1].click()");
+                    await WaitFor(() => !first.Frame.Visible && second.Frame.Visible, "Expand did not hide first panel.");
                     exited[1] = new TaskCompletionSource<bool>();
                     second.Environment.BrowserProcessExited += (s, e) => exited[1].TrySetResult(true);
                     var distinct = await second.Main.View.ExecuteScriptAsync(
                         "localStorage.getItem('fixture') === null && document.querySelector('#draft').value === ''");
                     if (distinct != "true") throw new Exception("Two profiles shared website state.");
 
-                    tabControl.SelectedIndex = 0;
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('.expand').click()");
+                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Board did not return.");
                     var intact = await firstView.ExecuteScriptAsync("document.querySelector('#draft').value === 'keep this draft'");
                     if (first.Main.View != firstView || intact != "true") throw new Exception("Tab switching lost the live draft.");
 
-                    var chrome = window.Controls.OfType<TableLayoutPanel>().Single();
-                    chrome.Controls.OfType<Button>().Single(button => button.Text == "Переименовать").PerformClick();
-                    var editor = window.Controls.OfType<FlowLayoutPanel>().Single();
-                    editor.Controls.OfType<TextBox>().Single().Text = "Renamed fixture";
-                    editor.Controls.OfType<Button>().Single(button => button.Text == "Сохранить").PerformClick();
-                    await WaitFor(() => first.Page.Text == "Renamed fixture", "The browser tab was not renamed.");
+                    await window.Shell.ExecuteScriptAsync(
+                        "document.querySelector('.name').click(); const input=document.querySelector('.rename');" +
+                        "input.value='Renamed fixture'; input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));");
+                    await WaitFor(() => first.Profile.name == "Renamed fixture", "The browser profile was not renamed.");
 
                     var pages = Directory.CreateDirectory(Path.Combine(root, "pages"));
                     firstView.CoreWebView2.SetVirtualHostNameToFolderMapping(
                         "desk-smoke.example", pages.FullName, CoreWebView2HostResourceAccessKind.Deny);
                     firstView.CoreWebView2.Navigate("https://desk-smoke.example/index.html?private=fixture#fragment");
-                    await WaitFor(() => first.Page.Controls.OfType<Panel>().Any(panel => panel.Visible &&
-                        panel.Controls.OfType<ComboBox>().Any(box => box.Items.Count == 1)),
-                        "Matching credentials did not appear on the HTTPS page.");
-                    tabControl.SelectedIndex = 1;
-                    if (second.Page.Controls.OfType<Panel>().Any(panel => panel.Visible))
-                        throw new Exception("The credential widget carried over to another profile.");
+                    await WaitFor(() => first.Entries.Length == 1, "Missing HTTPS account.");
+                    if (second.Entries.Length != 0) throw new Exception("Account leaked across profiles.");
+                    await Task.Delay(300);
+                    if (await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article select option').length") != "1")
+                        throw new Exception("Incorrect login prompt count on board.");
                 } finally {
                     window.Close();
                 }
@@ -76,7 +76,7 @@ namespace SwarmIt {
             var shutdown = Task.WhenAll(exited.Select(source => source.Task));
             if (await Task.WhenAny(shutdown, Task.Delay(15000)) != shutdown)
                 throw new TimeoutException("The tab browser still holds the fixture profiles.");
-            Console.WriteLine("PASS: lazy tabs, isolated state, retained draft, rename and HTTPS credential widget");
+            Console.WriteLine("PASS: side-by-side WebView2, profile extension, expand/restore, isolated state, retained draft, rename and HTTPS credential widget");
         }
 
         static async Task Check(Room first, Room second) {

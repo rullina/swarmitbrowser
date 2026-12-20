@@ -33,6 +33,8 @@ class FixtureBroker(BaseHTTPRequestHandler):
         action = data["action"]
         if action == "roster":
             result = {"profiles": self.server.profiles}
+        elif action == "extensions":
+            result = {"extensions": [self.server.addon] if data["profile_id"] == self.server.profiles[0]["id"] else []}
         elif action == "route":
             result = {"proxy": "http://127.0.0.1:1"}
         elif action == "rename":
@@ -58,7 +60,16 @@ def main():
     src = qa.parent / "SwarmItBrowser" / "Windows"
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     with TemporaryDirectory(prefix="SwarmIt-WebView2-") as folder:
-        work = Path(folder)
+        work = Path(folder) / "Windows"
+        work.mkdir()
+        shutil.copytree(src.parent / "desk", work.parent / "desk")
+        addon = work / "addon"
+        addon.mkdir()
+        (addon / "manifest.json").write_text(json.dumps({
+            "manifest_version": 3, "name": "Fixture addon", "version": "1.0",
+            "content_scripts": [{"matches": ["http://127.0.0.1/*"], "js": ["fixture.js"]}]
+        }))
+        (addon / "fixture.js").write_text("document.body.dataset.extension = 'yes';")
         app = work / "PaneSmoke.exe"
         for name in ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll",
                      "WebView2Loader.dll"):
@@ -74,6 +85,7 @@ def main():
         ], cwd=work, timeout=60, check=True)
         with ThreadingHTTPServer(("127.0.0.1", 0), FixtureBroker) as broker:
             origin = f"http://127.0.0.1:{broker.server_port}"
+            broker.addon = str(addon)
             broker.key = secrets.token_urlsafe(32)
             broker.profiles = [
                 {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft", "character": ""}

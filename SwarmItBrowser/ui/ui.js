@@ -667,7 +667,7 @@ el('subForm').onsubmit = async e => {
 
 // Profile Editor (Create / Copy / Update)
 function characterColor(callsign) {
-  return state.character_colors?.[callsign === 'Тайлер' ? 'Ф' : callsign?.[0]];
+  return state.character_colors?.[({Тайлер: 'Ф', Тони: 'Э'})[callsign] || callsign?.[0]];
 }
 function defaultBrowser() {
   return ['Chromium', 'Chrome for Testing'].find(engine => state.browsers.includes(engine)) || state.browsers[0];

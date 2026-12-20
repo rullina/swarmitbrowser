@@ -79,12 +79,23 @@ def check_groups(process, groups):
 
 def check_bundled_extension(browser, temp, env):
     assert browser.is_file(), "The distributed package is missing portable Chromium."
+    requests = []
+
+    class FixtureReceiver(usage.ReceiverHandler):
+        def log_request(self, code=None, size=None):
+            requests.append((self.command, self.path, code, self.headers.get("Origin")))
+
+    chrome_log = Path(temp) / "chromium-smoke.log"
     with ExitStack() as stack:
         def launch(args):
-            return stack.enter_context(running(args[0], temp, env, "--headless", *args[1:]))
+            return stack.enter_context(running(
+                args[0], temp, env, "--headless", "--remote-debugging-port=0",
+                "--enable-logging", f"--log-file={chrome_log}", *args[1:],
+            ))
 
         fixture = Profiles(Path(temp) / "Chromium extension fixture", {"Chromium": str(browser)}, runner=launch)
         receiver = stack.enter_context(usage.Receiver(fixture))
+        receiver.RequestHandlerClass = FixtureReceiver
         Thread(target=receiver.serve_forever, daemon=True).start()
         stack.callback(receiver.shutdown)
         fixture.receiver = True
@@ -99,7 +110,22 @@ def check_bundled_extension(browser, temp, env):
             if not current["running"]:
                 break
             time.sleep(0.25)
-        raise RuntimeError("Portable Chromium did not load the new profile's bundled extension.")
+        uid = profile["id"]
+        extension = fixture.root / "usage-addon" / uid
+        targets = []
+        try:
+            devtools_port = int((fixture.folder(uid) / "DevToolsActivePort").read_text().splitlines()[0])
+            with urlopen(f"http://127.0.0.1:{devtools_port}/json/list", timeout=3) as response:
+                targets = [(target["type"], target["url"]) for target in json.load(response)]
+        except (IndexError, OSError, ValueError) as exc:
+            print(f"Chromium DevTools targets unavailable: {exc}", flush=True)
+        if chrome_log.is_file():
+            print(chrome_log.read_text(encoding="utf8", errors="replace")[-6000:], flush=True)
+        raise RuntimeError(
+            "Portable Chromium did not contact its profile receiver. "
+            f"Expected extension origin {usage.extension_origin(extension)}. "
+            f"Extension path {extension.resolve()!s}. Targets {targets!r}. Requests {requests!r}."
+        )
 
 
 def main():

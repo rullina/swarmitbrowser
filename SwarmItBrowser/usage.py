@@ -206,7 +206,8 @@ def prepare(store, c, uid, reload=False):
     c.execute("""INSERT INTO readings(uid,binding,origin,reload) VALUES(?,?,?,?)
                  ON CONFLICT(uid) DO UPDATE SET binding=excluded.binding, origin=excluded.origin,
                  reload=excluded.reload, disabled=0""", (uid, code, origin, int(reload)))
-    return target
+    # Chromium hashes the supplied path and can preserve Windows short names.
+    return target.resolve()
 
 
 def apply(store, payload, error):

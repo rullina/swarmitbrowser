@@ -54,6 +54,16 @@ jobs:
       - name: Windows build and native integration tests
         working-directory: SwarmItBrowser
         run: python -m unittest discover -v
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Verify two imported browser sessions survive restart
+        run: |
+          npm ci --prefix QA --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:SWARMIT_TEST_BROWSER = python -c "import sys; sys.path.insert(0, 'SwarmItBrowser'); import polka; print(polka.installed()['Chrome'])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node QA/import_session_checks.cjs
       - name: Ensure WebView2 Runtime on the runner
         shell: pwsh
         run: |
@@ -69,19 +79,20 @@ jobs:
           }
       - name: Move a local draft between two WebView2 windows
         run: python QA/webview_smoke.py
-      - name: Build Windows app and desktop demos
+      - name: Build and start the Windows EXE
         run: |
+          python -m pip install pyinstaller==6.22.3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python QA/compare_build.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python QA/demo_build.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./SwarmItBrowser/Windows/Build.cmd
+          python QA/windows_build.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python QA/launcher_smoke.py
       - uses: actions/upload-artifact@v6
-        if: github.event_name != 'pull_request'
         with:
           name: SwarmIt-Windows-x64
           retention-days: 7
           if-no-files-found: error
-          path: |
-            SwarmItBrowser/
-            Preview/*.html
+          path: QA/output/dist/SwarmItBrowser/

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+from app_paths import APP_DIR
 from browser_runtime import AUTO_ENGINES, portable_cft, process_exists, start_process, stop_profile_process
 from chat_state import ChatState
 import identity
@@ -28,12 +29,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-UI = Path(__file__).resolve().parent / "ui"
+UI = APP_DIR / "ui"
 ASSETS = {"/": ("index.html", "text/html"), "/ui.js": ("ui.js", "text/javascript"),
           "/ui.css": ("ui.css", "text/css"), "/logo.svg": ("logo.svg", "image/svg+xml"),
           "/mascots.js": ("mascots.js", "text/javascript")}
 for script in ("status.js", "layouts.js", "refresh.js", "vault.js"):
     ASSETS["/" + script] = (script, "text/javascript")
+ASSETS["/taskbar.ico"] = ("taskbar.ico", "image/x-icon")
 ASSETS["/faces-1.png"] = ("faces-1.png", "image/png")
 ASSETS["/faces.js"] = ("faces.js", "text/javascript")
 ASSETS["/layouts.css"] = ("layouts.css", "text/css")
@@ -42,6 +44,7 @@ for _portrait, _sizes in characters.FILES.items():
         _file = f"avatars/{_size}/{_portrait}.png"
         ASSETS["/" + _file] = (_file, "image/png")
 IP_PAGE = proxy_book.IP_PAGE
+CHATGPT_LOGIN = "https://chatgpt.com/auth/login"
 CLOSED = "Сначала закройте все окна этого профиля и дождитесь остановки браузера."
 
 
@@ -70,7 +73,7 @@ def installed() -> dict[str, str]:
                     result[name] = str(Path(folder) / tail)
                     break
         cft = portable_cft(os.environ)
-        packaged = Path(__file__).resolve().parent / "chrome-win64" / "chrome.exe"
+        packaged = APP_DIR / "chrome-win64" / "chrome.exe"
         if not cft and packaged.is_file():
             cft = str(packaged)
         if cft and cft not in result.values():
@@ -249,6 +252,8 @@ class Profiles:
         self.chats = ChatState()
         self.layouts = Workspaces(self, field, Problem)
         self.book = proxy_book.ProxyBook(self, proxy_address, field, Problem)
+        self.groups_process = None
+        self.groups_lock = threading.Lock()
         with self.tx() as c:
             c.execute("""CREATE TABLE IF NOT EXISTS profiles (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, namekey TEXT UNIQUE NOT NULL,
@@ -337,7 +342,7 @@ class Profiles:
                 cs = live_chats.get(p["id"])
                 item["chat_status"] = cs if cs else None
                 m = identity.mascot_info(item.get("mascot", ""))
-                col = identity.color_info(item.get("color", ""))
+                col = identity.character_color(p["character"], p["color"])
                 item["mascot"] = m["id"]
                 item["mascot_name"] = m["name"]
                 item["emoji"] = m["emoji"]
@@ -356,7 +361,7 @@ class Profiles:
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
                     proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
                     compact=bool(prefs.get("compact", 1)),
-                    mascots=identity.MASCOTS, palette=identity.PALETTE)
+                    mascots=identity.MASCOTS, palette=identity.PALETTE, character_colors=identity.CHARACTER_COLORS)
 
     def _valid_color(self, raw: str) -> str:
         raw = (raw or "").strip()
@@ -368,6 +373,21 @@ class Profiles:
         raw = (raw or "").strip()
         return raw if raw in identity.MASCOT_MAP else ""
 
+    def account_template(self, c, uid):
+        if not isinstance(uid, str) or not re.fullmatch("[0-9a-f]{32}", uid):
+            raise Problem("Выберите шаблон заново.")
+        row = c.execute("SELECT * FROM profiles WHERE id=?", (uid,)).fetchone()
+        if not row or self.alive(row["pid"]):
+            raise Problem("Шаблон недоступен. Закройте его окна и выберите заново.")
+        return row
+
+    def copy_template_credentials(self, c, source, target, site, has_own_login):
+        excluded = vault.normalize_site(site) if has_own_login else ""
+        c.execute("""INSERT INTO credentials(uid,site,site_key,login,password_enc,totp_enc,note,created)
+                     SELECT ?,site,site_key,login,password_enc,totp_enc,note,created
+                     FROM credentials WHERE uid=? AND (?='' OR site_key!=?)""",
+                  (target, source, excluded, excluded))
+
     def save(self, action, data):
         name = field(data, "name", 64, True)
         engine = field(data, "engine", 32, True)
@@ -376,9 +396,15 @@ class Profiles:
         sub_date = field(data, "sub_date", 32)
         if action == "copy" and (data.get("session") or data.get("copy_creds")):
             raise Problem("Можно скопировать настройки и закладки. Войдите в сайты отдельно.")
+        template = action == "create" and data.get("github_template") is True
+        template_id = data.get("account_template_id") or ""
+        if template_id and (template or action != "create"):
+            raise Problem("Шаблон можно применить к новому профилю.")
+        home = CHATGPT_LOGIN if template_id else ("https://github.com/" if template else start_page(field(data, "home", 2048)))
         autofill = 0
         fields = (name, name.casefold(), engine, proxy_address(field(data, "proxy", 300, True)),
-                  start_page(field(data, "home", 2048)), field(data, "collection", 36), field(data, "note", 160))
+                  home,
+                  field(data, "collection", 36), field(data, "note", 160))
         req_color = self._valid_color(data.get("color", "") if isinstance(data.get("color", ""), str) else "")
         req_mascot = self._valid_mascot(data.get("mascot", "") if isinstance(data.get("mascot", ""), str) else "")
         created = None
@@ -386,7 +412,7 @@ class Profiles:
         try:
             with self.tx() as c:
                 src = None if action == "create" else self.resolve(c, data)
-                if src and src["archived"]:
+                if src and src["archived"] and action != "copy":
                     raise Problem("Сначала верните профиль из архива.")
                 proxy_book.register(c, fields[3])
                 if action == "update":
@@ -421,6 +447,8 @@ class Profiles:
                                  number,color,mascot,sub_date,autofill,character)
                                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                               (uid,) + fields + (time.time_ns() // 1_000_000, num, color, mascot, sub_date, autofill, nick))
+                    if template:
+                        c.execute("UPDATE profiles SET archived=1 WHERE id=?", (uid,))
                     target = self.folder(uid)
                     target.mkdir(mode=0o700)
                     created = target
@@ -431,8 +459,12 @@ class Profiles:
                     init_pass = data.get("init_password", "") if action == "create" else ""
                     if not isinstance(init_pass, str) or len(init_pass) > 512 or bool(init_login) != bool(init_pass):
                         raise Problem("Заполните логин и пароль вместе или оставьте оба поля пустыми.")
+                    init_site = field(data, "init_site", 200) or ("github.com" if template else "chatgpt.com")
+                    if template_id:
+                        selected_template = self.account_template(c, template_id)
+                        copy_bookmarks(self.folder(selected_template["id"]), target)
+                        self.copy_template_credentials(c, selected_template["id"], uid, init_site, bool(init_login))
                     if init_login:
-                        init_site = field(data, "init_site", 200) or "chatgpt.com"
                         c.execute(
                             "INSERT INTO credentials(uid,site,site_key,login,password_enc,note,created) VALUES(?,?,?,?,?,?,?)",
                             (uid, init_site, vault.normalize_site(init_site), init_login,
@@ -461,11 +493,14 @@ class Profiles:
             folder = self.folder(p["id"])
             if not folder.is_dir():
                 raise Problem("Папка профиля отсутствует. Проверьте локальные данные.")
+            route = self.book.route(c, p["proxy"])
             already_running = self.alive(p["pid"])
             addon_dir = None
             if not already_running:
                 try:
-                    identity.apply_chrome_identity(folder, p["number"] or 0, p["name"], p["color"], p["mascot"], p["character"][:1])
+                    color = identity.character_color(p["character"], p["color"])
+                    identity.apply_chrome_identity(folder, p["number"] or 0, p["name"], color["hex"],
+                                                   p["mascot"], p["character"][:1])
                 except OSError:
                     raise Problem("Не удалось обновить настройки Chrome. Проверьте блокировку, Preferences и Local State.") from None
                 if self.receiver and p["engine"] in AUTO_ENGINES:
@@ -473,7 +508,7 @@ class Profiles:
                     if not link_info or not link_info["disabled"]:
                         addon_dir = usage.prepare(self, c, p["id"], bool(link_info and link_info["reload"]))
             pref = c.execute("SELECT value FROM ui_settings WHERE key='compact'").fetchone()
-            args = browser_args(exe, folder, p["proxy"], link or p["home"], check,
+            args = browser_args(exe, folder, route, link or p["home"], check,
                                 extension_dir=addon_dir, engine=p["engine"],
                                 compact=not link and (pref is None or bool(pref[0])))
             proc = self.runner(args)
@@ -524,8 +559,13 @@ class Profiles:
         site = field(data, "site", 200) or "chatgpt.com"
         sub_default = field(data, "sub_date", 32)
         collection = field(data, "collection", 36)
-        home = start_page(field(data, "home", 2048)) or "https://chatgpt.com/"
+        account_template_id = data.get("account_template_id") or ""
         template_id = data.get("template_id") or ""
+        if account_template_id and template_id:
+            raise Problem("Выберите один шаблон.")
+        chatgpt = vault.normalize_site(site) == "chatgpt.com"
+        home = (CHATGPT_LOGIN if account_template_id else
+                start_page(field(data, "home", 2048)) or (CHATGPT_LOGIN if chatgpt else "https://chatgpt.com/"))
         if data.get("copy_session"):
             raise Problem("Шаблон передаёт только закладки.")
 
@@ -554,7 +594,10 @@ class Profiles:
         try:
             with self.tx() as c:
                 tpl_folder = None
-                if template_id:
+                if account_template_id:
+                    tpl = self.account_template(c, account_template_id)
+                    tpl_folder = self.folder(tpl["id"])
+                elif template_id:
                     if not re.fullmatch("[0-9a-f]{32}", str(template_id)):
                         raise Problem("Неверный шаблон профиля.")
                     tpl = c.execute("SELECT * FROM profiles WHERE id=?", (template_id,)).fetchone()
@@ -603,6 +646,8 @@ class Profiles:
                     created_folders.append(target)
                     if tpl_folder:
                         copy_bookmarks(tpl_folder, target)
+                    if account_template_id:
+                        self.copy_template_credentials(c, account_template_id, uid, site, bool(entry["login"]))
                     if entry["login"] and entry["password"]:
                         tenc = b""
                         if entry["totp"]:
@@ -751,8 +796,12 @@ class Profiles:
             raise Problem("Неверная команда.")
         action = data.get("action")
         if action == "open_groups":
-            process = rooms.launch(self, Problem, proxy_address)
-            threading.Thread(target=process.wait, daemon=True).start()
+            with self.groups_lock:
+                if self.groups_process is not None and self.groups_process.poll() is None:
+                    raise Problem("Группы уже открыты.")
+                process = rooms.launch(self, Problem, proxy_address)
+                self.groups_process = process
+                threading.Thread(target=process.wait, daemon=True).start()
             return {}
         if action in ("proxy_new", "proxy_update", "proxy_remove", "proxy_test"):
             return self.book.perform(action, data)
@@ -832,7 +881,8 @@ class Profiles:
                           (new_c, new_m, row["id"]))
             usage.sync_extension_if_exists(self, row["id"])
             m = identity.mascot_info(new_m)
-            return {"color": new_c, "mascot": new_m, "mascot_name": m["name"], "emoji": m["emoji"]}
+            return {"color": identity.character_color(row["character"], new_c)["hex"],
+                    "mascot": new_m, "mascot_name": m["name"], "emoji": m["emoji"]}
         if action == "stop":
             with self.tx() as c:
                 row = self.resolve(c, data, allow_running=True)
@@ -961,6 +1011,7 @@ def main():
     root = data_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with Panel(Profiles(root, browsers)) as panel, ExitStack() as stack:
+        stack.callback(panel.store.book.relays.close)
         try:
             receiver = stack.enter_context(usage.Receiver(panel.store))
         except OSError:
@@ -981,7 +1032,17 @@ def main():
         stack.callback(watcher.join, 3)
         stack.callback(watcher.stop)
         # No resident service: stop after the panel stops sending authenticated heartbeats.
-        while proc.poll() is None or time.monotonic() - panel.last < 150:
+        while True:
+            if proc.poll() is not None and time.monotonic() - panel.last >= 150:
+                with panel.store.tx(write=False) as c:
+                    rows = c.execute("""SELECT p.pid FROM profiles p JOIN proxy_book b ON b.address=p.proxy
+                                        WHERE p.pid>0 AND length(b.auth_enc)>0""").fetchall()
+                groups = panel.store.groups_process
+                uses_relay = panel.store.book.relays.servers and (
+                    (groups is not None and groups.poll() is None) or
+                    any(panel.store.alive(row["pid"]) for row in rows))
+                if not uses_relay:
+                    break
             panel.handle_request()
 
 
@@ -993,6 +1054,9 @@ def show_error(msg):
 
 
 if __name__ == "__main__":
+    if os.name == "nt" and getattr(sys, "frozen", False):
+        # Let external Chrome and WebView2 processes load their own DLLs.
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
     try:
         main()
     except Problem as exc:

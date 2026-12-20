@@ -266,6 +266,83 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(self.do(dict(action="cred_restore",id=first,archive=archive))["count"],1)
         self.assertEqual(self.do(dict(action="cred_list",id=first))["credentials"][0]["login"],"sample")
 
+    def test_proxy_secret_stays_out_of_listing_and_browser_arguments(self):
+        self.addCleanup(self.manager.book.relays.close)
+        address = "socks5://proxy.example:1080"
+        saved = self.do(dict(action="proxy_new", label="Test upstream", address=address,
+                             proxy_login="upstream-user", proxy_password="upstream-secret"))
+        entry = self.manager.listing()["proxies"][0]
+        self.assertEqual((entry["id"], entry["has_auth"]), (saved["id"], 1))
+        self.assertNotIn("upstream-secret", json.dumps(entry))
+        self.assertNotIn("upstream-user", json.dumps(self.manager.export_backup()))
+        uid = self.do(dict(action="create", name="Proxied", engine="Chrome", proxy=address))["id"]
+        self.do(dict(self.get(uid), action="launch"))
+        args = self.sim.calls[-1]
+        self.assertTrue(any(arg.startswith("--proxy-server=socks5://127.0.0.1:") for arg in args))
+        self.assertFalse(any("upstream-secret" in arg or "upstream-user" in arg for arg in args))
+
+    def test_apply_account_template_in_bulk_and_single_creation(self):
+        proxy = "http://proxy.example:8080"
+        template = self.do(dict(action="create", name="GitHub seed", engine="Chrome",
+                                proxy=proxy, github_template=True, init_site="github.com",
+                                init_login="seed-user", init_password="fixture-pass"))["id"]
+        self.do(dict(action="cred_save", id=template, site="chatgpt.com",
+                     login="template-chat", password="fixture-chat"))
+        default = self.manager.folder(template) / "Default"
+        default.mkdir()
+        (default / "Cookies").write_bytes(b"template session fixture")
+
+        single = self.do(dict(action="create", name="Single", engine="Chrome",
+                              proxy=proxy, account_template_id=template))["id"]
+        result = self.do(dict(action="bulk_import", engine="Chrome", proxies=[proxy], base_name="Chat",
+                              site="chatgpt.com", account_template_id=template,
+                              text="new-chat-one:pass-one\nnew-chat-two:pass-two"))
+        for uid, chat_login in zip([single, *result["ids"]], ["template-chat", "new-chat-one", "new-chat-two"]):
+            self.assertEqual(self.get(uid)["home"], "https://chatgpt.com/auth/login")
+            creds = self.do(dict(action="cred_list", id=uid))["credentials"]
+            self.assertEqual({c["login"] for c in creds}, {"seed-user", chat_login})
+            self.assertFalse((self.manager.folder(uid) / "Default" / "Cookies").exists())
+        self.assertTrue(self.get(template)["archived"])
+        self.do(dict(self.get(single), action="launch"))
+        self.assertEqual(self.sim.calls[-1][-1], "https://chatgpt.com/auth/login")
+
+    def test_copy_archived_github_template(self):
+        seed = self.do(dict(action="create", name="GitHub template", engine="Chrome",
+                            proxy="http://proxy.example:8080", github_template=True))
+        archived = self.get(seed["id"])
+        self.assertTrue(archived["archived"])
+        self.assertEqual(archived["home"], "https://github.com/")
+        template_folder = self.manager.folder(seed["id"]) / "Default"
+        template_folder.mkdir()
+        (template_folder / "Cookies").write_bytes(b"fixture session")
+        res = self.do(dict(archived, action="copy", name="GitHub work"))
+        profile = self.get(res["id"])
+        self.assertFalse(profile["archived"])
+        self.assertEqual(profile["home"], archived["home"])
+        self.assertTrue(self.get(seed["id"])["archived"])
+        self.assertFalse((self.manager.folder(res["id"]) / "Default" / "Cookies").exists())
+
+    def test_character_color_keeps_existing_profile_data(self):
+        uid = self.create()
+        folder = self.manager.folder(uid)
+        cookies = folder / "Default" / "Network" / "Cookies"
+        cookies.parent.mkdir(parents=True)
+        cookies.write_bytes(b"test session")
+        state = folder / "Local State"
+        state.write_text(json.dumps({"os_crypt": {"test_marker": "keep"}}), encoding="utf-8")
+        with self.manager.tx() as c:
+            c.execute("UPDATE profiles SET color='#abcdef' WHERE id=?", (uid,))
+
+        reopened = Profiles(self.root, self.manager.browsers, self.sim, self.sim.running.__contains__)
+        p = reopened.listing()["profiles"][0]
+        self.assertEqual((p["id"], p["character"], p["color"]), (uid, "Серёга", "#8153c6"))
+        reopened.perform(dict(p, action="randomize"))
+        revised = reopened.listing()["profiles"][0]
+        self.assertEqual(revised["color"], p["color"])
+        reopened.perform(dict(revised, action="launch"))
+        self.assertEqual(cookies.read_bytes(), b"test session")
+        self.assertEqual(json.loads(state.read_text("utf-8"))["os_crypt"], {"test_marker": "keep"})
+
     def test_randomize_stop_and_delete(self):
         uid = self.create("Demo")
         before = self.get(uid)
@@ -341,7 +418,7 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(p2["proxy"], "http://p2.example:8080")
         self.assertEqual(p3["proxy"], "http://p1.example:8080")
         self.assertEqual(p1["totp_count"], 1)
-        self.assertEqual(p1["home"], "https://chatgpt.com/")
+        self.assertEqual(p1["home"], "https://chatgpt.com/auth/login")
         self.assertEqual(imp["addons_ready"], 3)
         self.assertEqual(p2["sub_date"], "25 дек")
         self.assertFalse((self.manager.folder(p1["id"]) / "Default/Network/Cookies").exists())

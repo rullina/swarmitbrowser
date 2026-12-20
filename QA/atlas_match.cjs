@@ -28,6 +28,11 @@ async function shells(browser, snapshots) {
       const page = pages[message.group];
       await page.evaluate(m=>window.sync(m),message);
       assert.equal(message.profiles.length,20);
+      if(message.profiles[0].group===message.group){
+        const colors = await page.locator(target+' .tab').evaluate(el=>
+          ['--character-color','--character-bg'].map(key=>el.style.getPropertyValue(key)));
+        assert.deepEqual(colors,['#2468ac','#e8f0ff']);
+      }
       if(message.profiles[0].group===1 && message.group===1){
         assert.equal(message.profiles[0].atlasHint.node,'issue-352');
         assert.equal(await page.locator(target+' .job').innerText(),'issue-352 · Ждёт вашего ответа');

@@ -118,6 +118,20 @@ const testScript=String.raw`
    const [x,y,w,h]=SwarmFaces.box(id);
    assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=1619&&y+h<=971);
  }
+ const template=state.profiles[0];template.creds_count=1;
+ edit('create');
+ nodes.profileAccountTemplate.onclick();assert(nodes.accountTemplatePicker.open);
+ nodes.accountTemplateChoice.value=template.id;
+ nodes.applyAccountTemplate.onclick();
+ assert.equal(nodes.profileAccountTemplateId.value,template.id);
+ assert.equal(nodes.home.value,'https://chatgpt.com/auth/login');
+ nodes.editor.close();
+ nodes.bulkAccountTemplate.onclick();assert(nodes.accountTemplatePicker.open);
+ nodes.accountTemplateChoice.value=template.id;
+ nodes.applyAccountTemplate.onclick();
+ assert.equal(nodes.bulkAccountTemplateId.value,template.id);
+ assert(nodes.bulkTemplate.disabled);
+ setTemplateButton('bulk',null);
  nodes.starterPack.checked=true;nodes.starterPack.onchange();
  assert(nodes.bulkSource.hidden && nodes.bulkTemplate.disabled);
  nodes.starterPack.checked=false;nodes.starterPack.onchange();

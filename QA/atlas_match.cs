@@ -6,7 +6,7 @@ using System.Linq;
 namespace SwarmIt {
 static class AtlasChecks {
     const string First="2026-12-20T10:00:00.0000000Z", Later="2026-12-20T10:00:04.0000000Z";
-    static readonly Entry Person=new Entry{id="p",character="Серёга 2",label="Тайлер"};
+    static readonly Entry Person=new Entry{id="p",character="Серёга 2",label="Тайлер",color="#2468ac",color_bg="#e8f0ff"};
     static readonly Seat Seat=new Seat{id="p",node=""};
     static readonly Pane Chat=new Pane{Id="p",Status="idle"};
     static readonly List<string> Messages=new List<string>();
@@ -35,7 +35,8 @@ static class AtlasChecks {
         Console.InputEncoding=new System.Text.UTF8Encoding(false);
         Console.OutputEncoding=new System.Text.UTF8Encoding(false);
         var panes=Enumerable.Range(0,20).Select(i=>new Pane{Id=i.ToString(),Status="idle"}).ToArray();
-        var people=panes.Select(p=>new Entry{id=p.Id,character=p.Id=="0"?"Гуслик 2":"Чат "+p.Id}).ToArray();
+        var people=panes.Select(p=>new Entry{id=p.Id,character=p.Id=="0"?"Гуслик 2":"Чат "+p.Id,
+            color=Person.color,color_bg=Person.color_bg}).ToArray();
         var seats=panes.Select((p,i)=>new Seat{id=p.Id,group=i/10,started=i%10<3,place=i%10<3?i%10+1:0,
             open=i%10<3,node="",role="Test",service="ChatGPT"}).ToArray();
         var now=DateTime.UtcNow;
@@ -110,6 +111,8 @@ static class AtlasChecks {
             Seat.group=group;
             var profile=Desk.Decode<Dictionary<string,object>>(Desk.Encode(Chat.Profile(Seat,Person,"logo.svg")));
             Check((int)profile["group"]==group&&(string)profile["state"]=="idle","group move");
+            Check((string)profile["color"]==Person.color&&(string)profile["color_bg"]==Person.color_bg,
+                  "profile colors lost on sync");
             Check(Desk.Encode(profile["atlasHint"])==Desk.Encode(status["atlasHint"]),"sync/status disagreement");
         }
         Expect("one",new[]{b},b,Later);

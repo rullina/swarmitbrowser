@@ -369,6 +369,12 @@ textarea:focus { border-color: var(--black); }
   transition: transform .12s;
 }
 .mascot-btn:hover { transform: scale(1.1) rotate(-4deg); }
+#characterColor:not([hidden]) {
+  display: block;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-weight: 600;
+}
 .id-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .id-title {
   display: flex; align-items: center; gap: 6px; min-width: 0;

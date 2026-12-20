@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace SwarmIt {
 public class Entry {
-    public string id, name, character, proxy, portrait, label;
+    public string id, name, character, proxy, portrait, label, color, color_bg;
 }
 public class Seat {
     public string id, role, service, node;
@@ -100,7 +100,7 @@ class Pane {
     public DateTime FocusSince=DateTime.MaxValue;
     public object Profile(Seat seat,Entry info,string photo){
         return new {seat.id,seat.group,seat.place,seat.open,seat.started,seat.role,seat.node,seat.service,
-            info.name,info.character,photo=photo,state=Status,job=Job,atlasHint=Hint};
+            info.name,info.character,photo=photo,info.color,info.color_bg,state=Status,job=Job,atlasHint=Hint};
     }
     public object Update(string state,string job,AtlasHint hint,bool refresh=false){
         bool changed=Status!=state||Job!=job||Hint.match!=hint.match||
@@ -577,11 +577,14 @@ static class Desk {
                 plan=Clean(File.Exists(FileName)?Decode<Layout>(File.ReadAllText(FileName,Encoding.UTF8)):new Layout());
                 app=new ApplicationContext();
                 rooms=new[]{new Room(0),new Room(1)};
-                rooms[0].Shown+=(s,e)=>rooms[0].BeginInvoke((Action)Boot);
-                rooms[1].Show();rooms[0].Show();
-                Application.Run(app);
+                using(var icon=new Icon(Path.Combine(AppDir,"ui","taskbar.ico"))){
+                    foreach(var room in rooms)room.Icon=icon;
+                    rooms[0].Shown+=(s,e)=>rooms[0].BeginInvoke((Action)Boot);
+                    rooms[1].Show();rooms[0].Show();
+                    Application.Run(app);
+                }
             }catch(Exception ex){
-                MessageBox.Show("Откройте группы через Start-Groups.cmd. Проверьте .NET Framework 4.8, WebView2 Runtime и данные групп.\n"+ex.Message,"SwarmIt");
+                MessageBox.Show("Откройте группы кнопкой «Группы» в менеджере SwarmIt. Проверьте .NET Framework 4.8, WebView2 Runtime и данные групп.\n"+ex.Message,"SwarmIt");
             }
         }
     }

@@ -526,6 +526,8 @@ function renderRow(p) {
   }
 
   if (p.archived) {
+    act('Логины, пароли и 2FA', 'key', () => openCreds(p), { badge: p.creds_count || '' });
+    act('Создать копию из архива', 'copy', () => edit('copy', p));
     act('Восстановить', 'restore', () => action('restore', p));
     act('Удалить навсегда', 'trash', async () => {
       if (!confirm(`Удалить профиль «${p.name}» и все его данные навсегда?`)) return;
@@ -640,12 +642,20 @@ function suggest(p) {
 }
 function paintPicker() {
   const mId = el('mascot').value || 'axolotl';
-  const cHex = el('color').value || '#1fa376';
-  const pal = (state.palette || []).find(c => c.hex.toLowerCase() === cHex.toLowerCase());
+  const initial = el('character').value.trim().slice(0,1).toUpperCase();
+  const fixed = state.character_colors?.[initial];
+  const color = el('color');
+  const badge = el('characterColor');
+  color.hidden = color.disabled = !!fixed;
+  badge.hidden = !fixed;
+  badge.style.background = fixed?.bg || '';
+  badge.style.color = fixed?.fg || '';
+  const cHex = fixed?.hex || color.value || '#1fa376';
+  const pal = fixed || (state.palette || []).find(c => c.hex === cHex);
   el('pickPreview').style.background = pal?.bg || '#f3f4f6';
   el('pickPreview').style.borderColor = cHex;
   el('pickPreview').innerHTML = mascotSvg(mId, cHex, 52);
-  el('badgePreview').textContent=el('character').value.trim().slice(0,1).toUpperCase();
+  el('badgePreview').textContent=initial;
 }
 function pickRandomInEditor() {
   const mascots = state.mascots || [];
@@ -655,9 +665,7 @@ function pickRandomInEditor() {
   paintPicker();
 }
 function authHint() {
-  el('auth').textContent = el('scheme').value === 'socks5'
-    ? 'Например, proxy.example.com:1080 (без пароля).'
-    : 'Например, proxy.example.com:8080. Логин и пароль прокси спросит сам браузер.';
+  el('auth').textContent = 'Укажите хост и порт. Логин и пароль добавляются во вкладке «Прокси».';
 }
 function parseAddress() {
   const raw = el('endpoint').value.trim();
@@ -676,6 +684,11 @@ function edit(mode, p = null) {
   el('save').textContent = { create: 'Создать', copy: 'Создать копию', update: 'Сохранить' }[mode];
   el('copyInfo').hidden = !dup;
   el('initCredBox').hidden = mode !== 'create';
+  el('githubTemplateOption').hidden = mode !== 'create';
+  el('profileTemplateOption').hidden = mode !== 'create';
+  el('profileAccountTemplate').disabled = false;
+  el('home').readOnly = false;
+  setTemplateButton('profile', null);
   if (dup) {
     el('bookmarks').checked = false;
   }
@@ -689,7 +702,9 @@ function edit(mode, p = null) {
   el('character').value=mode==='update' ? p.character || '' : next?.name || '';
   if (mode === 'update' && p) {
     el('mascot').value = p.mascot;
-    el('color').value = p.color;
+    const colors = el('color');
+    if (p.color && !(state.palette || []).some(c => c.hex === p.color)) colors.add(new Option(p.color, p.color));
+    colors.value = p.color;
     paintPicker();
   } else {
     if (next) {
@@ -703,7 +718,7 @@ function edit(mode, p = null) {
   el('engine').replaceChildren(...state.browsers.map(e => new Option(e, e)));
   if (p && state.browsers.includes(p.engine)) el('engine').value = p.engine;
   el('engine').disabled = mode === 'update' && !!p.launched;
-  el('home').value = p?.home ?? 'https://chatgpt.com/';
+  el('home').value = p?.home ?? chatgptLogin;
   el('collection').value = p?.collection || '';
   el('note').value = p?.note || '';
   el('subDate').value = p?.sub_date || '';
@@ -747,7 +762,9 @@ el('pickPreview').onclick=()=>{
     b.title=m.name;
     b.setAttribute('aria-label',m.name);
     b.setAttribute('aria-pressed',String(m.id===el('mascot').value));
-    b.innerHTML=mascotSvg(m.id,'',32);
+    const color=state.character_colors?.[m.nickname[0]];
+    b.style.background=color?.bg || '';
+    b.innerHTML=mascotSvg(m.id,color?.hex || '',32);
     b.onclick=()=>{choosePortrait(m.id);el('pickPreview').focus();};
     return b;
   }));
@@ -759,13 +776,26 @@ el('subCalendar').onchange = () => {
   if (el('subCalendar').value) el('subDate').value = el('subCalendar').value;
 };
 
+el('githubTemplate').onchange = () => {
+  const checked = el('githubTemplate').checked;
+  el('profileAccountTemplate').disabled = checked;
+  el('home').readOnly = checked;
+  if (checked) {
+    setTemplateButton('profile', null);
+    el('initSite').value = 'github.com';
+    el('name').value = 'GitHub · шаблон';
+    el('home').value = 'https://github.com/';
+  } else if (el('initSite').value === 'github.com') {
+    el('initSite').value = '';
+  }
+};
 el('form').onsubmit = async e => {
   e.preventDefault();
   if (pending) return;
   parseAddress();
   const data = editing ? reference(editing) : {};
   for (const id of ['name', 'engine', 'collection', 'home', 'note', 'mascot', 'color', 'character']) {
-    data[id] = el(id).value.trim();
+    if (id !== 'color' || !el(id).disabled) data[id] = el(id).value.trim();
   }
   data.sub_date = el('subDate').value.trim();
   data.proxy = el('scheme').value + '://' + el('endpoint').value.trim();
@@ -773,7 +803,9 @@ el('form').onsubmit = async e => {
     data.bookmarks = el('bookmarks').checked;
   }
   if (operation === 'create') {
-    data.init_site = el('initSite').value.trim() || 'chatgpt.com';
+    data.github_template = el('githubTemplate').checked;
+    data.account_template_id = el('profileAccountTemplateId').value;
+    data.init_site = el('initSite').value.trim() || (data.github_template ? 'github.com' : 'chatgpt.com');
     data.init_login = el('initLogin').value.trim();
     data.init_password = el('initPassword').value;
   }
@@ -783,14 +815,14 @@ el('form').onsubmit = async e => {
   try {
     const res = await request(operation, data);
     el('editor').close();
-    page = 'all';
+    page = data.github_template ? 'archive' : 'all';
     groupFilter = 'all';
     el('search').value = '';
     if (operation === 'copy') {
       message(res.copied ? 'Копия создана с закладками' : 'Создан чистый профиль');
     } else {
       message(res.synced===false ? 'Профиль сохранён. Обновите расширение вручную.' :
-        operation === 'create' ? 'Профиль создан!' : 'Изменения сохранены');
+        data.github_template ? 'Шаблон GitHub сохранён в архиве' : operation === 'create' ? 'Профиль создан!' : 'Изменения сохранены');
     }
     await refresh(true);
   } catch (err) {
@@ -859,6 +891,11 @@ function editProxy(q = null) {
   const [kind, address] = (q?.address || 'http://').split('://');
   el('proxyInput').value = address;
   el('proxyKind').value = kind;
+  el('proxyLogin').value = '';
+  el('proxyPassword').value = '';
+  el('proxyClear').checked = false;
+  el('proxyClearOption').hidden = !q?.has_auth;
+  el('proxySavedAuth').hidden = !q?.has_auth;
   el('usedBy').hidden = !q?.uses;
   el('usedBy').textContent = `Связано профилей: ${q?.uses || 0}. Изменение адреса применится ко всем.`;
   el('proxyError').hidden = true;
@@ -876,7 +913,12 @@ el('proxyForm').onsubmit = async e => {
     const data = editEntry ? reference(editEntry) : {};
     data.label = el('proxyLabel').value;
     data.address = el('proxyKind').value + '://' + el('proxyInput').value.trim();
+    data.proxy_login = el('proxyLogin').value.trim();
+    data.proxy_password = el('proxyPassword').value;
+    data.proxy_clear = el('proxyClear').checked;
+
     await request(editEntry ? 'proxy_update' : 'proxy_new', data);
+    el('proxyLogin').value = el('proxyPassword').value = '';
     el('proxyEditor').close();
     el('search').value = '';
     message('Прокси сохранён');
@@ -1011,12 +1053,54 @@ el('usageForm').onsubmit = async e => {
   } catch (err) { umsg(err.message, true); }
 };
 
+const chatgptLogin = 'https://chatgpt.com/auth/login';
+let templateTarget = '';
+function setTemplateButton(target, profile) {
+  el(target+'AccountTemplateId').value = profile?.id || '';
+  el(target+'AccountTemplate').textContent = profile ? 'Шаблон · '+profile.name : 'Выбрать шаблон с аккаунтом';
+}
+function chooseAccountTemplate(target) {
+  templateTarget = target;
+  const choice = el('accountTemplateChoice');
+  const available = state.profiles.filter(p => !p.running && (p.archived || p.creds_count));
+  choice.replaceChildren(
+    new Option('Без шаблона',''),
+    ...available.map(p => new Option(p.name + ' · данных входа: ' + (p.creds_count || 0), p.id))
+  );
+  choice.value = el(target+'AccountTemplateId').value;
+  el('accountTemplatePicker').showModal();
+}
+el('profileAccountTemplate').onclick = () => chooseAccountTemplate('profile');
+el('bulkAccountTemplate').onclick = () => chooseAccountTemplate('bulk');
+el('applyAccountTemplate').onclick = () => {
+  const id = el('accountTemplateChoice').value;
+  const profile = state.profiles.find(p => p.id === id && !p.running);
+  setTemplateButton(templateTarget, profile);
+  el('accountTemplatePicker').close();
+  if (templateTarget === 'bulk') {
+    if (profile) el('bulkTemplate').value = '';
+    updateBulkPreview();
+  } else {
+    el('home').readOnly = !!profile;
+    if (!profile) return;
+    el('home').value = chatgptLogin;
+    if (state.browsers.includes(profile.engine)) el('engine').value = profile.engine;
+    const [kind, endpoint] = profile.proxy.split('://');
+    el('scheme').value = kind;
+    el('endpoint').value = endpoint;
+    el('preset').value = profile.proxy;
+    el('collection').value = profile.collection || '';
+    authHint();
+  }
+};
+
 // Bulk Import / Clone Swarm
 function updateBulkPreview() {
   const pack = el('starterPack').checked;
   el('bulkSource').hidden=pack;
   el('packSize').hidden=!pack;
-  for (const id of ['bulkTemplate','bulkCloneCount','bulkBase','bulkSite']) el(id).disabled=pack;
+  for (const id of ['bulkAccountTemplate','bulkCloneCount','bulkBase','bulkSite']) el(id).disabled=pack;
+  el('bulkTemplate').disabled = pack || !!el('bulkAccountTemplateId').value;
   if (pack) {
     el('bulkPreview').textContent=(el('packSize').value||15)+' чистых профилей с уникальными позывными. Список логинов и шаблон не используются.';
     return;
@@ -1024,13 +1108,16 @@ function updateBulkPreview() {
   const lines = el('bulkText').value.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#'));
   const valid = lines.filter(l => l.includes(':') || l.includes('|') || l.includes(';') || l.includes('\t'));
   const tpl = el('bulkTemplate').value;
+  const account = el('bulkAccountTemplateId').value;
   const cc = Number(el('bulkCloneCount').value || 0);
   if (valid.length) el('bulkPreview').textContent = `Строк для проверки · ${valid.length}. Список имеет приоритет над числом пустых профилей.`;
+  else if (account && cc > 0) el('bulkPreview').textContent = `Будет создано ${cc} профилей с аккаунтом из шаблона.`;
   else if (tpl && cc > 0) el('bulkPreview').textContent = `Будет создано ${cc} чистых копий с закладками.`;
   else if (cc > 0) el('bulkPreview').textContent = 'Пустых профилей · '+cc;
   else el('bulkPreview').textContent = 'Укажите число пустых профилей или добавьте список.';
 }
 function openBulkImport() {
+  setTemplateButton('bulk', null);
   el('bulkError').hidden = true;
   el('bulkEngine').replaceChildren(...state.browsers.map(e => new Option(e, e)));
   const pxRoot = el('bulkProxies');
@@ -1090,6 +1177,7 @@ el('bulkForm').onsubmit = async e => {
       text: pack?'':el('bulkText').value,
       proxies,
       template_id: pack?'':el('bulkTemplate').value,
+      account_template_id: pack?'':el('bulkAccountTemplateId').value,
       clone_count: pack?Number(el('packSize').value):Number(el('bulkCloneCount').value || 0),
       copy_session: false,
     });

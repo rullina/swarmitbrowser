@@ -49,6 +49,61 @@ PALETTE = [
 MASCOT_MAP = {m["id"]: m for m in MASCOTS}
 PALETTE_BY_HEX = {c["hex"].lower(): c for c in PALETTE}
 
+
+# A profile's callsign initial is unique, including archived profiles.
+# Use it to keep the character's color through portrait edits and group moves.
+_CHARACTER_HEX = {
+    "С": "#8153c6",  # Серёга · фиолетовый
+    "Л": "#d0579b",  # Лизок · розовый
+    "К": "#bd8a25",  # Король Папич · золотой
+    "Ш": "#53687e",  # Шваб · стальной
+    "А": "#40816b",  # Арс · эвкалиптовый
+    "Ф": "#bb4652",  # Файтер · карминовый
+    "П": "#327fc1",  # Пашок · синий
+    "Т": "#9a723e",  # Тейт · бронзовый
+    "Б": "#6364b4",  # Босс · индиго
+    "О": "#4a918e",  # Окси · дымчато-бирюзовый
+    "В": "#858e39",  # Вячеслав · оливковый
+    "Я": "#d86b3e",  # Ярик · мандариновый
+    "И": "#647484",  # Инкогнито · шиферный
+    "Н": "#369a78",  # Никс · изумрудный
+    "Э": "#c14430",  # Энтони · алый
+    "Д": "#259dad",  # Джарвис · голубая бирюза
+    "Г": "#c6a32c",  # Гузлик
+    "Ж": "#689e47",  # Жабка
+    "М": "#aa7794",  # Мурчелло
+    "Е": "#806952",  # Енотыч
+    "З": "#a586cd",  # Залипыч
+    "Х": "#b77b52",  # Хрустик
+    "У": "#81593c",  # Усач
+    "Р": "#ce8346",  # Рофлик
+    "Й": "#7294ad",  # Йети
+    "Ц": "#a39563",  # Цукат
+    "Ч": "#bc645c",  # Чипс
+    "Щ": "#c86e86",  # Щербет
+    "Ю": "#24778c",  # Юнга
+    "Ё": "#826b9f",  # Ёжик
+    "Ы": "#49679e",  # Ыч
+    "Ъ": "#a78878",  # Ъед
+    "Ь": "#537d3d",  # Ьон
+}
+
+
+def _mix(color: str, base: int, weight: int) -> str:
+    rgb = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return "#" + "".join(f"{(channel * weight + base * (100 - weight)) // 100:02x}" for channel in rgb)
+
+
+CHARACTER_COLORS = {
+    initial: {"hex": color, "bg": _mix(color, 255, 18), "fg": _mix(color, 0, 58)}
+    for initial, color in _CHARACTER_HEX.items()
+}
+
+
+def character_color(character: str, fallback: str = "") -> dict:
+    return CHARACTER_COLORS.get(character[:1].upper()) or color_info(fallback)
+
+
 def mascot_info(mascot_id: str) -> dict:
     return MASCOT_MAP.get(mascot_id) or MASCOTS[0]
 

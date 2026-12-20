@@ -1,0 +1,70 @@
+name: SwarmIt desktop
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Manager, extension and desktop shell
+        working-directory: SwarmItBrowser
+        run: |
+          python -m unittest discover -v
+          node test_ui.cjs
+          node test_extension.cjs
+          node test_percent.cjs
+          node test_desk.cjs
+      - name: Build and check desktop demos
+        run: |
+          python QA/compare_build.py
+          python QA/demo_build.py
+          npm ci --prefix QA --ignore-scripts
+          SWARMIT_TEST_BROWSER="$(command -v google-chrome)" npm --prefix QA test
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Windows build and DPAPI
+        working-directory: SwarmItBrowser
+        run: python -m unittest -v test_host test_windows.WindowsIntegration.test_native_dpapi
+      - name: Ensure WebView2 Runtime on the runner
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe")) {
+            $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+            $signature = Get-AuthenticodeSignature $setup
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
+              throw 'Invalid WebView2 installer signature'
+            }
+            $install = Start-Process $setup -ArgumentList '/silent','/install' -PassThru -Wait
+            if ($install.ExitCode -ne 0) { throw "WebView2 installation failed ($($install.ExitCode))" }
+          }
+      - name: Move a local draft between two WebView2 windows
+        run: python QA/webview_smoke.py

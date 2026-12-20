@@ -1,42 +1,55 @@
 const path=require('node:path');
 const {openLocal}=require('./local_page.cjs');
 const root=path.resolve(__dirname,'..');
-const output=file=>path.resolve(__dirname,'output',file);
-require('node:fs').mkdirSync(path.resolve(__dirname,'output'),{recursive:true});
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.SWARMIT_TEST_BROWSER || chromium.executablePath()});
  try{
-  const p=await browser.newPage({viewport:{width:2560,height:1440},deviceScaleFactor:1.25});
-  p.setDefaultTimeout(4500);
   const errors=[];
-  p.on('pageerror',err=>errors.push(err.message));
-  p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
-  await p.addInitScript(()=>{
-    const profiles=Array.from({length:8},(_,i)=>({id:String(i),character:'Персонаж '+i,photo:'logo.svg',name:'А',role:'Роль',group:i===7?1:0,
-       place:i<6?i+1:0,open:i<6,started:i<6,state:'idle',service:'ChatGPT',node:''}));
-    let state={type:'sync',version:0,group:0,profiles,styles:['six','auto'],custom:[]};
-    window.log=[];
-    window.chrome.webview={
-      addEventListener(event,callback){window.send=data=>callback({data:structuredClone(data)});},
-      postMessage(message){
-        const m=structuredClone(message);window.log.push(m);
-        if(m.type==='ready')setTimeout(()=>window.send(state),0);
-        if(m.type==='state'){
-          state.profiles=m.profiles.map(x=>({...state.profiles.find(y=>y.id===x.id),...x}));state.styles=m.styles;state.custom=m.custom;state.version++;
-          setTimeout(()=>window.send(state),0);
+  async function openRoom(ratio){
+    const viewport={width:Math.floor(2560/ratio),height:Math.floor(1440/ratio)};
+    const p=await browser.newPage({viewport,deviceScaleFactor:ratio});
+    p.setDefaultTimeout(4500);
+    p.on('pageerror',err=>errors.push(err.message));
+    p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+    await p.addInitScript(()=>{
+      const profiles=Array.from({length:8},(_,i)=>({id:String(i),character:'Персонаж '+i,photo:'logo.svg',name:'А',role:'Роль',group:i===7?1:0,
+         place:i<6?i+1:0,open:i<6,started:i<6,state:'idle',service:'ChatGPT',node:''}));
+      let state={type:'sync',version:0,group:0,profiles,styles:['six','auto'],custom:[]};
+      window.log=[];
+      window.chrome.webview={
+        addEventListener(event,callback){window.send=data=>callback({data:structuredClone(data)});},
+        postMessage(message){
+          const m=structuredClone(message);window.log.push(m);
+          if(m.type==='ready')setTimeout(()=>window.send(state),0);
+          if(m.type==='state'){
+            state.profiles=m.profiles.map(x=>({...state.profiles.find(y=>y.id===x.id),...x}));state.styles=m.styles;state.custom=m.custom;state.version++;
+            setTimeout(()=>window.send(state),0);
+          }
         }
-      }
-    };
-  });
-  await openLocal(p,'desk.html');
+      };
+    });
+    await openLocal(p,'desk.html');
+    await p.waitForFunction(()=>window.log.some(x=>x.views?.length===6));
+    const first=await p.evaluate(()=>window.log.find(x=>x.views?.length===6));
+    assert.equal(first.ratio,ratio);
+    const boxes=first.views.map(v=>({
+      x:Math.round(v.left*ratio), y:Math.round(v.top*ratio),
+      w:Math.round(v.width*ratio), h:Math.round(v.height*ratio)
+    }));
+    for(const [i,b] of boxes.entries()){
+      assert(b.w>700&&b.h>560&&b.x>=0&&b.y>=0&&b.x+b.w<=2560&&b.y+b.h<=1440);
+      for(const a of boxes.slice(0,i))
+        assert(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y);
+    }
+    return p;
+  }
+  for(const ratio of [1,1.5])await (await openRoom(ratio)).close();
+  const p=await openRoom(1.25);
   const settled=()=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())))));
   const last=kind=>p.evaluate(kind=>window.log.filter(x=>x.type===kind).at(-1),kind);
-  await p.waitForFunction(()=>window.log.some(x=>x.views?.length===6));
   const initial=await last('layout');
-  assert.equal(initial.ratio,1.25);
-  assert(initial.views.every(v=>v.width>700&&v.height>560));
   assert.equal(await p.locator('#compare').isVisible(),false);
   for(const slot of [1,2,3,4,5,6]){
     await p.click('[data-slot="'+slot+'"] [title="Свернуть"]');
@@ -54,6 +67,15 @@ const fs=require('node:fs');
     await settled();
     assert.deepEqual((await last('layout')).views,initial.views);
   }
+  // Folding both panels of the same column leaves two fixed shortcuts.
+  for(const slot of [2,5])await p.click('[data-slot="'+slot+'"] [title="Свернуть"]');
+  await settled();
+  assert.deepEqual((await last('layout')).views,initial.views.filter(v=>!['1','4'].includes(v.id)));
+  assert.deepEqual(await p.locator('article.folded').evaluateAll(nodes=>
+    nodes.map(el=>[el.dataset.slot,el.getBoundingClientRect().height])),[['2',32],['5',32]]);
+  for(const key of ['5','2'])await p.keyboard.press(key);
+  await settled();
+  assert.deepEqual((await last('layout')).views,initial.views);
   await p.click('[data-slot="3"] .copybar button');
   assert.equal((await last('copy')).text,'Твоё имя — Персонаж 2.');
   await p.click('#all');await p.getByText('Кнопки копирования',{exact:true}).click();
@@ -70,7 +92,7 @@ const fs=require('node:fs');
   await p.click('#all');await p.locator('#body .list button').first().click();await settled();
   assert.equal((await last('command')).ids.length,6);
   assert.deepEqual(errors,[]);
-  console.log('Mock host OK · 6 native layout round trips, 2K, 125% · copy · atlas · move · first role · multi-settings');
+  console.log('Mock host OK · 6 panels and folded column, 2560×1440 at 100/125/150% · copy · atlas · move · first role · multi-settings');
   const map=await browser.newPage();
   await map.route('**/*',route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<section id="live-cards"><button id="live-job-r-first" class="live-card" data-status="Назначено"><strong>Серега · Тест</strong></button></section>'}));
   await map.goto('https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first');

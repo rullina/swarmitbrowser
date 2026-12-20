@@ -93,15 +93,3 @@
 #layoutDialog[aria-busy] { cursor:progress; }
 #layoutDialog[aria-busy] button { pointer-events:none; opacity:.5; }
 #layoutDialog button:disabled, #layoutDialog select:disabled { opacity:.48; cursor:default; }
-@media(max-width:720px) {
-  #layoutDialog .dialog-title, .layout-body, .layout-footer { padding:12px; gap:7px; }
-  .layout-heading svg, .plan-tip { display:none; }
-  .layout-heading h2 { font-size:15px; }
-  .preset-tabs button,.plan-tool,.plan-link { padding:0 7px; }
-  #planName { flex-basis:100%; }
-  .desk-header { flex-wrap:wrap; }
-  .desk-header strong { width:100%; }
-  #layoutDialog .target-picker { padding:0; max-width:48%; }
-  .tile-grid { grid-template-columns:1fr; grid-template-rows:auto; }
-  .tile { grid-row:auto!important;grid-column:auto!important; }
-}

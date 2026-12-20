@@ -41,9 +41,13 @@ try{
  await click('#all');await p.locator('#body .list button').nth(1).click();
  await click('article [title="Развернуть"]');assert.equal(await n(),1);await p.keyboard.press('Escape');assert.equal(await n(),4);
  await click('[data-group="0"]');await click('#add');await click('#close');
- for (const width of [2560,1920,1366,1120,920,760,500,390]){
-   await p.setViewportSize({width,height:width>2000?1440:860});
-   console.log(width,await p.evaluate(()=>[document.documentElement.scrollWidth,Array.from(document.querySelectorAll('article .tab')).filter(n=>n.scrollWidth>n.clientWidth+1).length]));
+ for (const [width,height] of [[2560,1440],[1920,1080],[1366,768],[1280,820],[930,640]]){
+   await p.setViewportSize({width,height});
+   const grid=await geometry();
+   assert.equal(new Set(Object.values(grid).map(v=>v.x)).size,3,'Three columns at '+width);
+   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+   assert.equal(await p.locator('article .tab').evaluateAll(tabs=>
+     tabs.filter(tab=>tab.scrollWidth>tab.clientWidth+1).length),0,'Header overflow at '+width);
  }
  assert.deepEqual(errors,[]); console.log("Prototype OK");
 }finally{await browser.close();}

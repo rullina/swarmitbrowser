@@ -24,7 +24,7 @@ for i, (name,status,f,w,role) in enumerate([
     name,mas=characters.CAST[i]
     profiles.append(dict(id=f'{i+1:032x}',number=i+1,name=name,role=role,running=True,color=col['hex'],color_bg=col['bg'],color_fg=col['fg'],badge=str(i+1)+name[0],character=name,mascot=mas,chat_status={'state':status},usage={'five':f,'week':w}))
 head='''<!doctype html><html lang="ru"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src data:">
 <title>SwarmIt · Сетки окон</title><style>'''+read('ui.css')+read('layouts.css')+'''
 body {display:block;background:#f6f7f9;padding:0 12px 30px}
@@ -37,7 +37,6 @@ body {display:block;background:#f6f7f9;padding:0 12px 30px}
 #layoutMsg{color:#5d6267}
 .demo-bar small{font-weight:550;color:#707884;font-size:14px;}
 .layout-footer {position:static}
-@media(max-width:620px){.demo-bar{padding:10px 0}.demo-bar span{font-size:11px}.demo-bar small{display:none}}
 </style></head>
 <body><div class="demo-bar">'''+read('logo.svg')[read('logo.svg').index('<svg'):]+'''<b>SwarmIt <small>Browser</small></b><span>Демо · изменения сохраняются до перезагрузки</span></div>
 <button id="layoutBtn"></button><button id="tileNow"></button><button id="bulkArrange"></button>

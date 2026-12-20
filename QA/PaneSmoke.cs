@@ -114,12 +114,12 @@ namespace SwarmIt {
                     int navigations = 0;
                     EventHandler<CoreWebView2NavigationStartingEventArgs> countNavigation = (s,e)=>navigations++;
                     firstView.CoreWebView2.NavigationStarting+=countNavigation;
-                    await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article')[1].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));");
+                    await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article')[1].click();");
                     await WaitFor(() => first.Frame.Width<start.Width*.96 && second.Frame.Width>first.Frame.Width,
                         "The active WebView did not gain real space.");
                     if (first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))
                         throw new Exception("Animated native panels overlap.");
-                    await window.Shell.ExecuteScriptAsync("for(const i of [0,1,0])document.querySelectorAll('article')[i].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));");
+                    await window.Shell.ExecuteScriptAsync("for(const i of [0,1,0])document.querySelectorAll('article')[i].click();");
                     await WaitFor(() => first.Frame.Bounds==start, "The board did not settle after rapid panel switching.");
                     firstView.CoreWebView2.NavigationStarting-=countNavigation;
                     if (navigations!=0 || first.Main.View!=firstView ||

@@ -7,10 +7,13 @@ const icons = {
   keys:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.2h.1M10 12.2h.1M14 12.2h.1M18 12.2h.1M8 15.5h8',
   download:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6.5v11m-4.5-4.6 4.5 4.6 4.5-4.6',
   reveal:'M2 8V6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8h20',
+  bridge:'M20 4H4v10h4v4l5-4h7V4ZM8 8h8m-8 3h5',
+  checklist:'M9 6h11M9 12h11M9 18h11M3.5 6l1 1L6.5 5m-3 7 1 1 2-2m-3 7 1 1 2-2',
   map:'m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16',
   bookmark:'M6 4h12v17l-6-4-6 4z', minus:'M5 12h14',
   rail:framePath+' M9 4v16 M5.3 8h.6m-.6 3h.6m-.6 3h.6',
   single:framePath, split:framePath+' M12 4v16', grid:framePath+' M12 4v16 M2 12h20',
+  stack:framePath+' M2 9.3h20 M2 14.7h20',
   six:framePath+' M9 4v16 M15 4v16 M2 12h20',
   left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', close:'M6 6l12 12M6 18L18 6',
   grip:'M9 5v1m0 5v1m0 5v1M15 5v1m0 5v1m0 5v1', plus:'M5 12h14M12 5v14',
@@ -38,7 +41,7 @@ let size = innerWidth >= 1800 ? 6 : 4;
 try {
   const saved = JSON.parse(localStorage.getItem('board'));
   if (Array.isArray(saved?.order)) order = [...new Set(saved.order)];
-  if ([1,2,4,6].includes(saved?.size)) size = saved.size;
+  if ([1,2,3,4,6].includes(saved?.size)) size = saved.size;
   if (Array.isArray(saved?.bookmarks)) bookmarks = new Set(saved.bookmarks.filter(id=>typeof id==='string'));
   if (Number.isInteger(saved?.safeRight) && saved.safeRight>=0 && saved.safeRight<=320) safeRight = saved.safeRight;
   document.body.classList.toggle('collapsed', saved?.collapsed ?? innerWidth < 1150);
@@ -527,7 +530,7 @@ function createCard(id) {
     updateCard(id);
   };
   find('.addons').onclick = ()=>action('addons');
-  card.onpointerdown = ()=>highlight(id);
+  card.onclick = ()=>highlight(id);
   viewSizes.observe(find('.view'));
   cards.set(id,card);
   return card;
@@ -649,7 +652,7 @@ function render() {
   const count = expanded ? 1 : size;
   const index = Math.max(0,Math.floor(rows.indexOf(active)/count));
   const visible = rows.slice(index*count,(index+1)*count);
-  columns = visible.length<=2 ? visible.length || 1 : count===6 && visible.length>=5 ? 3 : 2;
+  columns = count===3 ? 1 : visible.length<=2 ? visible.length || 1 : count===6 && visible.length>=5 ? 3 : 2;
   if (!visible.length) main.style.gridTemplateRows = main.style.gridTemplateColumns = '';
   $('#counter').textContent = (rows.length?index+1:0)+' / '+Math.ceil(rows.length/count);
   $('#prev').disabled = index===0;
@@ -658,6 +661,7 @@ function render() {
   $('#next').onclick = ()=>select(rows[(index+1)*count]);
   $('#empty').hidden = !!rows.length;
   $('#empty').textContent = order.length?'Все профили открыты отдельно':'Создайте профиль в менеджере';
+  main.classList.toggle('vertical',count===3);
   for (const b of document.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed',+b.dataset.size===count);
   const nodes = visible.map(id=>cards.get(id)||createCard(id));
   if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) main.replaceChildren(...nodes);
@@ -716,7 +720,14 @@ function focusSearch() {
   filter.focus();
   filter.select();
 }
-$('#sidebar').onclick = ()=>{document.body.classList.toggle('collapsed');save();layout();};
+const sidebarButton = $('#sidebar');
+sidebarButton.setAttribute('aria-expanded',!document.body.classList.contains('collapsed'));
+sidebarButton.onclick = ()=>{
+  const collapsed = document.body.classList.toggle('collapsed');
+  sidebarButton.setAttribute('aria-expanded',!collapsed);
+  save();
+  layout();
+};
 for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
   size=+b.dataset.size;expanded=false;save();render();
 };
@@ -826,6 +837,7 @@ const keyActions = {
   address:['Строка адреса',()=>cards.get(active)?.querySelector('.address').focus(),'Ctrl+KeyL'],
   rename:['Переименовать профиль',()=>clickCard('.name'),'F2'],
   enlarge:['Развернуть или вернуть панель',()=>clickCard('.expand')],
+  stack:['Три панели столбиком',()=>document.querySelector('[data-size="3"]').click()],
   downloads:['Загрузки',()=>downloadButton.click()],
   back:['Назад по истории',()=>clickCard('[data-action=back]')],
   forward:['Вперёд по истории',()=>clickCard('[data-action=forward]')],
@@ -1086,6 +1098,8 @@ function updateSelection() {
   const count = selectedIds().length;
   $('#selection').hidden = !count;
   $('#prepare').textContent = 'В Codex · '+count;
+  $('#prepare').dataset.count = count;
+  $('#prepare').setAttribute('aria-label','Передать выбранные страницы в Codex · '+count);
 }
 function resetPages() {
   for (const pick of main.querySelectorAll('.pick')) pick.checked=false;
@@ -1118,9 +1132,10 @@ function receivePages(data) {
 }
 function showCount(count) {
   const title=count ? 'Задачи Codex · '+count : 'Задачи Codex';
-  $('#agents').textContent=title;
+  $('#agents span').textContent=title;
   $('#agents').title=title;
-  $('#agents').dataset.short=count ? 'Задачи · '+count : 'Задачи';
+  $('#agents').setAttribute('aria-label',title);
+  $('#agents').dataset.count=count || '';
   fitToolbar();
 }
 $('#limit').oninput = ()=>initialLimit=false;

@@ -405,6 +405,22 @@ async function run(browser) {
     await page.click('#closeQueue');
   }
   await require('./profile_search_checks.cjs')(page,assert,profiles,send,last);
+  await page.setViewportSize({width:1280,height:720});
+  await page.click('[data-size="3"]');
+  await page.waitForFunction(()=>document.querySelector('main').getAnimations().length===0);
+  const vertical = (await last('layout')).views;
+  assert.equal(vertical.length,3);
+  assert.ok(vertical.every(view=>view.left===vertical[0].left && view.width===vertical[0].width && view.height>=100));
+  assert.ok(vertical.every((view,i)=>i===0 || vertical[i-1].top+vertical[i-1].height<=view.top));
+  await page.keyboard.press('Control+PageUp');
+  assert.equal(await page.innerText('#counter'),'1 / 4');
+  await page.reload();
+  await send({type:'roster',profiles});
+  assert.equal(await page.getAttribute('[data-size="3"]','aria-pressed'),'true');
+  await page.setViewportSize({width:1920,height:1080});
+  if (!multi) await enable();
+  await page.click('[data-size="2"]');
+
   if (multi) {
     assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);
     assert.deepEqual(errors,[]);

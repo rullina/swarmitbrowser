@@ -15,7 +15,7 @@
 <div id="top">
 <header>
   <div class="toolbar-start">
-    <button id="sidebar" title="Показать или скрыть список профилей" aria-label="Список профилей" data-icon="rail"></button>
+    <button id="sidebar" title="Показать или скрыть список профилей" aria-label="Список профилей" aria-controls="boardProfiles" data-icon="rail"></button>
     <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
     <h1>Доска</h1>
   <button id="boardKeys" data-icon="keys" title="Горячие клавиши доски" aria-label="Горячие клавиши доски"></button>
@@ -25,8 +25,8 @@
     <button id="prepare"></button>
     <button id="resetPages" data-icon="close" title="Снять выбор страниц"></button>
   </div>
-  <button id="bridgeToggle" hidden aria-controls="relayPanel" aria-expanded="false">Мост чатов</button>
-  <button id="agents" hidden>Задачи Codex</button>
+  <button id="bridgeToggle" hidden aria-controls="relayPanel" aria-expanded="false" aria-label="Мост чатов" title="Мост чатов" data-icon="bridge"><span>Мост чатов</span></button>
+  <button id="agents" hidden data-icon="checklist"><span>Задачи Codex</span></button>
   <!-- @end-full -->
   <button id="downloadButton" aria-label="Загрузки" title="Загрузки" aria-controls="downloads"
     aria-haspopup="dialog" aria-expanded="false" data-icon="download"></button>
@@ -39,6 +39,7 @@
   <div id="sizes" role="group" aria-label="Панелей на доске">
     <button data-size="1" data-icon="single" title="Один профиль">1</button>
     <button data-size="2" data-icon="split" title="Две панели">2</button>
+    <button data-size="3" data-icon="stack" title="Три панели столбиком" aria-label="Три панели столбиком">3</button>
     <button data-size="4" data-icon="grid" title="Четыре панели">4</button>
     <button data-size="6" data-icon="six" title="Шесть панелей">6</button>
   </div>
@@ -118,7 +119,7 @@
 </div>
 <div id="boardSidebar">
 <nav id="agentRail" aria-label="Агенты"></nav>
-<aside aria-label="Список профилей">
+<aside id="boardProfiles" aria-label="Список профилей">
   <input id="filter" type="search" placeholder="Поиск профиля" aria-label="Поиск профиля">
   <div id="profiles"></div>
 </aside>

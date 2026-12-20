@@ -48,6 +48,7 @@ header.compact{grid-template-rows:46px 38px}
 header.compact .toolbar-end{grid-row:2;grid-column:1/-1}
 header.compact #atlasTrigger{grid-row:1;grid-column:2}
 header.compact .toolbar-start{grid-row:1;grid-column:1}
+@media(max-width:1380px){#sizes button{padding-inline:6px}#sizes button svg{width:14px;height:14px}}
 @media(max-width:1270px){header h1,header b{display:none}}
 @media(max-width:1000px){.toolbar-start{gap:2px;padding-left:7px}header img{display:none}}
 
@@ -61,14 +62,21 @@ header.compact .toolbar-start{grid-row:1;grid-column:1}
 #bridgeToggle[aria-expanded=true]{background:#e2edfb}
 #selection{display:flex;align-items:center;background:var(--blue);color:white;border-radius:9px;padding:1px 3px}
 #selection button:hover{background:#ffffff24}
-@media(max-width:1150px){
-  .agent #agents{font-size:0;gap:0;padding-inline:6px}
-  .agent #agents:before{content:attr(data-short);font-size:12px}
+#bridgeToggle svg,#agents svg{display:none}
+@media(max-width:1420px){
+  header:has(#selection:not([hidden])) :is(h1,.toolbar-start>b){display:none}
+}
+@media(max-width:1130px){
+  #bridgeToggle,#agents{gap:3px;padding-inline:5px}
+  #bridgeToggle span,#agents span{display:none}
+  #bridgeToggle svg,#agents svg{display:block}
+  #agents:after{content:attr(data-count);font-size:11px}
 }
 @media(max-width:850px){
-  #agentMode,#bridgeToggle{padding-inline:5px}
-  #agentMode{gap:4px}
+  #agentMode{gap:4px;padding-inline:5px}
   #selection button{padding-inline:3px}
+  #prepare{font-size:0}
+  #prepare:before{content:attr(data-count);font-size:13px}
 }
 @media(prefers-reduced-motion:no-preference){
   #agentMode span{transition:background .16s}
@@ -190,6 +198,11 @@ article button:active:enabled{background:#cfdef4}
 .dragging article{background:#f5f9ff}
 .dragging article.over{outline:2px dashed var(--blue);outline-offset:-4px}
 .dragging .view{background:#f7f8fa}
+@media(max-height:650px){
+  main.vertical{padding-block:6px;row-gap:6px}
+  .vertical .bar{height:32px}
+  .vertical .access{height:26px;padding-bottom:2px}
+}
 /* @full-only */
 body:not(.agent) .codex{display:none}
 .codex{order:5;flex:none;margin-left:auto;display:flex;align-items:center;background:#efeff2;border-radius:7px}
@@ -266,7 +279,7 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 /* @end-full */
 
 /* @full-only */
-#relayPanel{display:grid;grid-template-columns:minmax(200px,19%) minmax(0,1fr) 185px;gap:16px;padding:10px 16px;border-bottom:1px solid #d3dce7}
+#relayPanel{display:grid;grid-template-columns:minmax(200px,19%) minmax(0,1fr) 185px;gap:16px;padding:10px var(--toolbar-right) 10px 16px;border-bottom:1px solid #d3dce7}
 #relaySetup,.relayActions,#relayDraft{display:flex;flex-direction:column;gap:6px;min-width:0}
 #relaySetup label{display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:4px}
 #relaySetup label select{width:56%}
@@ -283,7 +296,8 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 .relayActions #relaySend,.relayActions #relayAccept{background:var(--blue);color:white}
 .relayActions button:hover:enabled{background:#d2e2f7;color:#1c344d}
 @media(max-width:1000px){
-  #relayPanel{grid-template-columns:200px minmax(0,1fr) 160px;padding:8px;gap:8px}
+  #relayPanel{grid-template-columns:minmax(125px,1fr) minmax(0,1.65fr) minmax(120px,1fr);padding:8px var(--toolbar-right) 8px 8px;gap:8px}
+  .relayActions button{white-space:normal}
 }
 #relayPreview{display:flex;gap:6px;flex-wrap:wrap;max-height:66px;overflow:auto}
 #relayPreview span{font-size:12px;background:#edf3fb;padding:3px 7px;border-radius:5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -297,7 +311,8 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 /* @end-full */
 
 #atlasDrawer,#keyDialog{padding:0;box-shadow:0 12px 50px #16162236;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit}
-#atlasDrawer{margin:4px auto;width:98vw;height:94vh;max-width:98vw;max-height:96vh;overflow:hidden;
+#atlasDrawer{margin:4px var(--toolbar-right) 0 12px;width:calc(100vw - var(--toolbar-right) - 12px);
+  height:94vh;max-width:none;max-height:96vh;overflow:hidden;
   transform:translateY(-28px);opacity:0}
 #atlasDrawer[open]{display:flex;flex-direction:column}
 #atlasDrawer.visible{transform:translateY(0);opacity:1}
@@ -312,9 +327,9 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 .drawer-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line)}
 .drawer-bar strong{margin-right:auto}
 #atlasGrip{position:relative;min-height:48px;cursor:grab;user-select:none;touch-action:pan-y;
-  padding-right:max(14px,calc(var(--safe-right) - 1vw + 12px))}
+  padding-right:14px}
 #atlasGrip:active{cursor:grabbing}
-.atlas-grabber{position:absolute;top:7px;left:calc(50% - 20px);width:40px;height:4px;border-radius:10px;background:#b9c4d1}
+.atlas-grabber{position:absolute;top:7px;left:calc(50% + var(--safe-right)/2 - 20px);width:40px;height:4px;border-radius:10px;background:#b9c4d1}
 .drawer-bar button{background:#eff1f4;padding:4px 8px}
 #keyDialog{width:min(540px,92vw);max-height:86vh;overflow:auto}
 #keyDialog .drawer-bar{position:sticky;top:0;background:#fff;z-index:1}

@@ -60,7 +60,7 @@ async function checkOwnerView(browser) {
     profiles[2].atlasHint = hint('one','hz-m2',true);
     profiles[2].job = 'hz-m2 · Результат передан';
     profiles[3].atlasHint = hint('many');
-    profiles[4].atlasHint = hint('none');
+    profiles[4].atlasHint = hint('none',null,null,null);
     profiles[5].atlasHint = hint('one','issue-510',true,observed-40*60*1000);
     profiles[6].atlasHint = hint('one','issue-511',true);
     profiles[7].atlasHint = hint('one','issue-512',true);
@@ -113,9 +113,15 @@ async function checkOwnerView(browser) {
 
     await page.keyboard.press('a');
     await page.waitForFunction(() => window.requests.at(-1)?.views?.[0]?.id === 'atlas');
+    const atlasTop=(await last('layout')).views[0].top;
     await send({type:'focused',id:'atlas'});
     assert.equal(await count('focus'),0);
     await page.locator('#ownerChat').click();
+    await page.waitForFunction(prior => {
+      const view=window.requests.findLast(m=>m.type==='layout')?.views?.[0];
+      return view?.id==='atlas'&&view.top>prior;
+    },atlasTop);
+    assert.equal(await count('cover'),0,'Choosing an executor must keep the native Atlas visible');
     const picker = page.locator('.owner-options');
     const target = picker.locator('button[data-owner-profile="2"]');
     assert.equal(await picker.locator('button').count(),2);
@@ -147,7 +153,7 @@ async function checkOwnerView(browser) {
     await status(2,hint('many',null,null,await now()));
     assert.equal(await picker.locator('button').count(),0);
     await send({type:'atlasOff'});
-    assert.equal(await page.locator('dialog').isVisible(),false);
+    assert.equal(await page.locator('#ownerPicker').isVisible(),false);
     assert.deepEqual(await geometry(),initial);
 
     const who = () => card(2).locator('.role').click();
@@ -180,9 +186,9 @@ async function checkOwnerView(browser) {
     for (const id of ['r-first','issue-350','Custom_ID-9','M5','']) {
       await node.fill(id);
       await page.locator('#body .primary').click();
-      assert.equal((await last('state')).profiles[2].node,id);
+      assert.equal((await last('state')).profiles[2].node,id.toLowerCase());
       await who();
-      assert.equal(await node.inputValue(),id);
+      assert.equal(await node.inputValue(),id.toLowerCase());
     }
     await page.keyboard.press('Escape');
     assert.deepEqual(errors,[]);

@@ -88,6 +88,9 @@ label:has([aria-invalid=true])+.node-note{color:#963a19}
 .list{display:grid;gap:6px}
 .list button{justify-content:flex-start;text-align:left;border:1px solid #e1e4e8;padding:9px 11px;white-space:normal}
 .list small{margin-left:auto;font-weight:450;color:#6d7682}
+#ownerPicker{flex:none;padding:6px 10px 8px;background:#fff;border-bottom:1px solid var(--line);max-height:28vh;overflow:auto}
+#ownerNote{margin:0;color:#505966;font-size:12px}
+.owner-options:not(:empty){grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),380px));margin-top:5px}
 .owner-options>*{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr);grid-template-areas:'face name node' 'face role place';gap:1px 8px;align-items:center}
 .owner-options .face{grid-area:face}.owner-options strong{grid-area:name;overflow-wrap:anywhere}
 .owner-options .owner-role{grid-area:role;font-size:12px;font-weight:450;overflow-wrap:anywhere}

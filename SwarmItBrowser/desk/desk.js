@@ -37,13 +37,13 @@
     if(input==='')return '';
     const value=input.trim();
     if(/^[mм][0-4]$/i.test(value))return 'hz-m'+value[1];
-    return nodeId.test(value)?value:null;
+    return nodeId.test(value)?value.toLowerCase():null;
   }
   const ref='https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=';
   const native=typeof window.SWARM_DEMO==='undefined' && !!window.chrome?.webview;
   const host=payload=>{ if(native)window.chrome.webview.postMessage(payload); };
   let mode='desk',g=0,atlas=false,zoom='',active='',timer,dragged='',version=0,profiles=[],styles=['auto','auto'],draft={},settings=new Set(),lastFocus=null,custom=[],ready=false;
-  let liveDialog=null,expiryTimer,demoActions=false,demoTask='';
+  let liveDialog=null,expiryTimer,ownerRowsKey,demoActions=false,demoTask='';
   const hintSince=new Map(),scrolls=new Map();
   const at=i=>profiles.filter(p=>p.group===i);
   const members=()=>at(g);
@@ -56,6 +56,9 @@
     const hint=p.atlasHint;
     if(hint===undefined&&p.job)return {kind:'legacy',detail:'Подпись старого хоста без времени наблюдения · '+p.job};
     const unknown={kind:'unknown',detail:'Данные о связи с Атласом недоступны'};
+    if(hint?.match==='none'&&hint.seenAt===null){
+      return {kind:'none',detail:'Подходящих карточек нет · время наблюдения не передано'};
+    }
     const seen=utcStamp.test(hint?.seenAt)?Date.parse(hint.seenAt):NaN;
     if(!Number.isFinite(seen)||seen>now||seen<(hintSince.get(p.id)??-Infinity))return unknown;
     const observed='Наблюдение в Атласе · '+observationTime.format(seen);
@@ -106,6 +109,7 @@
       '   ·   новых ответов '+members().filter(p=>p.state==='done').length;
     if($('summary').textContent!==summary)$('summary').textContent=summary;
     if(modal.open)liveDialog?.(info);
+    if(!$('ownerPicker').hidden)updateOwnerPicker(info);
     clearTimeout(expiryTimer);
     const next=Math.min(...[...info.values()].map(item=>item.expires??Infinity));
     if(Number.isFinite(next))expiryTimer=setTimeout(liveSignals,Math.max(1,next-Date.now()));
@@ -332,44 +336,50 @@
     body.append(el('p','','Настройки откроются только в видимых панелях ChatGPT этой группы. Данные аккаунта не меняются.'),list);
   }
   function setAtlas(open){
-    if(!open&&modal.open&&body.querySelector('.owner-options'))close();
     atlas=open;render();
   }
   function switchAtlas(){setAtlas(!atlas);}
-  function chooseOwnerChat(){
-    show('К исполнителю · От вас');
-    const note=el('p'), list=el('div','list owner-options');
-    body.append(note,list);
-    let rowsKey;
-    liveDialog=info=>{
-      const rows=profiles.filter(p=>info.get(p.id)?.kind==='waiting').sort((a,b)=>
-        Number(a.group!==g)-Number(b.group!==g)||(a.place||7)-(b.place||7));
-      const key=JSON.stringify(rows.map(p=>[p.id,p.group,p.place,titleOf(p),p.role,info.get(p.id).node]));
-      if(rowsKey===key)return;
-      rowsKey=key;
-      const focus=document.activeElement?.dataset.ownerProfile;
-      note.textContent=rows.length?'Сверьте исполнителя и код узла или номер задачи по ссылкам в «От вас».':'Свежих совпадений для «От вас» пока нет. Список вопросов и обновление доступны в Атласе.';
-      list.replaceChildren();
-      for(const p of rows){
-        const node=info.get(p.id).node;
-        const place=p.place?'Группа '+(p.group+1)+' · место '+p.place:'Группа '+(p.group+1)+' · без места';
-        const here=p.group===g&&p.place;
-        const entry=here?btn(titleOf(p)+' · '+node+' · '+place,()=>{
-          const current=byId(p.id);
-          const item=current&&atlasInfo(current);
-          if(!atlas||!current||current.group!==g||current.place!==p.place||item.kind!=='waiting'||item.node!==node)return liveSignals();
-          enter(current);
-          if(!native)document.querySelector('article.active .role')?.focus();
-        }):el('div','owner-location');
-        entry.textContent='';entry.dataset.ownerProfile=p.id;
-        entry.append(face(p),el('strong','',titleOf(p)),el('span','owner-role',p.role),el('code','',node),el('small','',place));
-        list.append(entry);
-      }
-      const restored=[...list.querySelectorAll('button')].find(b=>b.dataset.ownerProfile===focus);
-      if(restored)restored.focus({preventScroll:true});
-      else if(focus)$('close').focus({preventScroll:true});
-    };
-    liveSignals();
+  function setOwnerPicker(open){
+    $('ownerPicker').hidden=!open;
+    $('ownerChat').setAttribute('aria-expanded',String(open));
+    if(!open)ownerRowsKey=undefined;
+  }
+  function toggleOwnerPicker(){
+    const open=$('ownerPicker').hidden;
+    setOwnerPicker(open);
+    if(open){liveSignals();$('ownerNote').focus({preventScroll:true});}
+    else{$('ownerChat').focus({preventScroll:true});layout();}
+  }
+  function updateOwnerPicker(info){
+    const list=$('ownerOptions');
+    const rows=profiles.filter(p=>info.get(p.id)?.kind==='waiting').sort((a,b)=>
+      Number(a.group!==g)-Number(b.group!==g)||(a.place||7)-(b.place||7));
+    const key=JSON.stringify(rows.map(p=>[p.id,p.group,p.place,titleOf(p),p.role,info.get(p.id).node]));
+    if(ownerRowsKey===key)return;
+    ownerRowsKey=key;
+    const focus=document.activeElement?.dataset.ownerProfile;
+    $('ownerNote').textContent=rows.length?'Сверьте исполнителя и код узла или номер задачи по ссылкам в «От вас».':'Свежих совпадений для «От вас» пока нет. Список вопросов и обновление доступны в Атласе.';
+    list.replaceChildren();
+    for(const p of rows){
+      const node=info.get(p.id).node;
+      const place=p.place?'Группа '+(p.group+1)+' · место '+p.place:'Группа '+(p.group+1)+' · без места';
+      const here=p.group===g&&p.place;
+      const entry=here?btn(titleOf(p)+' · '+node+' · '+place,()=>{
+        const current=byId(p.id);
+        const item=current&&atlasInfo(current);
+        if(!atlas||!current||current.group!==g||current.place!==p.place||item.kind!=='waiting'||item.node!==node)return liveSignals();
+        enter(current);
+        if(!native)document.querySelector('article.active .role')?.focus();
+      }):el('div','owner-location');
+      entry.textContent='';entry.dataset.ownerProfile=p.id;
+      entry.append(face(p),el('strong','',titleOf(p)),el('span','owner-role',p.role),el('code','',node),el('small','',place));
+      list.append(entry);
+    }
+    const restored=[...list.querySelectorAll('button')].find(b=>b.dataset.ownerProfile===focus);
+    if(restored)restored.focus({preventScroll:true});
+    else if(focus)$('ownerNote').focus({preventScroll:true});
+    // Resizing the Atlas bounds keeps the existing WebView visible while choosing.
+    layout();
   }
   function mapDemo(){
     const box=el('section','atlas');
@@ -471,6 +481,7 @@
     $('atlas').replaceChildren(icon(atlas?'back':'atlas'),atlas?'К чатам':'Атлас');
     if(!atlas)$('atlas').append(el('span','owner-count'));
     $('ownerChat').hidden=!atlas;
+    if(!atlas)setOwnerPicker(false);
     $('arrange').replaceChildren(icon('grid'),'Сетка');$('arrange').title='Сетка';
     $('all').replaceChildren(icon('all'),'Группа');$('all').title='Действия со всей группой';
     const stage=$('stage'),style=styles[g];
@@ -546,14 +557,18 @@
     <p class="fine">Это локальная модель интерфейса. Ответы вымышленные. Режим Б иллюстрирует отдельные окна, сам HTML не управляет Windows. Шаблоны и черновики живут до перезагрузки.</p>`;
     body.append(row(primary('Попробовать А',()=>{mode='desk';close();render();}),btn('Попробовать Б',()=>{mode='chrome';close();render();})));
   }
-  $('atlas').onclick=switchAtlas;$('ownerChat').onclick=chooseOwnerChat;$('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
+  $('atlas').onclick=switchAtlas;$('ownerChat').onclick=toggleOwnerPicker;$('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});
   document.querySelectorAll('[data-group]').forEach(b=>b.onclick=()=>switchGroup(Number(b.dataset.group)));
   document.addEventListener('keydown',e=>{
     if(modal.open||e.repeat||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||SwarmPrompts.isWriting(e))return;
     if(/^[1-6]$/.test(e.key)){
       const p=seat(Number(e.key));e.preventDefault();if(p){enter(p);document.querySelector('article.active')?.scrollIntoView({block:'nearest'});}else choosePerson(Number(e.key));
-    }else if(e.key==='Escape'){if(atlas)setAtlas(false);else{zoom='';render();}}
+    }else if(e.key==='Escape'){
+      if(!$('ownerPicker').hidden)toggleOwnerPicker();
+      else if(atlas)setAtlas(false);
+      else{zoom='';render();}
+    }
     else if(e.code==='KeyA'){e.preventDefault();switchAtlas();}
   });
   window.addEventListener('resize',layout);

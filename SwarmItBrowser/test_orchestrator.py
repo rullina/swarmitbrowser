@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -117,11 +118,66 @@ class BoardJobs(unittest.TestCase):
 
 
 class RelayPlanning(unittest.TestCase):
+    def test_browser_login_passes_no_profile_or_credentials(self):
+        from orchestrator import login_codex
+        import subprocess
+        with patch("orchestrator.codex_path", return_value="codex"), patch("subprocess.run") as run, \
+                patch("orchestrator.check_codex", return_value="checked") as check:
+            self.assertEqual(login_codex(), "checked")
+            self.assertEqual(run.call_args.args[0], ["codex", "login"])
+            self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+            self.assertFalse(Path(run.call_args.kwargs["cwd"]).exists())
+            check.assert_called_once()
+            run.side_effect = subprocess.TimeoutExpired(["codex"], 180)
+            with self.assertRaisesRegex(RuntimeError, "не подтверждён"):
+                login_codex()
+            check.assert_called_once()
+
+    def test_catalog_only_requests_metadata(self):
+        from orchestrator import _catalog
+        from types import SimpleNamespace
+
+        for effort in ("low", "high"):
+            replies = [
+                dict(id=1, result={}), dict(method="account/updated"),
+                dict(id=2, result=dict(account=dict(type="chatgpt", email="private@example.test"))),
+                dict(id=3, result=dict(data=[], nextCursor="second")),
+                dict(id=4, result=dict(data=[dict(model="gpt-6.2-sol", hidden=False,
+                    supportedReasoningEfforts=[dict(reasoningEffort=effort)])])),
+            ]
+            server = SimpleNamespace(stdin=io.BytesIO(),
+                stdout=io.BytesIO(b"".join(json.dumps(r).encode()+b"\n" for r in replies)))
+            result = _catalog(server)
+            self.assertNotIn("private", result)
+            self.assertEqual("есть в каталоге" in result, effort == "low")
+            calls = [json.loads(line) for line in server.stdin.getvalue().splitlines()]
+            self.assertEqual([c["method"] for c in calls],
+                             ["initialize", "initialized", "account/read", "model/list", "model/list"])
+            self.assertEqual(calls[2]["params"], {"refreshToken": False})
+            self.assertEqual(calls[-1]["params"]["cursor"], "second")
+
+    def test_probe_missing_or_incompatible_cli_does_not_plan(self):
+        from orchestrator import check_codex
+        with patch("orchestrator.codex_path", return_value=None), patch("subprocess.run") as run:
+            with self.assertRaisesRegex(RuntimeError, "не найден"):
+                check_codex()
+            run.assert_not_called()
+        with patch("orchestrator.codex_path", return_value="codex"), patch("subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"exec --help"
+            with self.assertRaisesRegex(RuntimeError, "Обновите"):
+                check_codex()
+            self.assertEqual(run.call_args.args[0], ["codex", "exec", "--help"])
+
     def test_suggestion_is_opt_in_and_uses_only_text_and_directory(self):
         from orchestrator import suggest_routes
         def fake(args, **opts):
             self.assertIn("gpt-6.2-sol", args)
             self.assertIn("read-only", args)
+            self.assertIn("--ignore-user-config", args)
+            schema = Path(opts["cwd"], args[args.index("--output-schema")+1])
+            data = json.loads(schema.read_text(encoding="utf-8"))
+            self.assertEqual(data["properties"]["tasks"]["items"]["properties"]["to"]["enum"], ["one"])
             self.assertNotIn("Задание", " ".join(args))
             self.assertIn("Задание", opts["input"].decode())
             Path(opts["cwd"], "answer.txt").write_text("test plan", encoding="utf-8")

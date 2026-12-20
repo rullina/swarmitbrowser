@@ -155,6 +155,14 @@ namespace SwarmIt {
                 "document.querySelectorAll('.pick:enabled').length===2");
             await window.Shell.ExecuteScriptAsync("document.querySelector('#bridgeToggle').click();"+
                 "document.querySelector('#lead').selectedIndex=1;document.querySelector('#lead').dispatchEvent(new Event('change'));"+
+                "document.querySelector('#relayCheck').click()");
+            await WaitForShell(window,"document.querySelector('#relayStatus').textContent==='Codex fixture ready'");
+            await window.Shell.ExecuteScriptAsync(
+                "document.querySelector('#relayMode').value='handoff';document.querySelector('#relayMode').dispatchEvent(new Event('change'));"+
+                "document.querySelector('#relayLink').value='https://github.com/example/project/blob/'+'a'.repeat(40)+'/.swarmit/handoff.json';"+
+                "document.querySelector('#relayLink').dispatchEvent(new Event('input'));document.querySelector('#relayGithub').click()");
+            await WaitForShell(window,"document.querySelector('#relayStatus').textContent.includes('поколение 2') && !document.querySelector('#relaySend').hidden");
+            await window.Shell.ExecuteScriptAsync(
                 "document.querySelector('#relayMode').value='task';document.querySelector('#relayMode').dispatchEvent(new Event('change'));"+
                 "document.querySelector('#relayRead').click()");
             await WaitForShell(window,"document.querySelector('#relayText').value==='Fixture task'");

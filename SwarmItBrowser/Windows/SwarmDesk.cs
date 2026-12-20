@@ -377,7 +377,8 @@ public class RelayResult {
 #endif
 public class BoardCommand {
 #if !BROWSER_ONLY
-    public string op,previous;
+    public string op,previous,url,repo,branch,stage;
+    public bool useToken;
     public Dictionary<string,string> team;
 #endif
     public string type,id,text;
@@ -553,16 +554,46 @@ class BrowserWindow:Form {
         }
     }
 #if !BROWSER_ONLY
+    string GitHubAccess(BoardCommand command){
+        bool write=command.op=="handoff_write";
+        if(!write&&!command.useToken)return "";
+        var target=write?command.repo+" · "+command.branch+" · "+command.stage:command.url;
+        using(var form=new Form{Text=write?"Подтвердить запись в GitHub":"Чтение GitHub",
+            Font=Font,ClientSize=new Size(530,192),FormBorderStyle=FormBorderStyle.FixedDialog,
+            StartPosition=FormStartPosition.CenterParent,MaximizeBox=false,MinimizeBox=false}){
+            var key=new TextBox{MaxLength=512,UseSystemPasswordChar=true,AccessibleName="Токен GitHub",
+                Bounds=new Rectangle(16,107,498,26)};
+            var ok=new Button{Text=write?"Записать":"Прочитать",Bounds=new Rectangle(286,146,110,30),
+                DialogResult=DialogResult.OK,Enabled=false};
+            var cancel=new Button{Text="Отмена",Bounds=new Rectangle(404,146,110,30),DialogResult=DialogResult.Cancel};
+            form.Controls.AddRange(new Control[]{key,ok,cancel,
+                new Label{Text=".swarmit/handoff.json · "+target,Bounds=new Rectangle(16,12,498,52)},
+                new Label{Text="Токен одного репозитория · Contents "+(write?"Read and write":"Read")+
+                    ". Только для этой операции.",Bounds=new Rectangle(16,68,498,38)}});
+            key.TextChanged+=(s,e)=>ok.Enabled=key.Text.Trim().Length>0;
+            form.CancelButton=cancel;
+            if(form.ShowDialog(this)!=DialogResult.OK)throw new DeskBrokerException("Действие отменено.");
+            return key.Text.Trim();
+        }
+    }
     async void Relay(BoardCommand command){
         var result=new RelayResult{error="Диалог изменился. Проверьте адрес и повторите действие."};
         try{
             if(command.op=="plan"){
                 var suggestion=await broker.Send(new{action="relay_plan",command.text,command.team},100000);
                 result=new RelayResult{state="plan",text=suggestion.value};
+            }else if(command.op=="check"||command.op=="login"){
+                var diagnostic=await broker.Send(new{action="relay_"+command.op},command.op=="login"?210000:26000);
+                result=new RelayResult{state=command.op,text=diagnostic.value};
+            }else if(command.op=="handoff_read"||command.op=="handoff_write"){
+                var token=GitHubAccess(command);
+                var file=await broker.Send(new{action=command.op,command.url,command.repo,command.branch,
+                    command.stage,command.text,token},50000);
+                result=new RelayResult{state=command.op,text=file.value};
             }
             DeskTab tab;
             if(command.id!=null&&Profiles.TryGetValue(command.id,out tab)&&tab.Visible&&!tab.Profile.running&&
-               tab.Popup==null&&tab.Epoch==command.epoch&&new[]{"read","watch","draft","probe","submit"}.Contains(command.op)&&
+               tab.Popup==null&&tab.Epoch==command.epoch&&new[]{"read","watch","question","draft","probe","submit"}.Contains(command.op)&&
                (command.text??"").Length<=12000&&(command.previous??"").Length<=256){
                 var page=tab.Current;
                 var url=CredentialSource(page);

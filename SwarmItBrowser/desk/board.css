@@ -137,7 +137,12 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 #relaySetup,.relayActions,#relayDraft{display:flex;flex-direction:column;gap:6px;min-width:0}
 #relaySetup label{display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:4px}
 #relaySetup label select{width:56%}
-#relayPanel select,#relayLink{background:#f1f3f6;height:28px;padding:0 7px;text-overflow:ellipsis}
+#relayPanel select,#relayLink,#relayDestination input{background:#f1f3f6;height:28px;padding:0 7px;text-overflow:ellipsis}
+#relayDestination{display:flex;gap:6px}
+#relayDestination input{flex:1}
+#relaySetup #relayPublishOption,#relaySetup #relayPrivateOption{justify-content:start}
+#relayCheck,#relayResume{background:#eaf1fc;color:#214c87}
+#relayText[readonly]{background:#f6f9fd}
 #relayText{font:inherit;resize:none;border:1px solid #c9d2dc;border-radius:7px;padding:6px 9px;min-width:0}
 #relayStatus{font-size:12px;color:#415a76;overflow-wrap:anywhere}
 #relayStatus.problem{color:#a33720}

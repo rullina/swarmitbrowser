@@ -57,8 +57,16 @@
       <option value="reply">Возврат ответа</option>
       <option value="handoff">Смена оркестратора</option>
     </select>
+    <button id="relayCheck" title="Проверить вход и каталог моделей без платного запроса">Проверить Codex</button>
+    <button id="relayLogin" hidden>Войти в Codex</button>
+    <label id="relayPublishOption" hidden><input id="relayPublish" type="checkbox">Записать JSON в GitHub</label>
+    <label id="relayPrivateOption" hidden><input id="relayPrivate" type="checkbox">Читать с токеном</label>
   </div>
   <div id="relayDraft">
+    <div id="relayDestination" hidden>
+      <input id="relayRepo" aria-label="Репозиторий GitHub" placeholder="OWNER/REPO" spellcheck="false" maxlength="140">
+      <input id="relayBranch" aria-label="Рабочая ветка" placeholder="Рабочая ветка" spellcheck="false" maxlength="200">
+    </div>
     <input id="relayLink" aria-label="Ссылка на GitHub" placeholder="GitHub · ссылка на задачу или PR (необязательно)" spellcheck="false">
     <textarea id="relayText" rows="3" maxlength="11000" placeholder="Напишите поручение или возьмите ответ из чата" aria-label="Сообщение между чатами"></textarea>
     <div id="relayPreview" hidden></div>
@@ -71,9 +79,11 @@
     <button id="relayPrompt">Подготовить промпт</button>
     <button id="relayRead">Взять ответ</button>
     <button id="relayPlan">Проверить пакет</button>
+    <button id="relayGithub" hidden>Проверить GitHub</button>
     <button id="relayInsert">Вставить черновик</button>
     <button id="relaySend">Отправить и ждать</button>
     <button id="relayStop" hidden>Остановить ожидание</button>
+    <button id="relayResume" hidden>Собрать ответы</button>
     <button id="relayReset" hidden>Следующий раунд</button>
     <button id="relayAccept" hidden>Подтвердить смену</button>
   </div>

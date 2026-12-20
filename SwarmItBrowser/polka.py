@@ -10,7 +10,8 @@ import characters
 import proxy_book
 import taskbar
 # @full-only
-from orchestrator import TaskQueue, suggest_routes
+from orchestrator import TaskQueue, suggest_routes, check_codex, login_codex
+from handoff import handoff
 # @end-full
 import usage
 import rooms
@@ -871,8 +872,17 @@ class Profiles:
             raise ValueError()
         action = data.get("action")
         # @full-only
-        if action == "relay_plan":
+        if action in ("handoff_read", "handoff_write"):
             try:
+                return {"value": handoff(data)}
+            except ValueError as exc:
+                raise Problem("Не синхронизировано. " + str(exc)) from None
+        if action in ("relay_plan", "relay_check", "relay_login"):
+            try:
+                if action == "relay_check":
+                    return {"value": check_codex()}
+                if action == "relay_login":
+                    return {"value": login_codex()}
                 return {"value": suggest_routes(data.get("text"), data.get("team"))}
             except RuntimeError as exc:
                 raise Problem(str(exc)) from None

@@ -36,6 +36,11 @@ class FixtureBroker(BaseHTTPRequestHandler):
         action = data["action"]
         if action == "roster":
             result = {"profiles": self.server.profiles}
+        elif action == "relay_check" and not self.server.multi:
+            result = {"value": json.dumps(dict(message="Codex fixture ready", canLogin=False))}
+        elif action == "handoff_read" and not self.server.multi and data["token"] == "":
+            record = dict(stage="final", role="orchestrator", generation=2, tasks=[])
+            result = {"value": json.dumps(dict(url=data["url"], record=record))}
         elif action == "jobs":
             result = {"jobs": [], "limit": 4}
         elif action == "enqueue":

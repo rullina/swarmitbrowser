@@ -8,6 +8,7 @@
 PolkaProfiles/
 polka-profiles/
 profiles/
+.profiles-migration-*/
 panel/
 groups/
 usage-addon/

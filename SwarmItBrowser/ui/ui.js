@@ -642,8 +642,8 @@ function suggest(p) {
 }
 function paintPicker() {
   const mId = el('mascot').value || 'axolotl';
-  const initial = el('character').value.trim().slice(0,1).toUpperCase();
-  const fixed = state.character_colors?.[initial];
+  const callsign = operation === 'update' ? editing?.character : state.next_character?.name;
+  const fixed = state.character_colors?.[callsign?.[0]];
   const color = el('color');
   const badge = el('characterColor');
   color.hidden = color.disabled = !!fixed;
@@ -655,7 +655,6 @@ function paintPicker() {
   el('pickPreview').style.background = pal?.bg || '#f3f4f6';
   el('pickPreview').style.borderColor = cHex;
   el('pickPreview').innerHTML = mascotSvg(mId, cHex, 52);
-  el('badgePreview').textContent=initial;
 }
 function pickRandomInEditor() {
   const mascots = state.mascots || [];
@@ -699,7 +698,6 @@ function edit(mode, p = null) {
   el('mascot').replaceChildren(...(state.mascots || []).map(m => new Option(`${m.emoji} ${m.name}`, m.id)));
   el('color').replaceChildren(...(state.palette || []).map(c => new Option(c.id.toUpperCase() + ' · ' + c.hex, c.hex)));
   const next=state.next_character;
-  el('character').value=mode==='update' ? p.character || '' : next?.name || '';
   if (mode === 'update' && p) {
     el('mascot').value = p.mascot;
     const colors = el('color');
@@ -739,13 +737,6 @@ function edit(mode, p = null) {
 }
 
 function choosePortrait(id) {
-  const match=state.mascots.find(m=>m.id===id);
-  if (!match) return;
-  const nick=el('character').value;
-  if (operation==='create' && match.nickname && !state.profiles.some(p=>p.character?.[0]===match.nickname[0])) {
-    if (el('name').value===nick) el('name').value=match.nickname;
-    el('character').value=match.nickname;
-  }
   el('mascot').value=id;
   el('faceGallery').hidden=true;
   el('pickPreview').setAttribute('aria-expanded','false');
@@ -770,7 +761,7 @@ el('pickPreview').onclick=()=>{
   }));
 };
 el('mascot').onchange=()=>choosePortrait(el('mascot').value);
-el('character').oninput = el('color').onchange = paintPicker;
+el('color').onchange = paintPicker;
 el('randBtn').onclick = pickRandomInEditor;
 el('subCalendar').onchange = () => {
   if (el('subCalendar').value) el('subDate').value = el('subCalendar').value;
@@ -794,7 +785,7 @@ el('form').onsubmit = async e => {
   if (pending) return;
   parseAddress();
   const data = editing ? reference(editing) : {};
-  for (const id of ['name', 'engine', 'collection', 'home', 'note', 'mascot', 'color', 'character']) {
+  for (const id of ['name', 'engine', 'collection', 'home', 'note', 'mascot', 'color']) {
     if (id !== 'color' || !el(id).disabled) data[id] = el(id).value.trim();
   }
   data.sub_date = el('subDate').value.trim();

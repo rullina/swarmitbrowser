@@ -1,7 +1,6 @@
 """Persistent call signs. The picture, profile name and role may change independently."""
 from __future__ import annotations
 
-import re
 import unicodedata
 
 # Unique callsign, original portrait label and exact local asset stem.
@@ -42,19 +41,6 @@ def first_free(used, prefer=""):
         if unicodedata.category(letter) == "Lu" and letter not in used:
             return letter + "-бот", "alpaca"
     raise ValueError("Нет свободных букв.")
-
-
-def choose(value, used, error):
-    if not value:
-        return first_free(used)
-    name = unicodedata.normalize("NFC", value.strip())
-    if not re.fullmatch(r"[а-яА-ЯёЁa-zA-Z][а-яА-ЯёЁa-zA-Z0-9 -]{0,23}", name):
-        raise error("Начните позывной с буквы. Допустимы русские и латинские буквы, цифры, дефис и пробел.")
-    name = name[0].upper() + name[1:]
-    if name[0] in used:
-        raise error(f"Буква «{name[0]}» уже занята. Проверьте также архив.")
-    face = next((face for nick, face in CAST if nick[0] == name[0]), first_free(used)[1])
-    return name, face
 
 
 def code(row):

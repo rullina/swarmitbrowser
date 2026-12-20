@@ -799,8 +799,7 @@ body:has(.bulk-bar:not([hidden])) #toast { bottom:125px; }
 
 .starter-pack {display:flex;align-items:center;gap:9px;font-weight:600;cursor:pointer}
 .starter-pack input {width:16px;height:16px;accent-color:#141619}
-.pick-controls #randBtn {align-self:end;height:36px}
-.pick-controls #badgePreview {font-variant-numeric:tabular-nums;color:#4b5464}
+.pick-controls #randBtn {justify-self:start;height:36px}
 .chat-chip {flex:none}
 .mascot-btn:disabled {cursor:default;transform:none}
 @keyframes pulseDot {0%,100% {transform:scale(1);opacity:1} 50% {transform:scale(1.3);opacity:.55}}

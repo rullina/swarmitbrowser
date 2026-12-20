@@ -88,21 +88,24 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(len({p["number"] for p in profiles}),50)
         self.assertEqual(len({p["character"][0] for p in profiles}),50)
 
-    def test_character_changes_archive_and_extension(self):
-        uid=self.create("Работа")
+    def test_callsigns_are_assigned_once_and_preserved_in_the_extension(self):
+        uid=self.do(dict(action="create",name="Работа", engine="Chrome",
+                         proxy="http://proxy.example:80", character="Тигр"))["id"]
+        self.assertEqual(self.get(uid)["character"],"Серёга")
         other=self.create("Свой проект")
         self.do(dict(self.get(other), action="archive"))
-        with self.assertRaisesRegex(Problem,"Буква"):
-            self.do(dict(self.get(uid),action="update",character="лук"))
-        self.assertEqual(self.get(uid)["character"],"Серёга")
+        copy=self.do(dict(self.get(uid),action="copy",name="Копия",character="Тигр"))["id"]
+        self.assertEqual(self.get(copy)["character"],"Король Папич")
+        with self.manager.tx() as db:
+            db.execute("UPDATE profiles SET character=? WHERE id=?", ("Рысь", uid))
         binding=self.setup_usage(uid)
         self.do(dict(self.get(uid),action="update",character="тигр",mascot="cat"))
         target=self.root/"usage-addon"/uid
         tags=json.loads((target/"identity.js").read_text("utf8").split(" = ")[1].strip().rstrip(";"))
-        self.assertEqual((tags["badge"],tags["character"],tags["name"]),("1Т","Тигр","Работа"))
+        self.assertEqual((tags["badge"],tags["character"],tags["name"]),("1Р","Рысь","Работа"))
         self.assertEqual(self.setup_usage(uid),binding)
         self.do(dict(self.get(uid),action="randomize"))
-        self.assertEqual(self.get(uid)["badge"],"1Т")
+        self.assertEqual(self.get(uid)["badge"],"1Р")
         self.do(dict(self.get(other),action="restore"))
         self.assertEqual(self.get(other)["badge"],"2Л")
 

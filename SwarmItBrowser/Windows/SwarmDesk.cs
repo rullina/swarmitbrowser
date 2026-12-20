@@ -210,7 +210,7 @@ static class Desk {
         }
         var styles=new[]{"auto","auto"};
         if(raw.styles!=null&&raw.styles.Length==2)for(int i=0;i<2;i++)
-            if(new[]{"auto","three","four","six","focus","column"}.Contains(raw.styles[i]))styles[i]=raw.styles[i];
+            if(new[]{"auto","three","four","six","balanced","focus","column"}.Contains(raw.styles[i]))styles[i]=raw.styles[i];
         return new Layout{profiles=next.ToArray(),styles=styles,custom=(raw.custom??new string[0])
             .Where(x=>!String.IsNullOrWhiteSpace(x)).Take(4).Select(x=>Safe(x,1500)).ToArray()};
     }

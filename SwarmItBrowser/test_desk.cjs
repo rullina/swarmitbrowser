@@ -4,18 +4,40 @@ const fs=require('node:fs'),vm=require('node:vm');
 const script=name=>fs.readFileSync('desk/'+name+'.js','utf8');
 require('./desk/prompts.js');
 require('./desk/slots.js');
-const {assign,move,columns,available}=globalThis.SwarmSlots;
+const {assign,move,columns,available,balancedWidths}=globalThis.SwarmSlots;
 const team=Array.from({length:6},(_,id)=>({group:0,id,open:true}));
 assign(team);
 assert.deepEqual(columns(team,'six'),[[1,4],[2,5],[3,6]]);
 assert.deepEqual(columns(team.slice(0,4),'four'),[[1,3],[2,4]]);
 assert.deepEqual(columns(team.slice(0,3),'column'),[[1,2,3]]);
-for(const style of ['auto','three','four','six','focus','column']){
+for(const style of ['auto','three','four','six','balanced','focus','column']){
   const base=columns(team,style);
   for(let state=0;state<64;state++){
     team.forEach((p,i)=>p.open=!!(state&(1<<i)));
     assert.deepEqual(columns(team,style),base);
     assert.equal(available(team),0);
+  }
+}
+assert.deepEqual(columns([], 'balanced'), [[1,4],[2,5],[3,6]]);
+assert.deepEqual(balancedWidths(2400, [[620,620],[],[620,620]]), [800,800,800]);
+assert.deepEqual(balancedWidths(2400, [[1300],[],[620,620]]), [1200,400,800]);
+assert.deepEqual(balancedWidths(2400, [[1300],[],[1300]]), [1088,224,1088]);
+assert.deepEqual(balancedWidths(2400, [[],[1120],[]]), [640,1120,640]);
+for (let mask=0;mask<64;mask++) {
+  const panes=[[0,3],[1,4],[2,5]].map(pair=>pair.filter(n=>mask&(1<<n)));
+  for (const width of [910,1348,2542,3422]) {
+    const base=width/3;
+    const widths=balancedWidths(width,panes.map(col=>col.map(()=>col.length===1?1200:600)));
+    assert(Math.abs(widths.reduce((a,b)=>a+b,0)-width)<0.001);
+    widths.forEach((w,i)=>{
+      assert(w>=224-0.001);
+      if (panes[i].length===2)assert.equal(w,base);
+      if (w>base) {
+        assert.equal(panes[i].length,1);
+        assert(w<=1200.001 && w<=base*1.5+0.001);
+        assert(panes.some((col,j)=>!col.length&&Math.abs(i-j)===1));
+      }
+    });
   }
 }
 team[0].open=false;
@@ -58,4 +80,4 @@ const jobs=atlas([]);assert.equal(jobs[0].node,'r-first');assert.equal(jobs[0].s
 assert(!photo);
 atlas([{labels:['Серёга'],photo:'local-image'}]);
 assert.equal(photo.src,'local-image');
-console.log('Desk OK · 384 folding states · assignments · templates · keyboard · copy · Atlas');
+console.log('Desk OK · 448 folding states · balanced widths · assignments · templates · keyboard · copy · Atlas');

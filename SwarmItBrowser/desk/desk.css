@@ -16,7 +16,7 @@ kbd{font:600 11px/1.4 Consolas,monospace;min-width:18px;text-align:center;paddin
 .prototype button{color:#e1e4eb;min-height:28px;font-size:12px}
 .prototype button:hover{background:#45484d}
 .switch{display:flex;background:#30343a;border-radius:8px;padding:2px}
-.prototype [aria-pressed=true]{color:#25210f;background:var(--gold)}
+.prototype button[aria-pressed=true]{color:#25210f;background:var(--gold)}
 .instruction{color:#ccd0d5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #versus{margin-left:auto;color:#fff;text-decoration:underline;text-underline-offset:4px}
 header{height:44px;background:#fff;padding:0 10px 0 8px;border-bottom:1px solid var(--line);gap:10px}
@@ -99,7 +99,8 @@ h2{font-size:17px;margin:0 0 13px}h3{font-size:14px;margin:7px 0}
 .brand img{width:32px;height:32px}
 .stack{display:flex;flex-direction:column;min-width:0;min-height:0;gap:4px}
 .stack>article,.stack>.vacant{flex:1 1 0}
-.stack>article.folded{flex:0 0 32px;background:#fbfcfd}
+.stack>article.folded,.stack:has(>article:not(.folded))>.vacant{flex:0 0 32px;background:#fbfcfd}
+#stage.balanced{grid-template-columns:var(--tracks,repeat(3,minmax(0,1fr)))}
 .tab svg{height:15px;width:15px}
 .folded .tab{cursor:pointer;border:none;min-height:30px}
 .reopen{flex:1}

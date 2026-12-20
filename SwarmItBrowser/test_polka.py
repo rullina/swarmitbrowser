@@ -311,6 +311,21 @@ class ProfileTests(unittest.TestCase):
         a,b,*_=workspaces.rectangles((0,0,1920,1080),4,"focus")
         self.assertGreater(a[3]-a[1],b[3]-b[1])
 
+    def test_last_window_in_column_uses_free_height_only(self):
+        screen = (0, 0, 2560, 1440)
+        full = workspaces.rectangles(screen, 6, "six")
+        for count in range(1, 7):
+            for i, (x, y, right, bottom) in enumerate(workspaces.rectangles(screen, count, "six")):
+                self.assertEqual((x, y, right), full[i][:3])
+                self.assertEqual(bottom, full[i][3] if i + 3 < count else 1440 - workspaces.GAP)
+        for preset in workspaces.PRESETS:
+            for count in range(1, 17):
+                cols, rows, cells = workspaces.grid(count, preset)
+                for col in range(cols):
+                    column = [(y, h) for x, y, w, h in cells if x <= col < x + w]
+                    if column:
+                        self.assertEqual(sum(h for _, h in column), rows, (preset, count, col))
+
     def test_layout_save_revision_roles(self):
         p=self.make()
         cell=dict(uid=p["id"],role="Оркестратор",desk=0)

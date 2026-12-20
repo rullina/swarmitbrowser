@@ -15,6 +15,14 @@ ID = re.compile("[0-9a-f]{32}")
 GAP = 8
 
 
+def _cells(count, cols, rows, offset=0):
+    """The last window in a column takes any unused rows below it."""
+    for i in range(count):
+        row, col = divmod(i, cols)
+        height = rows - row if i + cols >= count else 1
+        yield offset + col, row, 1, height
+
+
 def grid(n, preset):
     """Integer grid units, shared by the preview and Win32 placement."""
     if n < 1:
@@ -23,11 +31,10 @@ def grid(n, preset):
         small = math.ceil((n - 1) / 3)
         rows = math.ceil((n - 1) / small)
         left = max(1, small)
-        return left + small, rows, [(0, 0, left, rows)] + [
-            (left + i % small, i // small, 1, 1) for i in range(n - 1)]
+        return left + small, rows, [(0, 0, left, rows), *_cells(n - 1, small, rows, left)]
     cols, rows = {"four": (2, 2), "six": (3, 2)}.get(preset, (math.ceil(math.sqrt(n)), 1))
     rows = max(rows, math.ceil(n / cols))
-    return cols, rows, [(i % cols, i // cols, 1, 1) for i in range(n)]
+    return cols, rows, list(_cells(n, cols, rows))
 
 
 def rectangles(bounds, n, preset):

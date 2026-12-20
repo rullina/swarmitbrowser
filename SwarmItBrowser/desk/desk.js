@@ -104,8 +104,17 @@
   function chooseLayout(){
     show('Расположение чатов');
     const list=el('div','list');
-    for(const [key,name,hint] of [['auto','Авто','По занятым местам'],['column','Столбец','До трёх по вертикали'],['three','Три в ряд','На широком экране'],['four','2 × 2','Четыре окна'],['six','3 × 2','Шесть окон'],['focus','Фокус','Первый чат крупнее']]){
+    for(const [key,name,hint] of [
+      ['auto','Авто','По занятым местам'],
+      ['column','Столбец','До трёх по вертикали'],
+      ['three','Три в ряд','На широком экране'],
+      ['four','2 × 2','Четыре окна'],
+      ['six','3 × 2 · По высоте','Ширина колонок постоянна'],
+      ['balanced','3 × 2 · По высоте и ширине','Расширять только высокие чаты'],
+      ['focus','Фокус','Первый чат крупнее']
+    ]){
       const b=btn((styles[g]===key?'✓  ':'')+name,()=>{styles[g]=key;zoom='';close();commit();});
+      b.dataset.layout=key;
       b.append(el('small','',hint));list.append(b);
     }
     body.append(list,row(btn('Свернуть все',()=>{members().forEach(p=>p.open=false);close();zoom='';commit();})));
@@ -299,6 +308,7 @@
     const slots=SwarmSlots.columns(members(),style);
     const expanded=zoom&&byId(zoom);
     stage.className=(mode==='chrome'?'chrome ':'')+(!atlas&&!expanded&&style==='focus'&&slots.length>1?'feature':'');
+    stage.classList.toggle('balanced',!atlas&&!expanded&&style==='balanced');
     stage.style.setProperty('--cols',atlas||expanded?1:Math.max(1,slots.length));
     const scrolls=new Map([...stage.querySelectorAll('article .thread')].map(t=>[t.closest('article').dataset.id,t.scrollTop]));
     if(atlas)stage.replaceChildren(native?el('div','atlas-view'):mapDemo());
@@ -328,6 +338,16 @@
     layout();
   }
   function layout(){
+    const stage=$('stage');
+    if(stage.classList.contains('balanced')){
+      const css=getComputedStyle(stage);
+      const width=stage.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)
+        -(stage.childElementCount-1)*parseFloat(css.columnGap);
+      const panes=Array.from(stage.children,stack=>
+        Array.from(stack.querySelectorAll('.pane'),pane=>pane.clientHeight));
+      const widths=SwarmSlots.balancedWidths(width,panes);
+      stage.style.setProperty('--tracks',widths.map(w=>w+'px').join(' '));
+    }
     if(!native||!ready||modal.open)return;
     requestAnimationFrame(()=>{
       if(modal.open)return;

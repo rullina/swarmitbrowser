@@ -29,4 +29,8 @@ h=h.replace('src="logo.svg"', 'src="data:image/svg+xml;base64,'+base64.b64encode
 h=h.replace('<script src="prompts.js"></script>', '<script>window.SWARM_DEMO='+json.dumps(data,ensure_ascii=False)+';\n'+(d/'prompts.js').read_text(encoding='utf-8')+'</script>')
 h=h.replace('<script src="slots.js"></script>','<script>'+(d/'slots.js').read_text(encoding='utf-8')+'</script>')
 h=h.replace('<script src="desk.js"></script>','<script>'+(d/'desk.js').read_text(encoding='utf-8')+'</script>')
-out.write_text(h.replace("script-src 'self'","script-src 'unsafe-inline'"), encoding='utf-8')
+h=h.replace("script-src 'self'","script-src 'unsafe-inline'")
+out.write_text(h, encoding='utf-8')
+comparison=(base/'QA'/'layout_demo.js').read_text(encoding='utf-8')
+out.with_name('SwarmIt-Layout.html').write_text(
+    h.replace('</body>', '<script>'+comparison+'</script></body>'), encoding='utf-8')

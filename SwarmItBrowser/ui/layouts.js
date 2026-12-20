@@ -158,7 +158,15 @@ const layoutEditor = (() => {
     grid.style.setProperty('--rows',String(rows));
     cells.forEach((cell,i) => {
       const card=tile(cell,cells,i,cols);
-      if (focus && !i) { card.style.gridColumn='span '+cols;card.style.gridRow='span '+rows; }
+      if (focus && !i) {
+        card.style.gridColumn='1 / span '+cols;
+        card.style.gridRow='1 / -1';
+      } else {
+        // Match workspaces._cells, including the last window above a vacancy.
+        const index=i-Number(focus);
+        card.style.gridColumn=String(1+index%cols+(focus?cols:0));
+        card.style.gridRow=String(1+Math.floor(index/cols))+(i+cols>=cells.length?' / -1':'');
+      }
       grid.append(card);
     });
     if (!cells.length) grid.append(make('p','no-tiles','Добавьте профиль или перенесите окно с другого стола.'));

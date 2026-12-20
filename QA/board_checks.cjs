@@ -53,6 +53,9 @@ async function run(browser) {
     }
     const overflow = await page.locator('.bar,.access,header').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className));
     assert.deepEqual(overflow,[]);
+    for (const selector of ['.bar img','[data-action=add] svg']) {
+      assert.equal(await page.locator(selector+':visible').count(),6,selector+' missing at '+width);
+    }
     if(width===1920)await page.screenshot({path:path.join(output,'board.png')});
   }
   // Keep the entire verification hint visible even with a long login in a six-up layout.

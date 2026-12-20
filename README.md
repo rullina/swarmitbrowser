@@ -30,6 +30,7 @@
 
 - [Инструкция пользователя](SwarmItBrowser/README.txt) описывает расширение, горячие клавиши, группы и хранение данных.
 - [Проверки и сборка демо](QA/README.md) запускаются без рабочих аккаунтов. Для тестов интерфейса нужны Node.js и Playwright.
+- [Задание для независимого критика](Docs/CRITIC.md) охватывает работу с чатами, Атласом и GitHub. В нём есть два снимка трёх чатов на экране 2560 × 1440.
 - [Ревизия версии 2.1](Docs/REVIEW.md) описывает ограничения, ход разработки и ручные проверки на Windows.
 - [Исходники Windows](SwarmItBrowser/Windows) содержат компоненты [Microsoft.Web.WebView2 1.0.4402.50](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50), [лицензию](SwarmItBrowser/Windows/LICENSE-WebView2.txt) и [уведомления](SwarmItBrowser/Windows/NOTICE-WebView2.txt). Для ручной пересборки используйте `Windows\Build.cmd`.
 

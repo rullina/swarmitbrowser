@@ -86,6 +86,7 @@ output{position:fixed;top:7px;left:50%;transform:translateX(-50%);background:#22
   .bar{height:36px}
 }
 
+/* @full-only */
 .codex{order:5;margin-left:auto;display:flex;align-items:center;background:#f1f3f6;border-radius:7px}
 .pick{width:14px;height:14px;margin:0 0 0 6px;accent-color:#246446;cursor:pointer}
 .codex:has(:checked),.codex:has(:checked) button{background:#d9f4e6;color:#18583d}
@@ -122,12 +123,14 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 #feedback{color:#a53621}
 #jobs details{margin-top:12px;padding:10px;background:#f3f5f8;border-radius:8px;overflow-wrap:anywhere}
 #jobs summary{cursor:pointer;font-weight:600}
+/* @end-full */
 @container(max-width:420px){
   .access select{max-width:27%}
   .access button:not([data-action=add]) svg{display:none}
 }
 @media(max-width:960px){header{gap:4px;padding:0 7px}header b{display:none}h1{padding-left:10px;margin-left:4px}#sizes button{padding:0 7px}}
 
+/* @full-only */
 #bridgeToggle{background:#eaf1fc;color:#214c87;padding:0 12px}
 #bridgeToggle[aria-expanded=true]{background:#213857;color:white}
 #relayPanel{display:grid;grid-template-columns:minmax(200px,19%) minmax(0,1fr) 185px;gap:16px;padding:10px 16px;border-bottom:1px solid #d3dce7}
@@ -156,3 +159,4 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 #relayInfo label{display:flex;align-items:center;gap:4px;white-space:nowrap;color:#415a76;font-size:12px}
 #relayAutoDraft{margin:0;accent-color:#246446}
 @media(max-width:1100px){#relayInfo{flex-wrap:wrap;gap:4px}}
+/* @end-full */

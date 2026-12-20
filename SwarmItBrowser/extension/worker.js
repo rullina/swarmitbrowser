@@ -57,6 +57,7 @@ function announce() {
 chrome.runtime.onInstalled?.addListener(announce);
 chrome.runtime.onStartup?.addListener(announce);
 
+// @full-only
 // Keep events in tab order. Only browser-issued numeric tab IDs leave the worker.
 const queues = new Map();
 function sendStatus(tab, state) {
@@ -68,6 +69,7 @@ function sendStatus(tab, state) {
   return next;
 }
 chrome.tabs.onRemoved.addListener(tab => { sendStatus(tab, "closed"); });
+// @end-full
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || !message || typeof message !== "object") return;
@@ -117,6 +119,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     }).catch(() => respond({ok:false}));
     return true;
   }
+  // @full-only
   if (!chat) return;
   if (message.type === "polka_chat_status") {
     if (!["generating", "done", "idle", "limit", "login", "closed"].includes(message.state)) return;
@@ -134,4 +137,5 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     })
     .catch(() => { respond({ ok: false }); });
   return true;
+  // @end-full
 });

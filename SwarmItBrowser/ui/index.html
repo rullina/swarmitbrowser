@@ -61,12 +61,18 @@
     <!-- Compact Swarm HUD Strip -->
     <section class="swarm-hud" id="swarmHud" hidden>
       <button class="hud-next-btn" id="openBrowser" title="Мета-браузер · профили в одном окне"><i data-i="grid"></i><span id="boardLabel" aria-live="polite">Открыть доску</span></button>
+      <!-- @full-only -->
       <button class="hud-next-btn" id="openGroups" title="Открыть две группы WebView2">Группы</button>
+      <!-- @end-full -->
       <div class="hud-stat"><span class="hud-label">Профили</span><b id="hudTotal">0</b></div>
+      <!-- @full-only -->
       <div class="hud-stat ok"><span class="hud-label">5 ч &gt; 20%</span><b id="hudReady">0</b></div>
       <div class="hud-stat warn"><span class="hud-label">Пауза / ≤10%</span><b id="hudSleep">0</b></div>
+      <!-- @end-full -->
       <div class="hud-stat"><span class="hud-label">До 3 дней</span><b id="hudExp">0</b></div>
+      <!-- @full-only -->
       <div class="hud-stat pool"><span class="hud-label" id="poolLabel">Среднее за 5 ч</span><b id="hudPool">—</b></div>
+      <!-- @end-full -->
       <button class="hud-next-btn" id="tileNow" hidden>Расставить окна</button>
       <button class="hud-next-btn" id="nextJuicer" title="Выбрать профиль по остаткам (J)">Свободный профиль</button>
       <div id="boardError" hidden>
@@ -123,7 +129,7 @@
           <span>Подписка</span>
           <span>Заметка</span>
           <span>Прокси</span>
-          <span>Лимиты GPT</span>
+          <span id="addonColumn">Расширение</span>
           <span class="right">Действия</span>
         </div>
         <div id="rows"></div>
@@ -210,7 +216,7 @@
       <label>Теги<input id="profileTags" maxlength="388" placeholder="Необязательно" list="tagSuggestions" aria-describedby="profileTagsHint"><span class="hint" id="profileTagsHint">Через запятую</span></label>
       <datalist id="tagSuggestions"><option value="Бизнес"></option></datalist>
 
-      <label id="homeField">Стартовая страница<input type="url" id="home" placeholder="https://chatgpt.com/" maxlength="2048" spellcheck="false"></label>
+      <label id="homeField">Стартовая страница<input type="url" id="home" placeholder="https://example.com/" maxlength="2048" spellcheck="false"></label>
 
       <div id="profileTemplateOption" hidden>
         <button class="btn-ghost" type="button" id="profileAccountTemplate">Выбрать шаблон с аккаунтом</button>
@@ -333,19 +339,25 @@
 <!-- Limits & Extension Setup Dialog -->
 <dialog id="limits">
   <div class="dialog-title">
-    <div><h2>Лимиты ChatGPT и расширение</h2><small id="whose"></small></div>
+    <div><h2 id="addonTitle">Расширение профиля</h2><small id="whose"></small></div>
     <button type="button" class="icon" data-close aria-label="Закрыть"><i data-i="x"></i></button>
   </div>
   <div class="body">
+    <!-- @full-only -->
     <div id="summary"></div>
+    <!-- @end-full -->
     <div id="addonHealth" class="hint" role="status"></div>
+    <!-- @full-only -->
     <div class="btn-row">
       <button id="dashboard" class="btn-black"><i data-i="open"></i>Открыть страницу лимитов</button>
     </div>
+    <!-- @end-full -->
     <details id="setupDetails">
       <summary>Расширение в отдельном окне браузера</summary>
       <p>В комплектном Chrome for Testing и в Chromium расширение подключается автоматически. Для отдельного профиля в обычном Chrome или Edge его можно подключить здесь.</p>
+      <!-- @full-only -->
       <label class="check"><input type="checkbox" id="reloadOpt">Обновлять открытую страницу лимитов раз в 10 минут</label>
+      <!-- @end-full -->
       <button id="prepare" type="button">Подготовить расширение</button>
       <button id="openExtFolder" type="button"><i data-i="folder"></i>Открыть папку расширения</button>
       <div id="pathBox" hidden><input id="addonPath" aria-label="Папка расширения" readonly><button id="copyPath" type="button">Копировать</button></div>
@@ -356,6 +368,7 @@
       </ol>
       <button id="revoke" type="button" hidden>Отключить приём данных</button>
     </details>
+    <!-- @full-only -->
     <details id="manualDetails">
       <summary>Ввести остаток вручную</summary>
       <form id="usageForm">
@@ -377,6 +390,7 @@
         <button>Сохранить</button>
       </form>
     </details>
+    <!-- @end-full -->
     <div id="uMsg" role="status" hidden></div>
   </div>
 </dialog>
@@ -393,13 +407,15 @@
     <label class="check"><input type="checkbox" id="rofl">Рофл-режим · Twitch / xQc</label>
     <h4>Мета-браузер и отдельные окна</h4>
     <p>«Доска» открывает от 1 до 6 профилей в одном окне. Перетаскивайте панели за точки. Нажмите на имя для переименования или на стрелку у профиля слева для запуска отдельного браузера.</p>
-    <p>Выберите профили и нажмите «Окна». Перетащите ячейку за точки или используйте Alt + стрелки на ручке. Подпись роли меняется прямо в сетке. Кнопка ↗ переводит фокус на окно. На Windows 11 рамка ненадолго станет медовой.</p>
+    <p>Выберите профили и нажмите «Окна». Перетащите ячейку за точки или используйте Alt + стрелки на ручке. Подпись окна меняется прямо в сетке. Кнопка ↗ переводит фокус на окно. На Windows 11 рамка ненадолго станет медовой.</p>
     <p>Для второго виртуального стола откройте Win+Tab и перенесите туда хотя бы одно окно. Переключение между столами — Win+Ctrl+← или →. Windows может потребовать перенести окна вручную.</p>
     <h4>Быстрые команды</h4>
     <p>Позывной назначается автоматически. В поиске введите первую букву, например <code>С</code> и нажмите Enter для перехода к открытому окну. Архив резервирует позывные.</p>
     <p><code>/</code> поиск · <code>G</code> сетки · <code>J</code> выбор профиля · <code>I</code> завоз · <code>N</code> новый профиль. Команды работают вне форм.</p>
     <h4>Расширение и вход</h4>
+    <!-- @full-only -->
     <p>На доске SWARM IT лимиты Codex обновляются после входа в ChatGPT. В отдельном Chromium расширение подключается при запуске профиля и получает лимиты с открытой страницы Codex.</p>
+    <!-- @end-full -->
     <p>На доске под адресом HTTPS-сайта можно добавить логин и пароль. Нажмите «Логин» или «Пароль», чтобы скопировать поле выбранной записи. Записями сейфа можно управлять через кнопку с ключом в строке профиля.</p>
     <h4>Папка данных</h4>
     <code id="path"></code>

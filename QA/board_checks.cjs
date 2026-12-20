@@ -3,11 +3,12 @@ const path = require('node:path');
 const fs = require('node:fs');
 const {chromium} = require('playwright');
 
+const multi = process.argv.includes('--browser-only');
 async function run(browser) {
   const page = await browser.newPage({viewport:{width:1920,height:1080}});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const app = path.resolve(__dirname, '../SwarmItBrowser');
+  const app = path.resolve(__dirname, multi ? 'output/browser-source' : '../SwarmItBrowser');
   const output = path.join(__dirname, 'output');
   fs.mkdirSync(output, {recursive:true});
   await page.route('**/*', route => {
@@ -56,28 +57,30 @@ async function run(browser) {
     for (const selector of ['.bar img','[data-action=add] svg']) {
       assert.equal(await page.locator(selector+':visible').count(),6,selector+' missing at '+width);
     }
-    if(width===1920)await page.screenshot({path:path.join(output,'board.png')});
+    if(width===1920)await page.screenshot({path:path.join(output,multi ? 'board-multi.png' : 'board.png')});
   }
-  // At 150% scaling, all six selected panels and a full queue must still be usable.
-  await page.locator('.pick').evaluateAll(items=>items.forEach(item=>item.click()));
-  await page.click('#prepare');
-  const batch = await last('summary');
-  assert.equal(batch.selection.length,6);
-  const excerpts = batch.selection.map(({id})=>({label:profiles[id].name,text:'Страница '+id}));
-  await send({type:'summary',request:batch.request,sources:excerpts});
-  const fullQueue = Array.from({length:128},(_,i)=>({
-    id:'job-'+i,task:'Задание '+i,label:profiles[i%6].name,state:'done',result:'Ответ '+i
-  }));
-  await send({type:'jobs',jobs:fullQueue});
-  assert.equal(await page.locator('#jobs details').count(),128);
-  assert.equal(await page.locator('#sources textarea').count(),6);
-  assert.ok(await page.locator('#queue').evaluate(node=>node.scrollWidth<=node.clientWidth));
-  await page.click('#job-62 summary');
-  await send({type:'jobs',jobs:fullQueue});
-  assert.ok(await page.locator('#job-62 p').isVisible());
-  assert.ok(await page.locator('#job-62 summary').evaluate(node=>node===document.activeElement));
-  await page.click('#closeQueue');
-  await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views.length===6);
+  if (!multi) {
+    // At 150% scaling, all six selected panels and a full queue must still be usable.
+    await page.locator('.pick').evaluateAll(items=>items.forEach(item=>item.click()));
+    await page.click('#prepare');
+    const batch = await last('summary');
+    assert.equal(batch.selection.length,6);
+    const excerpts = batch.selection.map(({id})=>({label:profiles[id].name,text:'Страница '+id}));
+    await send({type:'summary',request:batch.request,sources:excerpts});
+    const fullQueue = Array.from({length:128},(_,i)=>({
+      id:'job-'+i,task:'Задание '+i,label:profiles[i%6].name,state:'done',result:'Ответ '+i
+    }));
+    await send({type:'jobs',jobs:fullQueue});
+    assert.equal(await page.locator('#jobs details').count(),128);
+    assert.equal(await page.locator('#sources textarea').count(),6);
+    assert.ok(await page.locator('#queue').evaluate(node=>node.scrollWidth<=node.clientWidth));
+    await page.click('#job-62 summary');
+    await send({type:'jobs',jobs:fullQueue});
+    assert.ok(await page.locator('#job-62 p').isVisible());
+    assert.ok(await page.locator('#job-62 summary').evaluate(node=>node===document.activeElement));
+    await page.click('#closeQueue');
+    await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views.length===6);
+  }
   // Keep the entire verification hint visible even with a long login in a six-up layout.
   const first = page.locator('article').first();
   const normalTop = (await last('layout')).views[0].top;
@@ -89,7 +92,7 @@ async function run(browser) {
     const help = first.locator('.verification');
     assert.match(await help.innerText(),new RegExp(expected));
     assert.ok(await help.evaluate(node=>node.scrollWidth<=node.clientWidth && node.offsetHeight>0));
-    assert.ok(await first.locator('[data-action=summary]').isDisabled());
+    if (!multi) assert.ok(await first.locator('[data-action=summary]').isDisabled());
     await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views[0].top===
       document.querySelector('.view').getBoundingClientRect().top);
     assert.ok((await last('layout')).views[0].top>normalTop);
@@ -123,66 +126,74 @@ async function run(browser) {
   await page.click('#next');
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['2','0']);
   for (const id of ['2','0']) await send({type:'page',id,epoch:7,secure:true,url:'https://example.test/'});
-  await page.locator('.pick').first().check();
-  await page.locator('.pick').last().check();
-  await page.click('#prepare');
-  const selection = await last('summary');
-  assert.deepEqual(selection.selection,[{id:'2',epoch:7},{id:'0',epoch:7}]);
-  const sources = [{label:'Папич',text:'Example page'},{label:'Серёга',text:'Other page'}];
-  await send({type:'page',id:'0',epoch:8,secure:true,url:'https://changed.test/'});
-  await send({type:'summary',request:selection.request,sources});
-  assert.equal(await page.locator('#queue').isVisible(),false);
-  assert.equal(await page.locator('.pick:checked').count(),1);
-  await page.locator('.pick').last().check();
-  await page.click('#prepare');
-  await send({type:'summary',request:(await last('summary')).request,sources});
-  assert.equal(await page.inputValue('#context'),'Example page');
-  assert.equal((await last('layout')).views.length, 0);
-  await send({type:'jobs',jobs:[],limit:5});
-  assert.equal(await page.inputValue('#limit'),'5');
-  await page.fill('#tasks','task\n'.repeat(33));
-  await page.click('#enqueue');
-  assert.match(await page.innerText('#feedback'),/64/);
-  assert.ok(!(await last('enqueue')));
-  await page.fill('#context','Edited page');
-  await page.fill('#tasks','first\nsecond');
-  assert.equal(await page.innerText('#feedback'),'');
-  await page.click('#enqueue');
-  assert.deepEqual((await last('enqueue')).tasks,['first','second']);
-  assert.deepEqual((await last('enqueue')).sources,[{label:'Папич',text:'Edited page'},sources[1]]);
-  assert.equal(await page.innerText('#total'),'2 × 2 = 4 из 64');
-  await send({type:'jobs',jobs:[{id:'one',state:'running',task:'first'}]});
-  assert.equal(await page.locator('#sources textarea').count(),0);
-  await page.click('#closeQueue');
-  await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views.length===2);
-  assert.match(await page.innerText('#agents'),/1$/);
-  await send({type:'roster',profiles,outstanding:0});
-  assert.equal(await page.innerText('#agents'),'Задачи Codex');
-  await page.click('#agents');
-  const failed = {id:'one',label:'Серёга',state:'failed',task:'first',result:'error'};
-  await send({type:'jobs',jobs:[failed,{id:'two',label:'Папич',state:'queued',task:'first'}]});
-  await page.selectOption('#jobFilter','active');
-  await page.click('#jobs summary');
-  await page.click('#jobs button');
-  assert.equal((await last('cancel')).job,'two');
-  await send({type:'jobs',jobs:[failed,{id:'two',state:'cancelled',task:'first'}]});
-  await page.selectOption('#jobFilter','failed');
-  assert.match(await page.innerText('#jobs summary'),/Серёга/);
-  await page.selectOption('#jobFilter','all');
-  await send({type:'jobs',jobs:[failed]});
-  await page.click('#jobs summary');
-  await page.click('#jobs button');
-  assert.equal((await last('retry')).job,'one');
-  await send({type:'jobs',jobs:[{id:'one',state:'done',task:'first',result:'ok'}]});
-  assert.equal(await page.innerText('#jobs p'),'ok');
-  await page.click('#closeQueue');
-  await page.locator('[data-action=summary]').first().click();
-  const single = await last('summary');
-  assert.deepEqual(single.selection,[{id:'2',epoch:7}]);
-  await send({type:'summary',request:single.request,sources:[sources[0]]});
-  assert.equal(await page.locator('#sources textarea').count(),1);
-  await page.click('#closeQueue');
+  if (!multi) {
+    await page.locator('.pick').first().check();
+    await page.locator('.pick').last().check();
+    await page.click('#prepare');
+    const selection = await last('summary');
+    assert.deepEqual(selection.selection,[{id:'2',epoch:7},{id:'0',epoch:7}]);
+    const sources = [{label:'Папич',text:'Example page'},{label:'Серёга',text:'Other page'}];
+    await send({type:'page',id:'0',epoch:8,secure:true,url:'https://changed.test/'});
+    await send({type:'summary',request:selection.request,sources});
+    assert.equal(await page.locator('#queue').isVisible(),false);
+    assert.equal(await page.locator('.pick:checked').count(),1);
+    await page.locator('.pick').last().check();
+    await page.click('#prepare');
+    await send({type:'summary',request:(await last('summary')).request,sources});
+    assert.equal(await page.inputValue('#context'),'Example page');
+    assert.equal((await last('layout')).views.length, 0);
+    await send({type:'jobs',jobs:[],limit:5});
+    assert.equal(await page.inputValue('#limit'),'5');
+    await page.fill('#tasks','task\n'.repeat(33));
+    await page.click('#enqueue');
+    assert.match(await page.innerText('#feedback'),/64/);
+    assert.ok(!(await last('enqueue')));
+    await page.fill('#context','Edited page');
+    await page.fill('#tasks','first\nsecond');
+    assert.equal(await page.innerText('#feedback'),'');
+    await page.click('#enqueue');
+    assert.deepEqual((await last('enqueue')).tasks,['first','second']);
+    assert.deepEqual((await last('enqueue')).sources,[{label:'Папич',text:'Edited page'},sources[1]]);
+    assert.equal(await page.innerText('#total'),'2 × 2 = 4 из 64');
+    await send({type:'jobs',jobs:[{id:'one',state:'running',task:'first'}]});
+    assert.equal(await page.locator('#sources textarea').count(),0);
+    await page.click('#closeQueue');
+    await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views.length===2);
+    assert.match(await page.innerText('#agents'),/1$/);
+    await send({type:'roster',profiles,outstanding:0});
+    assert.equal(await page.innerText('#agents'),'Задачи Codex');
+    await page.click('#agents');
+    const failed = {id:'one',label:'Серёга',state:'failed',task:'first',result:'error'};
+    await send({type:'jobs',jobs:[failed,{id:'two',label:'Папич',state:'queued',task:'first'}]});
+    await page.selectOption('#jobFilter','active');
+    await page.click('#jobs summary');
+    await page.click('#jobs button');
+    assert.equal((await last('cancel')).job,'two');
+    await send({type:'jobs',jobs:[failed,{id:'two',state:'cancelled',task:'first'}]});
+    await page.selectOption('#jobFilter','failed');
+    assert.match(await page.innerText('#jobs summary'),/Серёга/);
+    await page.selectOption('#jobFilter','all');
+    await send({type:'jobs',jobs:[failed]});
+    await page.click('#jobs summary');
+    await page.click('#jobs button');
+    assert.equal((await last('retry')).job,'one');
+    await send({type:'jobs',jobs:[{id:'one',state:'done',task:'first',result:'ok'}]});
+    assert.equal(await page.innerText('#jobs p'),'ok');
+    await page.click('#closeQueue');
+    await page.locator('[data-action=summary]').first().click();
+    const single = await last('summary');
+    assert.deepEqual(single.selection,[{id:'2',epoch:7}]);
+    await send({type:'summary',request:single.request,sources:[sources[0]]});
+    assert.equal(await page.locator('#sources textarea').count(),1);
+    await page.click('#closeQueue');
+  }
   await require('./profile_search_checks.cjs')(page,assert,profiles,send,last);
+  if (multi) {
+    assert.equal(await page.locator('#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('Multi OK: six desktop sizes, move, restore, profile actions, search, no task controls');
+    return;
+  }
   const fixture = await browser.newPage();
   await fixture.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<main></main>'}));
   await fixture.goto('https://fixture.example/');

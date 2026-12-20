@@ -46,7 +46,7 @@ function save() {
   catch { notice('Не удалось сохранить раскладку'); }
 }
 function layout() {
-  const views = dragged || $('#queue').open ? [] : [...main.children].map(card => {
+  const views = dragged || $('dialog[open]') ? [] : [...main.children].map(card => {
     const {left,top,width,height} = card.querySelector('.view').getBoundingClientRect();
     return {id:card.dataset.id,left,top,width,height};
   });
@@ -209,8 +209,10 @@ function createCard(id) {
   for (const button of card.querySelectorAll('[data-action]')) {
     button.onclick = ()=>action(button.dataset.action,{account:Number(find('select').value)});
   }
+  // @full-only
   find('.pick').onchange = updateSelection;
   find('[data-action=summary]').onclick = ()=>preparePages([id]);
+  // @end-full
   find('select').onchange = ()=>updateCard(id);
   find('.addons').onclick = ()=>action('addons');
   card.onpointerdown = ()=>highlight(id);
@@ -269,11 +271,13 @@ function updateCard(id) {
   button('add').hidden = !page.secure;
   const url = page.url ? new URL(page.url) : null;
   const auth = page.secure && url?.hostname==='auth.openai.com';
+  // @full-only
   const pick = find('.pick');
   pick.setAttribute('aria-label','Выбрать для Codex · '+p.name);
   pick.disabled = button('summary').disabled = !page.secure || auth;
   if (pick.disabled || pick.dataset.epoch!==String(page.epoch)) pick.checked=false;
   pick.dataset.epoch = String(page.epoch);
+  // @end-full
   const verification = find('.verification');
   const help = auth ? verificationHelp(url.pathname) : '';
   if (verification.textContent!==help) verification.textContent = help;
@@ -307,10 +311,14 @@ function render() {
   for (const b of document.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed',+b.dataset.size===count);
   const nodes = visible.map(id=>cards.get(id)||createCard(id));
   if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) main.replaceChildren(...nodes);
+  // @full-only
   for (const card of cards.values()) if (!card.isConnected) card.querySelector('.pick').checked=false;
+  // @end-full
   visible.forEach(updateCard);
+  // @full-only
   relay.refresh();
   updateSelection();
+  // @end-full
   sidebar();
   highlight(active);
   layout();
@@ -356,7 +364,7 @@ filter.onkeydown = event=>{
 };
 document.addEventListener('keydown',event=>{
   if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing ||
-      event.code!=='KeyK' || $('#queue').open || event.target.matches('.rename')) return;
+      event.code!=='KeyK' || $('dialog[open]') || event.target.matches('.rename')) return;
   event.preventDefault();
   if (document.body.classList.contains('collapsed')) $('#sidebar').click();
   filter.focus();
@@ -367,22 +375,36 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
   size=+b.dataset.size;expanded=false;save();render();
 };
 document.addEventListener('keydown',e=>{
-  if ($('#queue').open || e.target.closest('#relayPanel')) return;
+  // @full-only
+  if ($('dialog[open]') || e.target.closest('#relayPanel')) return;
   if (e.key==='Escape'&&!$('#selection').hidden) {resetPages();return;}
+  // @end-full
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
   if (e.ctrlKey&&e.key.toLowerCase()==='l') {e.preventDefault();cards.get(active)?.querySelector('.address').focus();}
   if (e.key==='F2') cards.get(active)?.querySelector('.name').click();
 });
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
+  // @full-only
   if (data.type==='relay') return relay.receive(data);
   if (data.type==='summary') return receivePages(data);
   if (data.type==='jobs'||data.type==='jobsError') return showJobs(data);
+  // @end-full
   if (data.type==='notice') return notice(data.text);
   if (data.type==='focus') return highlight(data.id);
-  if (data.type==='page' && roster.has(data.id)) {pages.set(data.id,data);updateCard(data.id);updateSelection();relay.refresh();return;}
+  if (data.type==='page' && roster.has(data.id)) {
+    pages.set(data.id,data);
+    updateCard(data.id);
+    // @full-only
+    updateSelection();
+    relay.refresh();
+    // @end-full
+    return;
+  }
   if (data.type!=='roster') return;
+  // @full-only
   if (Number.isInteger(data.outstanding)) showCount(data.outstanding);
+  // @end-full
   const snapshot = JSON.stringify(data.profiles);
   if (snapshot===previousRoster) return;
   previousRoster = snapshot;
@@ -396,6 +418,7 @@ bridge.addEventListener('message',({data})=>{
   order = [...new Set([...order.filter(id=>roster.has(id)),...roster.keys()])];
   render();
 });
+// @full-only
 const queue = $('#queue');
 let pending = '', poll, initialLimit = true, jobs = [];
 let sequence = 0, reading;
@@ -583,4 +606,5 @@ $('#enqueue').onclick = ()=>{
   jobsRequest('enqueue',{tasks:lines,limit:Number($('#limit').value),sources:sources.length?sources:null});
 };
 const relay = setupRelay({$,main,pages,roster,send,layout});
+// @end-full
 send({type:'ready'});

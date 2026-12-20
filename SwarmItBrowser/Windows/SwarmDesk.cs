@@ -18,6 +18,7 @@ namespace SwarmIt {
 public class Entry {
     public string id, name, character, proxy, portrait, label, color, color_bg;
 }
+#if !BROWSER_ONLY
 public class Seat {
     public string id, role, service, node;
     public bool open, started;
@@ -28,10 +29,12 @@ public class Layout {
     public string[] styles;
     public string[] custom;
 }
+#endif
 public class Box {
     public string id;
     public double left, top, width, height;
 }
+#if !BROWSER_ONLY
 public class Request : Layout {
     public string type, id, text, what;
     public bool hidden;
@@ -224,6 +227,7 @@ class Room:Form {
         }
     }
 }
+#endif
 
 public class DeskProfile {
     public string id, name, home, character, mascot, state;
@@ -239,6 +243,7 @@ public class DeskCredential {
         return String.IsNullOrEmpty(login)?site:String.IsNullOrEmpty(site)?login:login+" · "+site;
     }
 }
+#if !BROWSER_ONLY
 public class AgentTask {
     public string id,task,state,result,label;
 }
@@ -249,9 +254,15 @@ public class PageSelection {
     public string id;
     public int epoch;
 }
+#endif
 public class DeskResponse {
+#if !BROWSER_ONLY
     public AgentTask[] jobs;
-    public int limit, outstanding;
+#endif
+    public int outstanding;
+#if !BROWSER_ONLY
+    public int limit;
+#endif
     public DeskProfile[] profiles;
     public DeskCredential[] entries;
     public string[] extensions;
@@ -347,9 +358,12 @@ class DeskTab {
     public CoreWebView2Environment Environment;
     public DeskSurface Main, Popup;
     public bool Opening, OpeningPopup;
+#if !BROWSER_ONLY
     public DateTime NextLimitCheck=DateTime.MaxValue;
+#endif
     public DeskSurface Current { get { return Popup??Main; } }
 }
+#if !BROWSER_ONLY
 public class DeskAllowance {
     public int? five, week;
     public bool HasReading {
@@ -360,43 +374,59 @@ public class DeskAllowance {
 public class RelayResult {
     public string state,previous,message,text,error;
 }
+#endif
 public class BoardCommand {
+#if !BROWSER_ONLY
     public string op,previous;
     public Dictionary<string,string> team;
+#endif
     public string type,id,text;
     public long account;
+#if !BROWSER_ONLY
     public string[] tasks;
     public string job;
     public PageText[] sources;
     public PageSelection[] selection;
     public int request;
     public int limit;
+#endif
     public int epoch;
     public double ratio;
     public Box[] views;
 }
 class BrowserWindow:Form {
+#if !BROWSER_ONLY
     const string DefaultHome="https://chatgpt.com/";
     const string UsageUrl="https://chatgpt.com/codex/settings/usage";
+#endif
     const string BoardUrl="https://swarmit.example/board.html";
     readonly DeskBroker broker;
     readonly string sessionRoot;
+#if !BROWSER_ONLY
     readonly string usageScript;
+#endif
     internal readonly Dictionary<string,DeskTab> Profiles=new Dictionary<string,DeskTab>();
     internal readonly WebView2 Shell=new WebView2{Dock=DockStyle.Fill};
     readonly Timer timer=new Timer{Interval=2500};
-    bool pollingRoster, saving, copying, checkingLimits, stopping, ready;
+    bool pollingRoster, saving, copying, stopping, ready;
+#if !BROWSER_ONLY
+    bool checkingLimits;
+#endif
     int rosterVersion;
+#if !BROWSER_ONLY
     DateTime nextLimitProbe=DateTime.MinValue;
+#endif
 
     public BrowserWindow(DeskBroker broker,string sessionRoot,string parsePath){
         this.broker=broker;
         this.sessionRoot=sessionRoot;
+#if !BROWSER_ONLY
         if(File.Exists(parsePath))
             usageScript="(()=>{if(location.origin!=='https://chatgpt.com'||"+
                 "!/^\\/codex\\/settings\\/usage\\/?$/.test(location.pathname)||location.search||location.hash)return null;\n"+
                 File.ReadAllText(parsePath,Encoding.UTF8)+
                 "\nreturn readAllowance(document.body?document.body.innerText.slice(0,100000):'');})()";
+#endif
         Text="SWARM IT  ·  Доска";
         StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",9F);
@@ -439,7 +469,9 @@ class BrowserWindow:Form {
         timer.Tick+=(s,e)=>{
             PollRoster();
             foreach(var tab in Profiles.Values)RefreshCredentials(tab);
+#if !BROWSER_ONLY
             ProbeLimits();
+#endif
         };
         FormClosed+=(s,e)=>{stopping=true;timer.Dispose();};
     }
@@ -460,6 +492,7 @@ class BrowserWindow:Form {
             return;
         }
         if(!ready)return;
+#if !BROWSER_ONLY
         if(command.type=="relay"){
             Relay(command);
             return;
@@ -472,6 +505,7 @@ class BrowserWindow:Form {
             Tasks(command);
             return;
         }
+#endif
         if(command.type=="layout"){
             if(command.views==null||command.views.Length>6)return;
             var ratio=Math.Max(0.5,Math.Min(5,command.ratio));
@@ -518,6 +552,7 @@ class BrowserWindow:Form {
             case "add": AddCredential(tab);break;
         }
     }
+#if !BROWSER_ONLY
     async void Relay(BoardCommand command){
         var result=new RelayResult{error="Диалог изменился. Проверьте адрес и повторите действие."};
         try{
@@ -584,6 +619,7 @@ class BrowserWindow:Form {
             Send(new{type="summary",command.request,error="Не удалось прочитать страницы. Повторите выбор."});
         }
     }
+#endif
     void SetBounds(DeskTab tab,Rectangle area){
         bool wasVisible=tab.Visible;
         tab.Visible=area.Width>=120&&area.Height>=65;
@@ -682,7 +718,11 @@ class BrowserWindow:Form {
     }
     void NavigateHome(DeskTab tab,DeskSurface surface){
         var value=tab.Profile.home;
+#if BROWSER_ONLY
+        if(String.IsNullOrWhiteSpace(value)){surface.View.CoreWebView2.Navigate("about:blank");return;}
+#else
         if(String.IsNullOrWhiteSpace(value))value=DefaultHome;
+#endif
         Uri uri;
         if(PageUri(value,out uri)){surface.View.CoreWebView2.Navigate(uri.AbsoluteUri);return;}
         surface.Notice="У профиля указан недоступный домашний адрес.";
@@ -730,7 +770,9 @@ class BrowserWindow:Form {
             tab.Main=Watch(tab,web);
             web=null;
             tab.Main.View.Visible=true;
+#if !BROWSER_ONLY
             tab.NextLimitCheck=DateTime.UtcNow.AddSeconds(12);
+#endif
             NavigateHome(tab,tab.Main);
         }catch(DeskBrokerException e){
             tab.Error=e.Message;
@@ -744,7 +786,10 @@ class BrowserWindow:Form {
         }
     }
     async Task LoadExtensions(DeskTab tab,CoreWebView2Profile profile){
-        var names=new List<string>{"SWARM IT · Лимиты (встроено)"};
+        var names=new List<string>();
+#if !BROWSER_ONLY
+        names.Add("SWARM IT · Лимиты (встроено)");
+#endif
         // These private WebView2 profiles are managed by the board. Reconcile
         // before navigating so disabled or removed add-ons cannot run on a site.
         var retained=new HashSet<string>();
@@ -945,6 +990,7 @@ class BrowserWindow:Form {
             catch(Exception){Notice("Не удалось сохранить данные входа.");}
         }
     }
+#if !BROWSER_ONLY
     static bool UsagePage(string url){return url==UsageUrl||url==UsageUrl+"/";}
     async void ProbeLimits(){
         var now=DateTime.UtcNow;
@@ -992,6 +1038,7 @@ class BrowserWindow:Form {
             checkingLimits=false;
         }
     }
+#endif
 }
 
 static class Desk {
@@ -999,10 +1046,13 @@ static class Desk {
     static readonly string AppDir=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
     static readonly string Root=Path.Combine(AppDir,"profiles","groups");
     public static readonly string UI=Path.Combine(AppDir,"desk");
+#if !BROWSER_ONLY
     public const string ShellUrl="https://swarmit.example/desk.html";
     const string AtlasUrl="https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first";
     static string FileName=Path.Combine(Root,"seats.json");
+#endif
     static JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8000000,RecursionLimit=20};
+#if !BROWSER_ONLY
     static Dictionary<string,Entry> roster;
     static Dictionary<string,string> images=new Dictionary<string,string>();
     static Dictionary<string,Pane> panels=new Dictionary<string,Pane>();
@@ -1013,6 +1063,7 @@ static class Desk {
     static string detect,atlas;
     static ApplicationContext app;
     static bool ExitingDialog;
+#endif
     public static string Encode(object x){return json.Serialize(x);}
     public static T Decode<T>(string text){return json.Deserialize<T>(text);}
     static string Script(string name){return File.ReadAllText(Path.Combine(UI,name),Encoding.UTF8);}
@@ -1028,6 +1079,7 @@ static class Desk {
             return "data:image/png;base64,"+Convert.ToBase64String(stream.ToArray());
         }
     }
+#if !BROWSER_ONLY
     static string Safe(string s,int n) {
         if(string.IsNullOrEmpty(s))return "";
         return s.Substring(0,Math.Min(n,s.Length));
@@ -1144,6 +1196,7 @@ static class Desk {
         return Uri.TryCreate(raw,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.IsDefaultPort;
     }
     public static void Restrict(WebView2 w) { Restrict(w,Https); }
+#endif
     internal static void Restrict(WebView2 w,Predicate<string> allowed) {
         var core=w.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;
@@ -1152,6 +1205,7 @@ static class Desk {
         core.Settings.IsGeneralAutofillEnabled=false;
         core.NavigationStarting+=(s,e)=>{if(!allowed(e.Uri)&&e.Uri!="about:blank")e.Cancel=true;};
     }
+#if !BROWSER_ONLY
     internal static async Task<WebView2> NewView(Pane p){
         var web=new WebView2{Visible=false,Bounds=p.Place};
         p.Owner.Controls.Add(web);
@@ -1333,6 +1387,7 @@ static class Desk {
             Shutdown();
         }
     }
+#endif
     [STAThread] static void Main(string[] args){
         var broker=DeskBroker.FromEnvironment();
         bool browser=args.Length==1&&args[0]=="--browser";
@@ -1356,6 +1411,7 @@ static class Desk {
                 }
                 return;
             }
+#if !BROWSER_ONLY
             try{
                 detect=Script("observe.js");atlas=Script("atlas.js");
                 roster=Decode<Entry[]>(File.ReadAllText(Path.Combine(Root,"profiles.json"),Encoding.UTF8))
@@ -1374,6 +1430,7 @@ static class Desk {
             }catch(Exception ex){
                 MessageBox.Show("Откройте группы кнопкой «Группы» в менеджере SwarmIt. Проверьте .NET Framework 4.8, WebView2 Runtime и данные групп.\n"+ex.Message,"SwarmIt");
             }
+#endif
         }
     }
 }

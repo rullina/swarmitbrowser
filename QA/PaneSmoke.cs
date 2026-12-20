@@ -91,6 +91,11 @@ namespace SwarmIt {
                     if (await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article select option').length") != "1")
                         throw new Exception("Incorrect login prompt count on board.");
 
+#if BROWSER_ONLY
+                    await WaitForShell(window, "!document.querySelector('#queue,#agents,#bridgeToggle,.pick,.codex,#relayPanel')");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=home]').click()");
+                    await WaitFor(() => firstView.CoreWebView2.Source == "about:blank", "Expected an empty home page.");
+#else
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=summary]').click()");
                     await WaitFor(() => !first.Frame.Visible && !second.Frame.Visible, "Queue did not cover both WebViews.");
                     await WaitForShell(window, "document.querySelector('#limit').value === '4'");
@@ -118,6 +123,7 @@ namespace SwarmIt {
                     await window.Shell.ExecuteScriptAsync("document.querySelector('#closeQueue').click()");
                     await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Could not reopen panels.");
                     await CheckRelay(window,first,second,pages.FullName);
+#endif
                 } finally {
                     window.Close();
                 }
@@ -128,6 +134,7 @@ namespace SwarmIt {
             Console.WriteLine("PASS: side-by-side WebView2, profile extension, expand/restore, isolated state, retained draft, rename and HTTPS credential widget");
         }
 
+#if !BROWSER_ONLY
         // A local virtual host on both isolated test profiles, never a live chat session.
         static async Task CheckRelay(BrowserWindow window,DeskTab first,DeskTab second,string root) {
             var dir=Directory.CreateDirectory(Path.Combine(root,"c"));
@@ -213,11 +220,25 @@ namespace SwarmIt {
             }
         }
 
+#endif
         [STAThread]
         public static int Main() {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             int result = 1;
+#if BROWSER_ONLY
+            using (var first = new Form()) {
+                first.Shown += async (s, e) => {
+                    try {
+                        await CheckTabs(first);
+                        result = 0;
+                    } catch (Exception error) {
+                        Console.Error.WriteLine(error);
+                    } finally { first.Close(); }
+                };
+                Application.Run(first);
+            }
+#else
             using (var first = new Room(0))
             using (var second = new Room(1)) {
                 first.Shown += async (s, e) => {
@@ -236,6 +257,7 @@ namespace SwarmIt {
                 };
                 Application.Run(first);
             }
+#endif
             return result;
         }
     }

@@ -29,6 +29,7 @@ function paint(p) {
   if (p.sub_date) addTag("📅 до " + p.sub_date);
   if (p.note) addTag(p.note);
 
+  // @full-only
   if (p.five != null || p.week != null) {
     $("limits").hidden = false;
     $("fiveVal").textContent = p.five == null ? "—" : p.five + "%";
@@ -36,6 +37,7 @@ function paint(p) {
     $("weekVal").textContent = p.week == null ? "—" : p.week + "%";
     $("weekBar").value = p.week ?? 0;
   }
+  // @end-full
 }
 
 if (typeof POLKA_PROFILE !== "undefined") paint(POLKA_PROFILE);

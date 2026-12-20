@@ -21,11 +21,16 @@ import vault
 from chat_state import PRIORITY
 
 PORT = 38746
+# @full-only
 USAGE_PAGE = "https://chatgpt.com/codex/settings/usage"
+# @end-full
 GITHUB_PAGE = "https://github.com/login"
 TEMPLATE = APP_DIR / "extension"
-EXT_ASSETS = ("watch.js", "worker.js", "parse.js", "badge.js",
-              "chat_status.js", "popup.html", "panel.js", "sidepanel.html",
+EXT_ASSETS = (
+              # @full-only
+              "watch.js", "parse.js", "chat_status.js",
+              # @end-full
+              "worker.js", "badge.js", "popup.html", "panel.js", "sidepanel.html",
               "newtab.html", "newtab.js", "ext.css", "login_totp.js", "site_credentials.js")
 
 
@@ -180,7 +185,9 @@ def write_extension_files(target: Path, row, code: str) -> None:
             (staging / name).write_text(text, encoding="utf8")
         ui = TEMPLATE.parent / "ui"
         shutil.copyfile(ui / "faces.js", staging / "faces.js")
+        # @full-only
         shutil.copyfile(TEMPLATE.parent / "desk" / "prompts.js", staging / "prompts.js")
+        # @end-full
         face = m["id"]
         if face in characters.FILES:
             sizes = characters.FILES[face]
@@ -381,7 +388,10 @@ def handle_site_credentials(store, data, origin):
         return site_credentials(c, profile["id"], scope)
 
 
-ROUTES = {"/snapshot": accept, "/profile": handle_profile, "/chat_status": handle_chat_status,
+ROUTES = {"/profile": handle_profile,
+          # @full-only
+          "/snapshot": accept, "/chat_status": handle_chat_status,
+          # @end-full
           "/login_totp": handle_login_totp, "/site_credentials": handle_site_credentials}
 
 

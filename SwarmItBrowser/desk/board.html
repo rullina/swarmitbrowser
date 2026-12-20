@@ -6,7 +6,9 @@
 <title>SWARM IT · Мета-браузер</title>
 <link rel="icon" href="logo.svg">
 <link rel="stylesheet" href="board.css">
+<!-- @full-only -->
 <script defer src="relay.js"></script>
+<!-- @end-full -->
 <script defer src="board.js"></script>
 </head>
 <body>
@@ -15,12 +17,14 @@
   <button id="sidebar" title="Показать или скрыть профили" data-icon="rail"></button>
   <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
   <h1>Доска</h1>
+  <!-- @full-only -->
   <div id="selection" hidden>
     <button id="prepare"></button>
     <button id="resetPages" data-icon="close" title="Снять выбор страниц"></button>
   </div>
   <button id="bridgeToggle" aria-controls="relayPanel" aria-expanded="false">Мост чатов</button>
   <button id="agents">Задачи Codex</button>
+  <!-- @end-full -->
   <div id="sizes" role="group" aria-label="Панелей на доске">
     <button data-size="1" data-icon="single" title="Один профиль">1</button>
     <button data-size="2" data-icon="split" title="Две панели">2</button>
@@ -33,6 +37,7 @@
     <button id="next" data-icon="right" title="Следующая страница"></button>
   </nav>
 </header>
+<!-- @full-only -->
 <section id="relayPanel" aria-label="Мост чатов" hidden>
   <div id="relaySetup">
     <label>Оркестратор<select id="lead"></select></label>
@@ -73,6 +78,7 @@
     <button id="relayAccept" hidden>Подтвердить смену</button>
   </div>
 </section>
+<!-- @end-full -->
 </div>
 <aside>
   <input id="filter" type="search" placeholder="Поиск профиля" aria-label="Поиск профиля">
@@ -82,6 +88,7 @@
 <footer aria-label="Отдельные окна" hidden></footer>
 <div id="empty">Открываем профили…</div>
 <output hidden></output>
+<!-- @full-only -->
 <dialog id="queue">
   <div class="queue-head"><h2>Задачи Codex</h2><button id="closeQueue" data-icon="close" title="Закрыть"></button></div>
   <p id="instructions">Одна задача на строку. Codex CLI работает в режиме чтения.</p>
@@ -110,6 +117,7 @@
     <div id="jobs"></div>
   </div>
 </dialog>
+<!-- @end-full -->
 <template id="panel">
   <article>
     <div class="bar">
@@ -127,10 +135,12 @@
     </div>
     <div class="access">
       <span class="hint"></span>
+      <!-- @full-only -->
       <div class="codex">
         <input type="checkbox" class="pick" title="Выбрать несколько страниц для Codex">
         <button data-action="summary" title="Прочитать эту страницу для Codex" aria-label="Прочитать эту страницу для Codex">Codex</button>
       </div>
+      <!-- @end-full -->
       <select aria-label="Аккаунт"></select>
       <button data-action="login" data-icon="copy">Логин</button>
       <button data-action="password" data-icon="key">Пароль</button>

@@ -62,3 +62,17 @@ python QA/webview_smoke.py
 В Windows CI `QA/launcher_smoke.py` запускает копию собранного EXE с тестовым `%LOCALAPPDATA%\PolkaProfiles`. Скрипт проверяет перенос базы, файлов браузера и данных групп в `profiles`, сохранность исходных файлов, повторный запуск и запуск WebView2 из нового хранилища.
 
 [Results.txt](Results.txt) относится к исходному архиву 2.1. Текущие результаты доступны во вкладке [Actions](https://github.com/rullina/swarmitbrowser/actions).
+
+## SwarmIt Multi
+
+Из корня репозитория запустите `python QA/browser_checks.py`, затем с установленными зависимостями QA выполните `node QA/board_checks.cjs --browser-only` и `node QA/manager_multi.cjs`. Укажите путь к Chrome в `SWARMIT_TEST_BROWSER`, если не используете браузер Playwright.
+
+На Windows x64 с WebView2 и PyInstaller той же версии, что в CI, выполните по порядку:
+
+```sh
+python QA/webview_smoke.py --browser-only
+python QA/windows_build.py --browser-only
+python QA/launcher_smoke.py --browser-only
+```
+
+`browser_edition.py` заново создаёт `QA/output/browser-source` из списка ресурсов приложения. В Python, JS, HTML и CSS блоки между комментариями `@full-only` и `@end-full` в отдельные строки входят только в полную версию. Вложение запрещено. В копии C# задаётся символ `BROWSER_ONLY`. В дистрибутив Multi попадает только скомпилированный хост. Включайте новые интеграции только в полную версию и добавляйте проверку их отсутствия в Multi.

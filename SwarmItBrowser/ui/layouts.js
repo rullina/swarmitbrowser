@@ -25,8 +25,12 @@ const layoutEditor = (() => {
   }
   function fresh(scope) {
     const profiles = candidates(scope);
+    const cells = profiles.map((p, i) => ({uid:p.id, role:'Окно '+(i+1), desk:0}));
+    // @full-only
+    cells.forEach((cell, i) => cell.role = i ? 'Исполнитель '+i : 'Оркестратор');
+    // @end-full
     return {name:'Рабочая сетка', preset:'auto', targets:[{display:info.displays[0]?.id || 'primary', desktop:'current'}],
-      cells:profiles.map((p, i) => ({uid:p.id, role:i ? 'Исполнитель '+i : 'Оркестратор', desk:0}))};
+      cells};
   }
   function selectPlan(key) {
     lastKey = key;
@@ -62,11 +66,13 @@ const layoutEditor = (() => {
     card.dataset.state = st || 'off';
     card.querySelector('.tile-state').textContent = !p ? 'Недоступен' : !p.running ? 'Закрыт' : meta ? chatLabel(p) : 'Открыт';
     card.querySelector('.tile-open').disabled = !p?.running || !info.available;
+    // @full-only
     const five = p?.usage?.five, week = p?.usage?.week;
     const details = [];
     if (five != null) details.push('5 ч  '+five+'%');
     if (week != null) details.push('нед.  '+week+'%');
     card.querySelector('.tile-usage').textContent = details.join('  ·  ');
+    // @end-full
   }
   function tile(cell, cells, i, cols) {
     const p = byId(cell.uid);
@@ -123,10 +129,10 @@ const layoutEditor = (() => {
       edit(); renderPlan(); el('addProfile').focus();
     },'x'));
     const role = make('input','tile-role');
-    role.placeholder = 'Название роли';
+    role.placeholder = 'Подпись окна';
     role.maxLength = 48;
     role.value = cell.role;
-    role.setAttribute('aria-label','Роль ' + label);
+    role.setAttribute('aria-label','Подпись окна ' + label);
     role.oninput = () => { cell.role=role.value; edit(); };
     const line=make('div','tile-bottom');
     line.append(make('span','tile-state'),make('span','tile-usage'));

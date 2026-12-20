@@ -44,6 +44,7 @@ for _portrait, _sizes in characters.FILES.items():
         _file = f"avatars/{_size}/{_portrait}.png"
         ASSETS["/" + _file] = (_file, "image/png")
 IP_PAGE = proxy_book.IP_PAGE
+CHATGPT_LOGIN = "https://chatgpt.com/auth/login"
 CLOSED = "Сначала закройте все окна этого профиля и дождитесь остановки браузера."
 
 
@@ -372,6 +373,21 @@ class Profiles:
         raw = (raw or "").strip()
         return raw if raw in identity.MASCOT_MAP else ""
 
+    def account_template(self, c, uid):
+        if not isinstance(uid, str) or not re.fullmatch("[0-9a-f]{32}", uid):
+            raise Problem("Выберите шаблон заново.")
+        row = c.execute("SELECT * FROM profiles WHERE id=?", (uid,)).fetchone()
+        if not row or self.alive(row["pid"]):
+            raise Problem("Шаблон недоступен. Закройте его окна и выберите заново.")
+        return row
+
+    def copy_template_credentials(self, c, source, target, site, has_own_login):
+        excluded = vault.normalize_site(site) if has_own_login else ""
+        c.execute("""INSERT INTO credentials(uid,site,site_key,login,password_enc,totp_enc,note,created)
+                     SELECT ?,site,site_key,login,password_enc,totp_enc,note,created
+                     FROM credentials WHERE uid=? AND (?='' OR site_key!=?)""",
+                  (target, source, excluded, excluded))
+
     def save(self, action, data):
         name = field(data, "name", 64, True)
         engine = field(data, "engine", 32, True)
@@ -381,9 +397,13 @@ class Profiles:
         if action == "copy" and (data.get("session") or data.get("copy_creds")):
             raise Problem("Можно скопировать настройки и закладки. Войдите в сайты отдельно.")
         template = action == "create" and data.get("github_template") is True
+        template_id = data.get("account_template_id") or ""
+        if template_id and (template or action != "create"):
+            raise Problem("Шаблон можно применить к новому профилю.")
+        home = CHATGPT_LOGIN if template_id else ("https://github.com/" if template else start_page(field(data, "home", 2048)))
         autofill = 0
         fields = (name, name.casefold(), engine, proxy_address(field(data, "proxy", 300, True)),
-                  ("https://github.com/" if template else start_page(field(data, "home", 2048))),
+                  home,
                   field(data, "collection", 36), field(data, "note", 160))
         req_color = self._valid_color(data.get("color", "") if isinstance(data.get("color", ""), str) else "")
         req_mascot = self._valid_mascot(data.get("mascot", "") if isinstance(data.get("mascot", ""), str) else "")
@@ -439,10 +459,12 @@ class Profiles:
                     init_pass = data.get("init_password", "") if action == "create" else ""
                     if not isinstance(init_pass, str) or len(init_pass) > 512 or bool(init_login) != bool(init_pass):
                         raise Problem("Заполните логин и пароль вместе или оставьте оба поля пустыми.")
-                    if template and init_login:
-                        raise Problem("Добавьте данные входа в отдельную копию шаблона.")
+                    init_site = field(data, "init_site", 200) or ("github.com" if template else "chatgpt.com")
+                    if template_id:
+                        selected_template = self.account_template(c, template_id)
+                        copy_bookmarks(self.folder(selected_template["id"]), target)
+                        self.copy_template_credentials(c, selected_template["id"], uid, init_site, bool(init_login))
                     if init_login:
-                        init_site = field(data, "init_site", 200) or "chatgpt.com"
                         c.execute(
                             "INSERT INTO credentials(uid,site,site_key,login,password_enc,note,created) VALUES(?,?,?,?,?,?,?)",
                             (uid, init_site, vault.normalize_site(init_site), init_login,
@@ -537,8 +559,13 @@ class Profiles:
         site = field(data, "site", 200) or "chatgpt.com"
         sub_default = field(data, "sub_date", 32)
         collection = field(data, "collection", 36)
-        home = start_page(field(data, "home", 2048)) or "https://chatgpt.com/"
+        account_template_id = data.get("account_template_id") or ""
         template_id = data.get("template_id") or ""
+        if account_template_id and template_id:
+            raise Problem("Выберите один шаблон.")
+        chatgpt = vault.normalize_site(site) == "chatgpt.com"
+        home = (CHATGPT_LOGIN if account_template_id else
+                start_page(field(data, "home", 2048)) or (CHATGPT_LOGIN if chatgpt else "https://chatgpt.com/"))
         if data.get("copy_session"):
             raise Problem("Шаблон передаёт только закладки.")
 
@@ -567,7 +594,10 @@ class Profiles:
         try:
             with self.tx() as c:
                 tpl_folder = None
-                if template_id:
+                if account_template_id:
+                    tpl = self.account_template(c, account_template_id)
+                    tpl_folder = self.folder(tpl["id"])
+                elif template_id:
                     if not re.fullmatch("[0-9a-f]{32}", str(template_id)):
                         raise Problem("Неверный шаблон профиля.")
                     tpl = c.execute("SELECT * FROM profiles WHERE id=?", (template_id,)).fetchone()
@@ -616,6 +646,8 @@ class Profiles:
                     created_folders.append(target)
                     if tpl_folder:
                         copy_bookmarks(tpl_folder, target)
+                    if account_template_id:
+                        self.copy_template_credentials(c, account_template_id, uid, site, bool(entry["login"]))
                     if entry["login"] and entry["password"]:
                         tenc = b""
                         if entry["totp"]:

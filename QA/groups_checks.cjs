@@ -50,15 +50,18 @@ async function check(browser) {
   }
   const card = (page, id) => page.locator('article[data-id="' + id + '"]');
   const move = (page, id) => card(page, id).locator('[title^="В группу"]').click();
+  const dragToGroup = (page, id) => card(page, id).locator('.tab').dragTo(page.locator('#groupDrop'));
   await broadcast();
 
   // A first-time dialog was opened for empty seat 2. The other group fills it.
   await left.click('.vacant');
   await left.locator('#body .list button').first().click();
   await left.locator('#body input').first().fill('Сборка 123456');
-  await move(right, 6);
+  await dragToGroup(right, 6);
   await commit(right);
   assert.equal(await card(left, 6).getAttribute('data-slot'), '2');
+  assert.equal(await card(left, 6).locator('.pane').count(), 1);
+  assert.equal(await card(right, 6).count(), 0);
   await left.click('#body .primary');
   await noChange(left);
   assert.equal(await card(left, 6).getAttribute('data-slot'), '2');
@@ -79,7 +82,7 @@ async function check(browser) {
   assert.equal(profiles[1].place, 2);
 
   // In the full group choose a replacement, then change who occupies that seat.
-  await move(right, 7);
+  await dragToGroup(right, 7);
   const target = right.locator('#body .list button').first();
   await card(left, 0).locator('.role').press('Alt+ArrowRight');
   await commit(left);

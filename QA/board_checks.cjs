@@ -17,7 +17,7 @@ async function run(browser) {
     if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/')
       return route.fulfill({contentType:'text/html',body:`<main data-load="${++atlasLoads}">Атлас Live</main>`});
     const name = url.pathname.slice(1);
-    if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','logo.svg'].includes(name))
+    if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','board.svg','logo.svg'].includes(name))
       return route.abort();
     return route.fulfill({path:path.join(app,'desk',name)});
   });
@@ -220,10 +220,14 @@ async function run(browser) {
   await send({type:'roster',profiles});
   const loginPage={type:'page',id:'0',epoch:3,secure:true,url:'https://auth.openai.com/log-in',
     entries:[{login:'first',password:true,id:100,totp:true},{login:'selected',password:true,id:200,totp:true}]};
-  await send(loginPage);
-  assert.equal((await last('showTotp')).account,100);
-  const panel=page.locator('article').first();
+  const panel=page.locator('article[data-id="0"]');
+  const credentials=panel.locator('.credentials'), loginToggle=panel.getByRole('button',{name:'Вход',exact:true});
+  const dismiss=panel.getByRole('button',{name:'Скрыть панель входа'});
   const account=panel.locator('select'), otp=panel.locator('[data-action=totp]');
+  assert.ok(await credentials.isHidden());
+  await send(loginPage);
+  assert.ok(await credentials.isVisible());
+  assert.equal((await last('showTotp')).account,100);
   await account.selectOption('200');
   assert.equal((await last('showTotp')).account,200);
   const code={type:'totp',id:'0',account:200,epoch:3,value:'123456',expires:Math.floor(Date.now()/1000)+25};
@@ -231,10 +235,22 @@ async function run(browser) {
   assert.doesNotMatch(await otp.textContent(),/999999/);
   await send(code);
   assert.match(await otp.textContent(),/123456/);
+  await dismiss.click();
+  assert.ok(await credentials.isHidden());
+  assert.ok(await otp.isHidden());
+  assert.doesNotMatch(await otp.textContent(),/123456/);
+  assert.equal(await loginToggle.getAttribute('aria-expanded'),'false');
+  assert.ok(await loginToggle.evaluate(button=>button===document.activeElement));
+  const totpRequests = await page.evaluate(()=>window.requests.filter(m=>m.type==='showTotp').length);
+  await send(loginPage);
+  assert.ok(await credentials.isHidden());
+  assert.equal(await page.evaluate(()=>window.requests.filter(m=>m.type==='showTotp').length),totpRequests);
+  assert.ok(await page.locator('article[data-id="1"] .credentials').isHidden());
   // NavigationStarting invalidates entries before WebView2 loads the MFA challenge.
   await send({...loginPage,epoch:4,secure:false,loading:true,entries:[]});
   assert.ok(await otp.isHidden());
   await send({...loginPage,epoch:5,url:'https://auth.openai.com/mfa-otp-challenge'});
+  assert.ok(await credentials.isVisible());
   assert.equal(await account.inputValue(),'200');
   assert.deepEqual(await last('showTotp'),{type:'showTotp',id:'0',account:200,epoch:5});
   await send(code);
@@ -245,10 +261,22 @@ async function run(browser) {
   assert.match(await otp.textContent(),/012345/);
   await otp.click();
   assert.deepEqual(await last('totp'),{type:'totp',id:'0',account:200,epoch:5});
-  await send({...loginPage,url:'https://chatgpt.com/',epoch:6,entries:[{login:'first',id:100,password:true}]});
+  const chatPage={...loginPage,url:'https://chatgpt.com/',epoch:6,entries:[{login:'first',id:100,password:true}]};
+  await send(chatPage);
+  assert.ok(await credentials.isHidden());
   assert.equal(await account.inputValue(),'100');
   assert.ok(await otp.isHidden());
   assert.doesNotMatch(await otp.textContent(),/012345/);
+  await loginToggle.click();
+  assert.equal(await loginToggle.getAttribute('aria-expanded'),'true');
+  assert.ok(await credentials.isVisible());
+  await dismiss.click();
+  await send({...chatPage,url:'https://chatgpt.com/c/fixture',epoch:7});
+  assert.ok(await credentials.isHidden());
+  await send({...loginPage,url:'https://github.com/login',epoch:8});
+  assert.ok(await credentials.isVisible());
+  await send({...chatPage,epoch:9});
+  assert.ok(await credentials.isHidden());
   for (const [width,height] of [[2560,1440],[2048,1152],[1706,960],[1920,1080],[1536,864],[1280,720]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -268,7 +296,7 @@ async function run(browser) {
     assert.ok(edge<=width-160);
     const overflow = await page.locator('.bar,.access,header').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className));
     assert.deepEqual(overflow,[]);
-    for (const selector of ['.bar img','[data-action=add] svg']) {
+    for (const selector of ['.bar img','.login-toggle svg']) {
       assert.equal(await page.locator(selector+':visible').count(),6,selector+' missing at '+width);
     }
     if(width===1920)await page.screenshot({path:path.join(output,multi ? 'board-multi.png' : 'board.png')});
@@ -320,8 +348,10 @@ async function run(browser) {
   assert.deepEqual((await last('layout')).views.slice(0,2).map(v=>v.id),['2','0']);
   await page.keyboard.press('Alt+ArrowLeft');
   await send({type:'roster',profiles});
+  await first.locator('.login-toggle').click();
   await page.locator('[data-action=login]').first().click();
   assert.equal((await last('login')).account,100);
+  await page.locator('article[data-id="2"] .login-toggle').click();
   await page.locator('[data-action=add]').nth(2).click();
   assert.equal((await last('add')).id,'2');
   await page.locator('.expand').nth(1).click();

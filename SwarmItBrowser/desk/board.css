@@ -183,6 +183,9 @@ article :is(button:focus-visible,input:focus,select:focus){outline:2px solid #00
 .addons.installed{color:#147550}
 .addons.failed{background:#fff0d9;color:#884700}
 .access{height:32px;gap:5px;padding:0 9px 6px;color:#45454d;font-size:12px}
+.access:where(:has(.credentials[hidden]):has(.hint:empty)){display:none}
+.credentials{display:contents}
+.login-toggle[aria-expanded=true]{color:#005aba;background:#e8f2ff}
 .access button,.access select,.otp-row button{height:24px;min-height:24px;background:#efeff2;padding:0 8px;font-weight:500;flex:none}
 .access button svg{width:14px;height:14px}
 .access select{flex:0 1 auto;min-width:0;max-width:45%;text-overflow:ellipsis;background:transparent;padding-inline:3px}
@@ -205,6 +208,7 @@ article button:active:enabled{background:#cfdef4}
 }
 /* @full-only */
 body:not(.agent) .codex{display:none}
+body.agent .access{display:flex}
 .codex{order:5;flex:none;margin-left:auto;display:flex;align-items:center;background:#efeff2;border-radius:7px}
 .pick{width:14px;height:14px;margin:0 0 0 6px;accent-color:var(--blue);cursor:pointer}
 .codex:has(:checked),.codex:has(:checked) button{background:#e2eeff;color:#005aba}
@@ -217,7 +221,7 @@ body:not(.agent) .codex{display:none}
   .access button{padding:0 5px}
 }
 @container(max-width:420px){
-  .access button:not([data-action=add]) svg{display:none}
+  .access :is([data-action=login],[data-action=password]) svg{display:none}
 }
 @container(max-width:365px){
   .bar [data-action=back]{display:none}
@@ -228,7 +232,7 @@ body:not(.agent) .codex{display:none}
   .bar{padding:0 4px;gap:1px}
   .bar button{padding-inline:2px}
   .access :is([data-action=login],[data-action=password],[data-action=add]){font-size:0;gap:0}
-  .access button:not([data-action=add]) svg{display:block}
+  .access :is([data-action=login],[data-action=password]) svg{display:block}
 }
 @container(max-width:235px){
   .bar{padding:0 2px;gap:0}

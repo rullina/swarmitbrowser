@@ -146,7 +146,8 @@ def main():
         archive = CArchiveReader(str(package / (name + ".exe")))
         assert "orchestrator" not in archive.open_embedded_archive("PYZ.pyz").toc
         assert {file.name for file in (package / "desk").iterdir()} == {
-            "board.html", "board.js", "board.css", "logo.svg"}
+            "board.html", "board.js", "board.css", "board.svg", "logo.svg"}
+        assert (package / "ui" / "board.ico").is_file()
         native = (package / "Windows/SwarmDesk.exe").read_bytes()
         for symbol in (b"ProbeLimits", b"RelayResult", b"ReadPages", b"AtlasMatch", b"AgentTask"):
             assert symbol not in native, symbol

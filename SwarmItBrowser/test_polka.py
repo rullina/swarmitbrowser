@@ -341,6 +341,21 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(self.manager.perform({'action':'open_groups'}),{})
             launch.assert_called_once_with(self.manager,Problem,proxy_address)
 
+    def test_board_and_groups_can_run_together(self):
+        channel = ("http://localhost/desk", "fixture")
+        with patch("rooms.launch") as launch:
+            process = launch.return_value
+            process.poll.return_value = None
+            self.manager.open_workspace(browser_channel=channel)
+            self.manager.agent_enabled = True
+            self.manager.perform({"action": "open_groups"})
+            self.assertTrue(self.manager.agent_enabled)
+            with self.assertRaisesRegex(Problem, "Доска уже открыта"):
+                self.manager.open_workspace(browser_channel=channel)
+            with self.assertRaisesRegex(Problem, "Группы уже открыты"):
+                self.manager.perform({"action": "open_groups"})
+            self.assertEqual(launch.call_count, 2)
+
     def test_layout_geometry(self):
         for preset, count in itertools.product(workspaces.PRESETS,[1,2,3,4,5,6,9,10,30]):
             boxes=workspaces.rectangles((-2560,-120,0,1320),count,preset)

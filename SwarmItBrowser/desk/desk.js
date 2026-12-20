@@ -186,6 +186,20 @@
     node.ondragleave=()=>node.classList.remove('over');
     node.ondrop=e=>{e.preventDefault();swap(byId(dragged),position);};
   }
+  function bindGroupDrop(node,group){
+    node.ondragover=e=>{
+      const profile=byId(dragged);
+      if(!profile||profile.group!==g||group===g)return;
+      e.preventDefault();e.dataTransfer.dropEffect='move';node.classList.add('over');
+    };
+    node.ondragleave=e=>{if(!node.contains(e.relatedTarget))node.classList.remove('over');};
+    node.ondrop=e=>{
+      const profile=byId(dragged);
+      node.classList.remove('over');
+      if(!profile||profile.group!==g||group===g)return;
+      e.preventDefault();dragged='';move(profile);
+    };
+  }
   function switchGroup(i){if(native)return;g=i;atlas=false;zoom='';active='';render();}
   function chooseLayout(){
     show('Расположение чатов');
@@ -430,7 +444,9 @@
     const tab=el('div','tab');
     if(/^#[0-9a-f]{6}$/i.test(p.color_bg))tab.style.setProperty('--character-bg',p.color_bg);
     if(/^#[0-9a-f]{6}$/i.test(p.color))tab.style.setProperty('--character-color',p.color);
-    tab.draggable=true;tab.ondragstart=e=>{dragged=p.id;e.dataTransfer.setData('text/plain','SwarmIt');};
+    tab.draggable=true;tab.ondragstart=e=>{
+      dragged=p.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','SwarmIt');
+    };
     tab.ondragend=()=>{dragged='';document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));};
     bindDrop(a,p.place);
     function identity(label,fn){
@@ -473,6 +489,11 @@
     if(!members().some(p=>p.id===zoom&&p.open))zoom='';
     $('compare').hidden=native;$('privacy').hidden=native;
     $('groups').hidden=native;$('groupName').textContent=native?'Группа '+(g+1):'';
+    if(native){
+      const target=$('groupDrop');
+      target.hidden=false;target.textContent='Перетащить в группу '+(2-g);
+      bindGroupDrop(target,1-g);
+    }
     $('principle').textContent=mode==='chrome'?'Отдельные окна · входы и расширения Chrome сохраняются':'Общая рамка · отдельный вход один раз на профиль';
     document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
     document.querySelectorAll('[data-group]').forEach((b,i)=>{
@@ -560,7 +581,11 @@
   }
   $('atlas').onclick=switchAtlas;$('ownerChat').onclick=toggleOwnerPicker;$('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});
-  document.querySelectorAll('[data-group]').forEach(b=>b.onclick=()=>switchGroup(Number(b.dataset.group)));
+  document.querySelectorAll('[data-group]').forEach(b=>{
+    const group=Number(b.dataset.group);
+    b.onclick=()=>switchGroup(group);
+    bindGroupDrop(b,group);
+  });
   document.addEventListener('keydown',e=>{
     if(modal.open||e.repeat||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||SwarmPrompts.isWriting(e))return;
     if(/^[1-6]$/.test(e.key)){

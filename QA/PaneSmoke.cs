@@ -83,6 +83,17 @@ namespace SwarmIt {
                     if (!first.Extensions.Contains("Fixture addon") || second.Extensions.Contains("Fixture addon"))
                         throw new Exception("Incorrect extension assignment: " + String.Join(", ", first.Extensions));
                     var firstView = first.Main.View;
+#if !BROWSER_ONLY
+                    var groupProfile = new Pane {
+                        Owner = (Room)owner,
+                        Env = await CoreWebView2Environment.CreateAsync(null,
+                            Path.Combine(root, "sessions", first.Profile.id), Desk.ProfileOptions("http://127.0.0.1:1"))
+                    };
+                    using (var groupView = await Desk.NewView(groupProfile)) {
+                        if (groupView.CoreWebView2.BrowserProcessId != firstView.CoreWebView2.BrowserProcessId)
+                            throw new Exception("Board and Groups did not share the profile's WebView2 browser process.");
+                    }
+#endif
                     // Save a local fixture into the disposable test root, never the user's Downloads.
                     var saved = Path.Combine(root, "fixture-download.txt");
                     firstView.CoreWebView2.DownloadStarting += (s,e) => {
@@ -155,6 +166,11 @@ namespace SwarmIt {
                     await Task.Delay(300);
                     if (await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article select option').length") != "1")
                         throw new Exception("Incorrect login prompt count on board.");
+                    await WaitForShell(window, "document.querySelector('.credentials').hidden");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('.login-toggle').click()");
+                    await WaitForShell(window, "!document.querySelector('.credentials').hidden");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('.login-dismiss').click()");
+                    await WaitForShell(window, "document.querySelector('.credentials').hidden");
 
 #if BROWSER_ONLY
                     await WaitForShell(window, "!document.querySelector('#queue,#agents,#bridgeToggle,.pick,.codex,#relayPanel')");

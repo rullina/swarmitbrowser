@@ -307,8 +307,9 @@ class Profiles:
         self.agent_calls = 0
         self.tasks = None
         # @end-full
+        self.board_process = None
         self.groups_process = None
-        self.groups_lock = threading.Lock()
+        self.workspace_lock = threading.Lock()
         with self.tx() as c:
             c.execute("""CREATE TABLE IF NOT EXISTS profiles (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, namekey TEXT UNIQUE NOT NULL,
@@ -871,18 +872,24 @@ class Profiles:
             ],
         }
 
-    def open_workspace(self, **options):
-        with self.groups_lock:
-            if self.groups_process is not None and self.groups_process.poll() is None:
-                raise Problem("Доска или группы уже открыты. Закройте текущее окно для смены режима.")
-            # @full-only
-            # Each new board starts in browser mode. Explicitly submitted jobs
-            # can finish in the manager even after the old window has closed.
-            with self.agent_lock:
-                self.agent_enabled = False
-            # @end-full
-            process = rooms.launch(self, Problem, proxy_address, **options)
-            self.groups_process = process
+    def open_workspace(self, *, browser_channel=None):
+        board = browser_channel is not None
+        with self.workspace_lock:
+            current = self.board_process if board else self.groups_process
+            if current is not None and current.poll() is None:
+                raise Problem("Доска уже открыта." if board else "Группы уже открыты.")
+            if board:
+                # @full-only
+                # Each new board starts in browser mode. Explicitly submitted jobs
+                # can finish in the manager even after the old window has closed.
+                with self.agent_lock:
+                    self.agent_enabled = False
+                # @end-full
+                process = rooms.launch(self, Problem, proxy_address, browser_channel=browser_channel)
+                self.board_process = process
+            else:
+                process = rooms.launch(self, Problem, proxy_address)
+                self.groups_process = process
             threading.Thread(target=process.wait, daemon=True).start()
         return {}
 
@@ -1324,8 +1331,8 @@ def main():
                 with panel.store.tx(write=False) as c:
                     rows = c.execute("""SELECT p.pid FROM profiles p JOIN proxy_book b ON b.address=p.proxy
                                         WHERE p.pid>0 AND length(b.auth_enc)>0""").fetchall()
-                groups = panel.store.groups_process
-                workspace_open = groups is not None and groups.poll() is None
+                workspace_open = any(process is not None and process.poll() is None for process in
+                                     (panel.store.board_process, panel.store.groups_process))
                 uses_relay = panel.store.book.relays.servers and any(
                     panel.store.alive(row["pid"]) for row in rows)
                 # @full-only

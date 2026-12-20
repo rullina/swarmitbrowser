@@ -30,8 +30,18 @@ namespace SwarmIt {
                     await WaitFor(() => window.Profiles.Count == 2, "Roster did not open.");
                     var first = window.Profiles[new string('1', 32)];
                     var second = window.Profiles[new string('2', 32)];
-                    await WaitFor(() => first.Main != null && first.Main.Ready && second.Main != null && second.Main.Ready,
-                        "Board did not open both profiles: " + first.Error + second.Error);
+                    try {
+                        await WaitFor(() => first.Main != null && first.Main.Ready && second.Main != null && second.Main.Ready,
+                            "Board did not open both profiles.");
+                    } catch (TimeoutException) {
+                        foreach (var tab in window.Profiles.Values) {
+                            Console.Error.WriteLine("Panel {0}: {1}, visible={2}, opening={3}, error={4}, page={5}",
+                                tab.Profile.name, tab.Frame.Bounds, tab.Visible, tab.Opening, tab.Error,
+                                tab.Main == null ? "missing" : tab.Main.Notice ?? tab.Main.View.CoreWebView2.Source);
+                        }
+                        Console.Error.WriteLine(await window.Shell.ExecuteScriptAsync("document.body.innerText"));
+                        throw;
+                    }
                     if (!first.Frame.Visible || !second.Frame.Visible || first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))
                         throw new Exception("Panels are hidden or overlap.");
                     if (!first.Extensions.Contains("Fixture addon") || second.Extensions.Contains("Fixture addon"))

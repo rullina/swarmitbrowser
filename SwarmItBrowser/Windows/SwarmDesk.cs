@@ -345,7 +345,7 @@ public class DeskAllowance {
     }
     static bool Valid(int? value){return !value.HasValue||(value.Value>=0&&value.Value<=100);}
 }
-class BoardCommand {
+public class BoardCommand {
     public string type,id,text;
     public long account;
     public int epoch;
@@ -617,7 +617,8 @@ class BrowserWindow:Form {
             NavigateHome(tab,tab.Main);
         }catch(DeskBrokerException e){
             tab.Error=e.Message;
-        }catch(Exception){
+        }catch(Exception ex){
+            Console.Error.WriteLine("OpenTab: {0} ({1:X})",ex.GetType().Name,ex.HResult);
             tab.Error="Профиль не открылся. Проверьте WebView2 и папку профиля.";
         }finally{
             if(web!=null)web.Dispose();

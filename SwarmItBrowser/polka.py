@@ -858,7 +858,7 @@ class Profiles:
         if not isinstance(data, dict):
             raise ValueError()
         action = data.get("action")
-        if action in ("enqueue", "jobs", "retry", "clear"):
+        if action in ("enqueue", "jobs", "retry", "clear", "cancel"):
             try:
                 return self.tasks.request(data)
             except ValueError as exc:

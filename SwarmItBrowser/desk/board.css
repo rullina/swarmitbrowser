@@ -82,9 +82,14 @@ output{position:fixed;top:7px;left:50%;transform:translateX(-50%);background:#22
   .bar{height:36px}
 }
 
-.access [data-action=summary]{order:5;margin-left:auto}
+.codex{order:5;margin-left:auto;display:flex;align-items:center;background:#f1f3f6;border-radius:7px}
+.pick{width:14px;height:14px;margin:0 0 0 6px;accent-color:#246446;cursor:pointer}
+.codex:has(:checked),.codex:has(:checked) button{background:#d9f4e6;color:#18583d}
+#selection{display:flex;align-items:center;background:#202a33;color:#fff;border-radius:8px;padding:0 3px}
+#selection button:hover{background:#435163}
+@media(max-width:1060px){body:has(#selection:not([hidden])) header b,body:has(#selection:not([hidden])) h1{display:none}#selection{margin-left:auto}}
 #agents{background:#fff2c2;padding:0 12px}
-dialog{width:min(720px,92vw);max-height:88vh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 18px 68px #191b2361;color:inherit}
+dialog{width:min(760px,94vw);max-height:88vh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 18px 68px #191b2361;color:inherit}
 dialog::backdrop{background:#25283260}
 dialog h2{margin:0;font-size:18px}
 dialog p{color:#4d5663;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -93,6 +98,23 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 .queue-controls input{border:1px solid #c5cad1;padding:6px;max-width:56px}
 #enqueue{background:var(--accent);padding:4px 16px}
 #clearJobs{margin-left:auto}
+#total{margin-left:auto;color:#495666;font-variant-numeric:tabular-nums}
+#total.excess{color:#a53621}
+#material,#history{border-top:1px solid var(--line);margin:14px 0;padding-top:12px}
+#material p{margin:4px 0 10px}
+#sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:10px}
+#sources label{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#sources textarea{margin-bottom:0;min-height:78px;font-weight:400;white-space:pre-wrap}
+#history{margin-bottom:0}
+#jobFilter{padding:5px;background:#f1f3f6}
+#jobs{max-height:38vh;overflow:auto;scrollbar-width:thin}
+#jobs button{background:white;border:1px solid #dbe0e6}
+#jobs summary span{font-size:12px;font-weight:600;display:inline-block;margin-right:8px;color:#4d5969}
+#jobs [data-state=failed] span{color:#ad341a}
+#jobs [data-state=done] span{color:#146545}
+#jobs [data-state=running] span{color:#235dc0}
+#jobs p:empty{display:none}
+#feedback:not(:empty){margin-top:8px}
 #feedback{color:#a53621}
 #jobs details{margin-top:12px;padding:10px;background:#f3f5f8;border-radius:8px;overflow-wrap:anywhere}
 #jobs summary{cursor:pointer;font-weight:600}

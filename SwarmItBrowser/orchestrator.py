@@ -65,13 +65,33 @@ class TaskQueue:
                         or not isinstance(context, str) or len(context) > 4000
                         or type(limit) is not int or not 1 <= limit <= 8):
                     raise ValueError()
-                if len(self.jobs) + len(lines) > 128:
+                sources = data.get("sources")
+                if sources is None:
+                    sources = [{"label": "", "text": context}]
+                elif (context or not isinstance(sources, list) or not 1 <= len(sources) <= 6
+                      or any(not isinstance(s, dict) or set(s) != {"label", "text"}
+                             or not isinstance(s["label"], str) or not 1 <= len(s["label"].strip()) <= 128
+                             or not isinstance(s["text"], str) or not s["text"].strip() or len(s["text"]) > 4000
+                             for s in sources)):
+                    raise ValueError("Проверьте фрагменты страниц.")
+                count = len(lines) * len(sources)
+                if count > 64:
+                    raise ValueError("За один раз можно запустить не более 64 задач с учётом страниц.")
+                if len(self.jobs) + count > 128:
                     raise ValueError("Очистите завершённые задачи. В списке может быть до 128 задач.")
                 self.limit = limit
                 for task in lines:
-                    key = uuid.uuid4().hex
-                    self.jobs[key] = dict(id=key, task=task.strip(), context=context, state="queued", result="")
-                    self.pending.append(key)
+                    for source in sources:
+                        key = uuid.uuid4().hex
+                        self.jobs[key] = dict(id=key, task=task.strip(), label=source["label"].strip(),
+                                              context=source["text"], state="queued", result="")
+                        self.pending.append(key)
+            elif action == "cancel":
+                job = self.jobs.get(data.get("job"))
+                if not job or job["state"] != "queued":
+                    raise ValueError("Задача уже запущена или завершена.")
+                self.pending.remove(job["id"])
+                job.update(state="cancelled", context="")
             elif action == "retry":
                 job = self.jobs.get(data.get("job"))
                 if not job or job["state"] != "failed":

@@ -240,7 +240,14 @@ public class DeskCredential {
     }
 }
 public class AgentTask {
-    public string id,task,state,result;
+    public string id,task,state,result,label;
+}
+public class PageText {
+    public string label,text;
+}
+public class PageSelection {
+    public string id;
+    public int epoch;
 }
 public class DeskResponse {
     public AgentTask[] jobs;
@@ -354,7 +361,10 @@ public class BoardCommand {
     public string type,id,text;
     public long account;
     public string[] tasks;
-    public string context,job;
+    public string job;
+    public PageText[] sources;
+    public PageSelection[] selection;
+    public int request;
     public int limit;
     public int epoch;
     public double ratio;
@@ -445,7 +455,11 @@ class BrowserWindow:Form {
             return;
         }
         if(!ready)return;
-        if(new[]{"enqueue","jobs","retry","clear"}.Contains(command.type)){
+        if(command.type=="summary"){
+            ReadPages(command);
+            return;
+        }
+        if(new[]{"enqueue","jobs","retry","clear","cancel"}.Contains(command.type)){
             Tasks(command);
             return;
         }
@@ -479,7 +493,6 @@ class BrowserWindow:Form {
         if(!Present(page)||command.epoch!=tab.Epoch)return;
         var core=page.View.CoreWebView2;
         switch(command.type){
-            case "summary": ReadPage(tab,page);break;
             case "back": if(core.CanGoBack)core.GoBack();break;
             case "forward": if(core.CanGoForward)core.GoForward();break;
             case "home": NavigateHome(tab,page);break;
@@ -498,25 +511,41 @@ class BrowserWindow:Form {
     }
     async void Tasks(BoardCommand command){
         try{
-            var response=await broker.Send(new{action=command.type,command.tasks,command.context,command.job,command.limit});
+            var response=await broker.Send(new{action=command.type,command.tasks,command.sources,command.job,command.limit});
             Send(new{type="jobs",response.jobs,response.limit});
         }catch(DeskBrokerException ex){Send(new{type="jobsError",text=ex.Message});}
         catch(Exception){Send(new{type="jobsError",text="Очередь недоступна."});}
     }
-    async void ReadPage(DeskTab tab,DeskSurface page){
+    async Task<PageText> ReadPage(PageSelection pick,string script){
+        DeskTab tab;
+        if(!Profiles.TryGetValue(pick.id,out tab)||!tab.Visible||tab.Epoch!=pick.epoch)return null;
+        var page=tab.Current;
         var source=CredentialSource(page);
-        int epoch=tab.Epoch;
+        if(source==null)return null;
+        var result=Desk.Decode<string>(await page.View.ExecuteScriptAsync(script));
+        if(!SameCredentials(tab,page,pick.epoch,source)||String.IsNullOrWhiteSpace(result)||result.Length>4000)
+            return null;
+        return new PageText{label=tab.Profile.name,text=result};
+    }
+    async void ReadPages(BoardCommand command){
+        var picks=command.selection;
+        if(picks==null||picks.Length<1||picks.Length>6)return;
         try{
-            if(source!=null){
-                var script=File.ReadAllText(Path.Combine(Desk.UI,"summary.js"),Encoding.UTF8);
-                var result=Desk.Decode<string>(await page.View.ExecuteScriptAsync(script));
-                if(SameCredentials(tab,page,epoch,source)&&!String.IsNullOrEmpty(result)){
-                    Send(new{type="summary",text=result});
+            var script=File.ReadAllText(Path.Combine(Desk.UI,"summary.js"),Encoding.UTF8);
+            var sources=await Task.WhenAll(picks.Select(p=>ReadPage(p,script)));
+            for(int i=0;i<picks.Length;i++){
+                DeskTab tab;
+                var pick=picks[i];
+                if(!Profiles.TryGetValue(pick.id,out tab)||!tab.Visible||tab.Epoch!=pick.epoch||sources[i]==null){
+                    var name=tab==null?"Профиль":tab.Profile.name;
+                    Send(new{type="summary",command.request,error=name+" · Проверьте страницу. Формы входа недоступны."});
                     return;
                 }
             }
-        }catch(Exception){}
-        Notice("Текст недоступен. Выберите загруженную HTTPS-страницу вне формы входа.");
+            Send(new{type="summary",command.request,sources});
+        }catch(Exception){
+            Send(new{type="summary",command.request,error="Не удалось прочитать страницы. Повторите выбор."});
+        }
     }
     void SetBounds(DeskTab tab,Rectangle area){
         bool wasVisible=tab.Visible;

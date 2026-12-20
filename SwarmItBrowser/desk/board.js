@@ -195,6 +195,8 @@ function createCard(id) {
   for (const button of card.querySelectorAll('[data-action]')) {
     button.onclick = ()=>action(button.dataset.action,{account:Number(find('select').value)});
   }
+  find('.pick').onchange = updateSelection;
+  find('[data-action=summary]').onclick = ()=>preparePages([id]);
   find('select').onchange = ()=>updateCard(id);
   find('.addons').onclick = ()=>action('addons');
   card.onpointerdown = ()=>highlight(id);
@@ -253,7 +255,11 @@ function updateCard(id) {
   button('add').hidden = !page.secure;
   const url = page.url ? new URL(page.url) : null;
   const auth = page.secure && url?.hostname==='auth.openai.com';
-  button('summary').disabled = !page.secure || auth;
+  const pick = find('.pick');
+  pick.setAttribute('aria-label','Выбрать для Codex · '+p.name);
+  pick.disabled = button('summary').disabled = !page.secure || auth;
+  if (pick.disabled || pick.dataset.epoch!==String(page.epoch)) pick.checked=false;
+  pick.dataset.epoch = String(page.epoch);
   const verification = find('.verification');
   const help = auth ? verificationHelp(url.pathname) : '';
   if (verification.textContent!==help) verification.textContent = help;
@@ -287,7 +293,9 @@ function render() {
   for (const b of document.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed',+b.dataset.size===count);
   const nodes = visible.map(id=>cards.get(id)||createCard(id));
   if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) main.replaceChildren(...nodes);
+  for (const card of cards.values()) if (!card.isConnected) card.querySelector('.pick').checked=false;
   visible.forEach(updateCard);
+  updateSelection();
   sidebar();
   highlight(active);
   layout();
@@ -299,17 +307,18 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
 };
 document.addEventListener('keydown',e=>{
   if ($('#queue').open) return;
+  if (e.key==='Escape'&&!$('#selection').hidden) {resetPages();return;}
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
   if (e.ctrlKey&&e.key.toLowerCase()==='l') {e.preventDefault();cards.get(active)?.querySelector('.address').focus();}
   if (e.key==='F2') cards.get(active)?.querySelector('.name').click();
 });
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
-  if (data.type==='summary') return openQueue(data.text);
+  if (data.type==='summary') return receivePages(data);
   if (data.type==='jobs'||data.type==='jobsError') return showJobs(data);
   if (data.type==='notice') return notice(data.text);
   if (data.type==='focus') return highlight(data.id);
-  if (data.type==='page' && roster.has(data.id)) {pages.set(data.id,data);updateCard(data.id);return;}
+  if (data.type==='page' && roster.has(data.id)) {pages.set(data.id,data);updateCard(data.id);updateSelection();return;}
   if (data.type!=='roster') return;
   if (Number.isInteger(data.outstanding)) showCount(data.outstanding);
   const snapshot = JSON.stringify(data.profiles);
@@ -325,10 +334,46 @@ bridge.addEventListener('message',({data})=>{
   order = [...new Set([...order.filter(id=>roster.has(id)),...roster.keys()])];
   render();
 });
-send({type:'ready'});
-
 const queue = $('#queue');
-let pending = '', poll, initialLimit = true;
+let pending = '', poll, initialLimit = true, jobs = [];
+let sequence = 0, reading;
+function selectedIds() {
+  return [...main.querySelectorAll('.pick:checked')].map(node=>node.closest('article').dataset.id);
+}
+function updateSelection() {
+  const count = selectedIds().length;
+  $('#selection').hidden = !count;
+  $('#prepare').textContent = 'В Codex · '+count;
+}
+function resetPages() {
+  for (const pick of main.querySelectorAll('.pick')) pick.checked=false;
+  updateSelection();
+}
+$('#resetPages').onclick = resetPages;
+$('#prepare').onclick = ()=>preparePages(selectedIds());
+function preparePages(ids) {
+  if (!ids.length || reading || queue.open) return;
+  const selection = ids.map(id=>({id,epoch:pages.get(id).epoch}));
+  const request = ++sequence;
+  const timeout = setTimeout(()=>{
+    reading = null;
+    notice('Страницы не ответили. Повторите выбор.');
+  },10000);
+  reading = {request,selection,timeout};
+  send({type:'summary',request,selection});
+}
+function receivePages(data) {
+  if (!reading || reading.request!==data.request) return;
+  const {selection,timeout} = reading;
+  clearTimeout(timeout);
+  reading = null;
+  if (data.error) return notice(data.error);
+  if (data.sources?.length!==selection.length || selection.some(({id,epoch})=>
+      !cards.get(id)?.isConnected || pages.get(id)?.epoch!==epoch))
+    return notice('Страница изменилась. Повторите выбор.');
+  resetPages();
+  openQueue(data.sources);
+}
 function showCount(count) {
   $('#agents').textContent = count ? 'Задачи Codex · '+count : 'Задачи Codex';
 }
@@ -338,73 +383,141 @@ function jobsRequest(type, extra={}) {
   pending = type;
   clearTimeout(poll);
   $('#enqueue').disabled = true;
-  $('#tasks').readOnly = $('#context').readOnly = type==='enqueue';
+  $('#tasks').readOnly = type==='enqueue';
+  for (const field of $('#sources').querySelectorAll('textarea')) field.readOnly = type==='enqueue';
   send({type,...extra});
 }
-function openQueue(context='') {
-  if (queue.open) return;
-  $('#context').value = context;
-  $('#material').hidden = !context;
+function tasks() {
+  return $('#tasks').value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean);
+}
+function updateTotal() {
+  const lines = tasks().length, count = $('#sources').childElementCount;
+  const total = lines*Math.max(1,count);
+  $('#total').textContent = (count>1 ? lines+' × '+count+' = ' : '') + total+' из 64';
+  $('#total').classList.toggle('excess',total>64);
+}
+$('#tasks').oninput = updateTotal;
+queue.addEventListener('input',()=>$('#feedback').textContent='');
+function setSources(sources) {
+  $('#sources').replaceChildren(...sources.map(({label,text},i)=>{
+    const item = document.createElement('label');
+    item.textContent = item.title = label;
+    const field = document.createElement('textarea');
+    if (!i) field.id = 'context';
+    field.rows = 4;
+    field.maxLength = 4000;
+    field.value = text;
+    field.dataset.label = label;
+    item.append(field);
+    return item;
+  }));
+  $('#material').hidden = !sources.length;
+  updateTotal();
+}
+function openQueue(sources=[]) {
+  if (queue.open || pending==='enqueue') return;
+  if (reading) {clearTimeout(reading.timeout);reading=null;}
+  setSources(sources);
+  $('#jobFilter').value = 'all';
   queue.showModal();
   layout();
   $('#tasks').focus();
+  queue.scrollTop = 0;
   jobsRequest('jobs');
 }
+const states = {queued:'В очереди', running:'В работе', done:'Готово', failed:'Ошибка', cancelled:'Отменено'};
+const unfinished = job=>job.state==='running'||job.state==='queued';
+function renderJobs() {
+  $('#history').hidden = !jobs.length;
+  const filter = $('#jobFilter').value;
+  const list = jobs.filter(job=>filter==='all'||(filter==='active'?unfinished(job):job.state===filter));
+  const container = $('#jobs');
+  const kept = new Set(list.map(job=>job.id));
+  for (const row of [...container.children]) if (!kept.has(row.id)) row.remove();
+  // Preserve expanded results, text selection and keyboard focus during polling.
+  let index = 0;
+  for (const job of list.reverse()) {
+    let row = document.getElementById(job.id);
+    if (!row) {
+      row = document.createElement('details');
+      row.id = job.id;
+    }
+    if (container.children[index]!==row) container.insertBefore(row,container.children[index]||null);
+    index++;
+    if (row.dataset.state===job.state) continue;
+    row.dataset.state = job.state;
+    const title = document.createElement('summary');
+    const badge = document.createElement('span');
+    badge.textContent = states[job.state];
+    title.append(badge,(job.label?job.label+' · ':'')+job.task);
+    const result = document.createElement('p');
+    result.textContent = job.result || '';
+    row.replaceChildren(title,result);
+    if (job.state==='failed'||job.state==='queued') {
+      const button = document.createElement('button');
+      const retry = job.state==='failed';
+      button.textContent = retry?'Повторить':'Отменить';
+      button.onclick = ()=>jobsRequest(retry?'retry':'cancel',{job:job.id});
+      row.append(button);
+    }
+  }
+  if (!list.length) container.textContent = 'Нет задач с таким статусом';
+  else if (container.firstChild?.nodeType===Node.TEXT_NODE) container.firstChild.remove();
+}
+$('#jobFilter').onchange = renderJobs;
 function showJobs(data) {
   const operation = pending;
   pending = '';
   $('#enqueue').disabled = false;
-  $('#tasks').readOnly = $('#context').readOnly = false;
+  $('#tasks').readOnly = false;
+  for (const field of $('#sources').querySelectorAll('textarea')) field.readOnly = false;
   $('#feedback').textContent = data.text || '';
-  if (data.type==='jobsError') return;
+  if (data.type==='jobsError') {
+    if (queue.open && operation!=='jobs') poll = setTimeout(()=>jobsRequest('jobs'),2000);
+    return;
+  }
   if (initialLimit && data.limit) {
     $('#limit').value = data.limit;
     initialLimit = false;
   }
   if (operation==='enqueue') {
     $('#tasks').value = '';
-    $('#context').value = '';
-    $('#material').hidden = true;
+    setSources([]);
+    $('#jobFilter').value = 'all';
   }
-  const states = {queued:'В очереди', running:'В работе', done:'Готово', failed:'Ошибка'};
-  const list = data.jobs || [];
-  const active = list.filter(j=>['running','queued'].includes(j.state)).length;
-  showCount(active);
+  jobs = data.jobs || [];
+  const count = jobs.filter(unfinished).length;
+  showCount(count);
   if (!queue.open) return;
-  const opened = new Set([...queue.querySelectorAll('details[open]')].map(n=>n.id));
-  $('#jobs').replaceChildren(...list.slice().reverse().map(job=>{
-    const row = document.createElement('details');
-    row.id = job.id;
-    row.open = opened.has(job.id);
-    const title = document.createElement('summary');
-    title.textContent = states[job.state]+' · '+job.task;
-    const result = document.createElement('p');
-    result.textContent = job.result;
-    row.append(title,result);
-    if (job.state==='failed') {
-      const retry = document.createElement('button');
-      retry.textContent='Повторить';
-      retry.onclick=()=>jobsRequest('retry',{job:job.id});
-      row.append(retry);
-    }
-    return row;
-  }));
-  if (active) poll = setTimeout(()=>jobsRequest('jobs'),2000);
+  renderJobs();
+  if (count) poll = setTimeout(()=>jobsRequest('jobs'),2000);
 }
 $('#agents').onclick = ()=>openQueue();
 $('#closeQueue').onclick = ()=>queue.close();
 queue.onclose = ()=>{
   clearTimeout(poll);
-  $('#context').value='';
+  setSources([]);
   layout();
 };
 $('#clearJobs').onclick = ()=>jobsRequest('clear');
 $('#enqueue').onclick = ()=>{
-  const tasks = $('#tasks').value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean);
-  if (!tasks.length || tasks.length>64 || tasks.some(t=>t.length>1024)) {
-    $('#feedback').textContent='Введите от 1 до 64 задач, до 1024 символов в строке.';
+  const lines = tasks();
+  const sources = [...$('#sources').querySelectorAll('textarea')].map(field=>({
+    label:field.dataset.label,text:field.value
+  }));
+  if (!lines.length || lines.some(t=>t.length>1024)) {
+    $('#feedback').textContent='Введите задачу. До 1024 символов в строке.';
+    return;
+  }
+  if (lines.length*Math.max(1,sources.length)>64) {
+    $('#feedback').textContent='С учётом страниц можно запустить до 64 задач за раз.';
+    return;
+  }
+  if (sources.some(s=>!s.text.trim())) {
+    $('#feedback').textContent='Проверьте пустые фрагменты страниц.';
     return;
   }
   if (!$('#limit').reportValidity()) return;
-  jobsRequest('enqueue',{tasks,limit:Number($('#limit').value),context:$('#context').value});
+  jobsRequest('enqueue',{tasks:lines,limit:Number($('#limit').value),sources:sources.length?sources:null});
 };
+send({type:'ready'});

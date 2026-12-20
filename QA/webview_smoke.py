@@ -35,6 +35,14 @@ class FixtureBroker(BaseHTTPRequestHandler):
             result = {"profiles": self.server.profiles}
         elif action == "jobs":
             result = {"jobs": [], "limit": 4}
+        elif action == "enqueue":
+            expected = [{"label": "Renamed fixture", "text": "desk-smoke.example\n# Fixture"},
+                        {"label": "Second fixture", "text": "other-smoke.example\n# Other"}]
+            if data.get("sources") != expected or data.get("tasks") != ["fixture task"]:
+                return self.send_body(400, b"{}", "application/json")
+            self.server.checked_batch = True
+            result = {"jobs": [{"id": str(i), "label": s["label"], "state": "done",
+                                "task": "fixture task", "result": "ok"} for i, s in enumerate(expected)], "limit": 4}
         elif action == "extensions":
             result = {"extensions": [self.server.addon] if data["profile_id"] == self.server.profiles[0]["id"] else []}
         elif action == "route":
@@ -88,6 +96,7 @@ def main():
         with ThreadingHTTPServer(("127.0.0.1", 0), FixtureBroker) as broker:
             origin = f"http://127.0.0.1:{broker.server_port}"
             broker.addon = str(addon)
+            broker.checked_batch = False
             broker.key = secrets.token_urlsafe(32)
             broker.profiles = [
                 {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft", "character": ""}
@@ -98,6 +107,8 @@ def main():
             try:
                 env = {**os.environ, "SWARMIT_DESK_KEY": broker.key, "SWARMIT_DESK_URL": origin + "/desk"}
                 subprocess.run([str(app)], cwd=work, env=env, timeout=120, check=True)
+                if not broker.checked_batch:
+                    raise RuntimeError("Missing or mixed board excerpts.")
                 if broker.profiles[0]["name"] != "Renamed fixture":
                     raise RuntimeError("Native workspace did not send the profile rename to the broker.")
             finally:

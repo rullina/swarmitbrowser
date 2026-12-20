@@ -13,6 +13,10 @@
   <button id="sidebar" title="Показать или скрыть профили" data-icon="rail"></button>
   <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
   <h1>Доска</h1>
+  <div id="selection" hidden>
+    <button id="prepare"></button>
+    <button id="resetPages" data-icon="close" title="Снять выбор страниц"></button>
+  </div>
   <button id="agents">Задачи Codex</button>
   <div id="sizes" role="group" aria-label="Панелей на доске">
     <button data-size="1" data-icon="single" title="Один профиль">1</button>
@@ -36,16 +40,31 @@
 <output hidden></output>
 <dialog id="queue">
   <div class="queue-head"><h2>Задачи Codex</h2><button id="closeQueue" data-icon="close" title="Закрыть"></button></div>
-  <p>Одна задача на строку. Агенты работают через локальный Codex CLI в режиме чтения.</p>
+  <p id="instructions">Одна задача на строку. Codex CLI работает в режиме чтения.</p>
   <textarea id="tasks" rows="4" placeholder="Например, составь список открытых вопросов" aria-label="Задачи"></textarea>
-  <label id="material" hidden>Текст для каждой задачи<textarea id="context" rows="5" maxlength="4000"></textarea></label>
+  <section id="material" hidden>
+    <strong>Проверьте текст перед отправкой</strong>
+    <p>Каждая строка запускается отдельно для каждой страницы. Удалите личные данные.</p>
+    <div id="sources"></div>
+  </section>
   <div class="queue-controls">
     <label>Одновременно <input id="limit" type="number" min="1" max="8" value="3" required></label>
-    <button id="clearJobs">Очистить завершённые</button>
+    <span id="total" role="status"></span>
     <button id="enqueue">Запустить</button>
   </div>
   <div id="feedback" role="status"></div>
-  <div id="jobs"></div>
+  <div id="history" hidden>
+    <div class="queue-controls">
+      <strong>Очередь</strong>
+      <select id="jobFilter" aria-label="Статус задачи">
+        <option value="all">Все</option><option value="active">В работе</option>
+        <option value="done">Готово</option><option value="failed">Ошибки</option>
+        <option value="cancelled">Отменены</option>
+      </select>
+      <button id="clearJobs">Очистить завершённые</button>
+    </div>
+    <div id="jobs"></div>
+  </div>
 </dialog>
 <template id="panel">
   <article>
@@ -64,7 +83,10 @@
     </div>
     <div class="access">
       <span class="hint"></span>
-      <button data-action="summary" title="Прочитать текст страницы для Codex" aria-label="Прочитать текст страницы для Codex">Codex</button>
+      <div class="codex">
+        <input type="checkbox" class="pick" title="Выбрать несколько страниц для Codex">
+        <button data-action="summary" title="Прочитать эту страницу для Codex" aria-label="Прочитать эту страницу для Codex">Codex</button>
+      </div>
       <select aria-label="Аккаунт"></select>
       <button data-action="login" data-icon="copy">Логин</button>
       <button data-action="password" data-icon="key">Пароль</button>

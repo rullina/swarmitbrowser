@@ -52,6 +52,41 @@ class BoardJobs(unittest.TestCase):
         self.assertEqual(len(calls), 4)
         self.assertEqual(queue.request(dict(action="clear"))["jobs"], [])
 
+    def test_page_batch_is_atomic_and_context_stays_with_its_job(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        calls = []
+
+        def runner(task, context):
+            calls.append((task, context))
+            release.wait(5)
+            return "ok"
+
+        queue = TaskQueue(runner)
+        sources = [{"label": "One", "text": "A"}, {"label": "Two", "text": "B"}]
+        request = dict(action="enqueue", tasks=["first", "last"], limit=1, sources=sources)
+        for invalid in (dict(tasks=["task"] * 33), dict(context="mixed"), dict(sources=[]),
+                        dict(sources=sources * 4), dict(sources=[sources[0], {"label": "Bad", "text": "  "}])):
+            with self.assertRaises(ValueError):
+                queue.request(dict(request, **invalid))
+        self.assertEqual(queue.outstanding, 0)
+        jobs = queue.request(request)["jobs"]
+        self.assertEqual([j["label"] for j in jobs], ["One", "Two", "One", "Two"])
+        self.assertTrue(all("context" not in j for j in jobs))
+        with self.assertRaises(ValueError):
+            queue.request(dict(action="cancel", job=jobs[0]["id"]))
+        cancelled = queue.request(dict(action="cancel", job=jobs[2]["id"]))["jobs"][2]
+        self.assertEqual(cancelled["state"], "cancelled")
+        self.assertEqual(queue.outstanding, 3)
+        self.assertEqual(queue.jobs[jobs[2]["id"]]["context"], "")
+        release.set()
+        for _ in range(200):
+            if not queue.outstanding:
+                break
+            time.sleep(0.01)
+        self.assertEqual(queue.outstanding, 0)
+        self.assertEqual(calls, [("first", "A"), ("first", "B"), ("last", "B")])
+
     def test_cli_uses_stdin_and_private_work_directory(self):
         def fake(args, **opts):
             self.assertIn("read-only", args)

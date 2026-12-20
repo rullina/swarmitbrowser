@@ -17,6 +17,14 @@ namespace SwarmIt {
             }
         }
 
+        static async Task WaitForShell(BrowserWindow window, string condition) {
+            var deadline = DateTime.UtcNow.AddSeconds(12);
+            while (await window.Shell.ExecuteScriptAsync(condition) != "true") {
+                if (DateTime.UtcNow >= deadline) throw new TimeoutException("Board condition failed: " + condition);
+                await Task.Delay(100);
+            }
+        }
+
         static async Task CheckTabs(Form owner) {
             var broker = DeskBroker.FromEnvironment();
             if (broker == null || Environment.GetEnvironmentVariable("SWARMIT_DESK_KEY") != null ||
@@ -85,17 +93,29 @@ namespace SwarmIt {
 
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=summary]').click()");
                     await WaitFor(() => !first.Frame.Visible && !second.Frame.Visible, "Queue did not cover both WebViews.");
-                    var deadline = DateTime.UtcNow.AddSeconds(10);
-                    while (await window.Shell.ExecuteScriptAsync("document.querySelector('#limit').value === '4'") != "true") {
-                        if (DateTime.UtcNow >= deadline) throw new TimeoutException("Queue did not receive the broker limit.");
-                        await Task.Delay(100);
-                    }
+                    await WaitForShell(window, "document.querySelector('#limit').value === '4'");
                     var preview = await window.Shell.ExecuteScriptAsync("document.querySelector('#context').value");
                     if (Desk.Decode<string>(preview) != "desk-smoke.example\n# Fixture")
                         throw new Exception("Unexpected page excerpt in the Codex preview.");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('#closeQueue').click()");
                     await WaitFor(() => first.Frame.Visible && second.Frame.Visible && first.Entries.Length == 1,
                         "Closing the queue did not restore both views and the sign-in controls.");
+
+                    File.WriteAllText(Path.Combine(pages.FullName, "other.html"),
+                        "<!doctype html><main><h1>Other</h1><textarea>other draft</textarea></main>");
+                    second.Main.View.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                        "other-smoke.example", pages.FullName, CoreWebView2HostResourceAccessKind.Deny);
+                    second.Main.View.CoreWebView2.Navigate("https://other-smoke.example/other.html");
+                    await WaitForShell(window, "document.querySelectorAll('.pick:enabled').length===2");
+                    await window.Shell.ExecuteScriptAsync("document.querySelectorAll('.pick').forEach(el=>el.click());"+
+                        "document.querySelector('#prepare').click()");
+                    await WaitForShell(window, "document.querySelectorAll('#sources textarea').length===2 && "+
+                        "!document.querySelector('#enqueue').disabled");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#tasks').value='fixture task';"+
+                        "document.querySelector('#enqueue').click()");
+                    await WaitForShell(window, "document.querySelectorAll('#jobs details').length===2 && "+
+                        "document.querySelector('#jobs').textContent.includes('Second fixture')");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#closeQueue').click()");
                 } finally {
                     window.Close();
                 }

@@ -74,6 +74,26 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const local = sender.url?.startsWith(chrome.runtime.getURL(""));
   const top = sender.frameId === 0 && Number.isInteger(sender.tab?.id);
   const chat = top && /^https:\/\/(?:chatgpt\.com|auth\.openai\.com)\//.test(sender.url || "");
+  if (message.type === "polka_site_credentials" || message.type === "polka_copy_site_credential") {
+    if (!top || sender.documentLifecycle && sender.documentLifecycle !== "active") return;
+    let page;
+    try { page = new URL(sender.url); } catch { return; }
+    if (page.protocol !== "https:" || page.port || page.username || page.password ||
+        (sender.origin && sender.origin !== page.origin)) return;
+    const paths = Object.hasOwn(POLKA_LOGIN_ROUTES, page.hostname) ? POLKA_LOGIN_ROUTES[page.hostname] : [];
+    const login = paths.find(path => page.pathname === path || page.pathname.startsWith(path + "/"));
+    // Send only the verified origin and, for known sign-in routes, the route prefix.
+    const body = {url: page.origin + (login || "/")};
+    if (message.type === "polka_copy_site_credential") {
+      if (!Number.isSafeInteger(message.id) || message.id <= 0 || !["login", "password"].includes(message.field)) return;
+      Object.assign(body, {id: message.id, field: message.field});
+    }
+    postLocal("/site_credentials", body).then(async response => {
+      if (!response.ok) throw Error();
+      respond({status: "ready", ...(await response.json())});
+    }).catch(() => respond({status: "unavailable"}));
+    return true;
+  }
   if (message.type === "polka_login_totp") {
     if (!chat || sender.documentLifecycle && sender.documentLifecycle !== "active") return;
     let page;

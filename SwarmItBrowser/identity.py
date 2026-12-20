@@ -58,7 +58,7 @@ _CHARACTER_HEX = {
     "К": "#bd8a25",  # Король Папич · золотой
     "Ш": "#53687e",  # Шваб · стальной
     "А": "#40816b",  # Арс · эвкалиптовый
-    "Ф": "#bb4652",  # Файтер · карминовый
+    "Ф": "#bb4652",  # Тайлер · карминовый
     "П": "#327fc1",  # Пашок · синий
     "Т": "#9a723e",  # Тейт · бронзовый
     "Б": "#6364b4",  # Босс · индиго
@@ -101,7 +101,7 @@ CHARACTER_COLORS = {
 
 
 def character_color(character: str, fallback: str = "") -> dict:
-    return CHARACTER_COLORS.get(character[:1].upper()) or color_info(fallback)
+    return CHARACTER_COLORS.get(characters.slot(character).upper()) or color_info(fallback)
 
 
 def mascot_info(mascot_id: str) -> dict:

@@ -7,7 +7,7 @@ import unicodedata
 PORTRAITS = (
     ("Серёга","Серёга","01-serega-pirat"), ("Лизок","Лизок","02-lizok-ssk"),
     ("Король Папич","Папич","03-papich"), ("Шваб","Шваб","04-klaus-schwab"),
-    ("Арс","Арс","05-arsen-markaryan"), ("Файтер","Тайлер","06-tyler"),
+    ("Арс","Арс","05-arsen-markaryan"), ("Тайлер","Тайлер","06-tyler"),
     ("Пашок","Пашок","07-durov"), ("Тейт","Тейт","08-andrew-tate"),
     ("Босс","Босс","09-big-russian-boss"), ("Окси","Окси","10-oxxxymiron"),
     ("Вячеслав","Славик","11-slava-kpss"), ("Ярик","Ярик","12-yarik"),
@@ -27,7 +27,7 @@ EXTRA = "DFGIJL NQRSUVWYZABCEHKMOPTX".replace(" ", "")
 
 def first_free(used, prefer=""):
     """Reserve initials across active and archived profiles alike."""
-    free = [(name, face) for name, face in CAST if name[0] not in used]
+    free = [(name, face) for name, face in CAST if slot(name) not in used]
     if free:
         return next((pair for pair in free if pair[1] == prefer), free[0])
     for name, face in RESERVE:
@@ -41,6 +41,21 @@ def first_free(used, prefer=""):
         if unicodedata.category(letter) == "Lu" and letter not in used:
             return letter + "-бот", "alpaca"
     raise ValueError("Нет свободных букв.")
+
+
+def slot(name):
+    # Keep Tyler's reserved letter distinct from Tate's after the display name change.
+    return "Ф" if name == "Тайлер" else name[:1]
+
+
+def profile_name(name, taken):
+    base = {"Король Папич": "Папич", "Лизок": "Резок"}.get(name, name)
+    candidate = base
+    suffix = 1
+    while candidate.casefold() in taken:
+        suffix += 1
+        candidate = f"{base} {suffix}"
+    return candidate
 
 
 def code(row):

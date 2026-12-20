@@ -60,7 +60,8 @@ class AddedFeatures(unittest.TestCase):
         files={f.name for f in folder.iterdir()}
         self.assertTrue({'manifest.json','local.js','identity.js','worker.js','watch.js','parse.js',
                          'badge.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
-                         'ext.css','faces.js','prompts.js','icon16.png','icon48.png','icon128.png'}.issubset(files))
+                         'ext.css','faces.js','prompts.js','site_credentials.js',
+                         'icon16.png','icon48.png','icon128.png'}.issubset(files))
         binding=json.loads((folder/'local.js').read_text().split(' = ')[1].strip().rstrip(';'))
         manifest=json.loads((folder/'manifest.json').read_text('utf8'))
         self.assertEqual(manifest['permissions'],['storage','sidePanel','clipboardWrite'])
@@ -77,7 +78,8 @@ class AddedFeatures(unittest.TestCase):
         r=self.do(dict(clean,clone_count=15))
         self.assertEqual((r["created"],r["addons_ready"]),(15,0))
         profiles=sorted(self.manager.listing()["profiles"],key=lambda p:p["number"])
-        self.assertEqual([(p["name"],p["mascot"]) for p in profiles],list(characters.CAST[:15]))
+        self.assertEqual([(p["character"],p["mascot"]) for p in profiles],list(characters.CAST[:15]))
+        self.assertEqual([p["name"] for p in profiles[:4]],["Серёга","Резок","Папич","Шваб"])
         self.assertEqual(len({p["mascot"] for p in profiles}),15)
         self.assertEqual([p["character"] for p in profiles[6:8]],["Пашок","Тейт"])
         self.assertEqual([p["badge"] for p in profiles[:2]],["1С","2Л"])
@@ -86,7 +88,7 @@ class AddedFeatures(unittest.TestCase):
         self.do(dict(clean,clone_count=20))
         profiles=Profiles(self.root, {"Chrome":"fake"}).listing()["profiles"]
         self.assertEqual(len({p["number"] for p in profiles}),50)
-        self.assertEqual(len({p["character"][0] for p in profiles}),50)
+        self.assertEqual(len({characters.slot(p["character"]) for p in profiles}),50)
 
     def test_callsigns_are_assigned_once_and_preserved_in_the_extension(self):
         uid=self.do(dict(action="create",name="Работа", engine="Chrome",
@@ -251,7 +253,7 @@ class AddedFeatures(unittest.TestCase):
         profile=usage.handle_profile(self.manager, {"binding":token}, self.origin(uid))
         self.assertEqual(profile["name"],"Main")
         self.assertTrue({"login","password","creds","note","binding"}.isdisjoint(profile))
-        self.assertEqual(set(usage.ROUTES),{"/profile","/chat_status","/snapshot","/login_totp"})
+        self.assertEqual(set(usage.ROUTES),{"/profile","/chat_status","/snapshot","/login_totp","/site_credentials"})
         self.assertEqual(self.do(dict(action="cred_list",id=uid))["credentials"][0]["login"], "demo")
 
     def test_login_code_is_limited_to_bound_chatgpt_sign_in(self):
@@ -357,6 +359,45 @@ class AddedFeatures(unittest.TestCase):
         self.assertTrue(self.get(seed["id"])["archived"])
         self.assertFalse((self.manager.folder(res["id"]) / "Default" / "Cookies").exists())
 
+    def test_github_template_launch_and_tag_defaults(self):
+        self.manager.browsers["Chromium"] = "Fake Chromium"
+        proxy = "http://proxy.example:8080"
+        template = self.do(dict(action="create", name="GitHub seed", engine="Chromium",
+                                github_template=True, proxy=proxy))["id"]
+        self.assertEqual(self.get(template)["tags"], [])
+        self.assertTrue(self.get(template)["github_template"])
+        self.do(dict(self.get(template), action="update", tags=[" Бизнес ", "бизнес", "OSS"]))
+        self.assertEqual(self.get(template)["tags"], ["Бизнес", "OSS"])
+
+        self.do(dict(self.get(template), action="github"))
+        self.assertEqual(self.sim.calls[-1][-1], usage.GITHUB_PAGE)
+        self.assertIn("--user-data-dir=" + str(self.manager.folder(template)), self.sim.calls[-1])
+        self.assertIn("--proxy-server=" + proxy, self.sim.calls[-1])
+        create = dict(action="create", name="Single", engine="Chromium", account_template_id=template)
+        with self.assertRaises(Problem):
+            self.do(create)
+        self.sim.running.clear()
+
+        single = self.get(self.do(create)["id"])
+        self.assertEqual((single["proxy"], single["tags"], single["github_template"]), (proxy, ["Бизнес", "OSS"], 0))
+        batch = self.do(dict(action="bulk_import", engine="Chromium", base_name="SwarmIt",
+                             clone_count=2, account_template_id=template))
+        self.assertEqual([(self.get(uid)["proxy"], self.get(uid)["tags"]) for uid in batch["ids"]],
+                         [(proxy, ["Бизнес", "OSS"])] * 2)
+        self.do(dict(single, action="update", tags=[]))
+        self.assertEqual(self.get(single["id"])["tags"], [])
+        self.assertEqual(self.get(template)["tags"], ["Бизнес", "OSS"])
+        self.assertEqual(next(p for p in self.manager.export_backup()["profiles"] if p["name"] == "GitHub seed")["tags"],
+                         ["Бизнес", "OSS"])
+
+        legacy = self.do(dict(action="create", name="Legacy GitHub", engine="Chromium",
+                              proxy=proxy, home="https://github.com/"))["id"]
+        self.do(dict(self.get(legacy), action="archive"))
+        with self.assertRaises(Problem):
+            self.do(dict(self.get(legacy), action="github"))
+        self.do(dict(self.get(legacy), action="mark_github_template"))
+        self.assertTrue(self.get(legacy)["github_template"])
+
     def test_character_color_keeps_existing_profile_data(self):
         uid = self.create()
         folder = self.manager.folder(uid)
@@ -408,6 +449,7 @@ class AddedFeatures(unittest.TestCase):
         self.assertTrue(migrated["color"].startswith("#"))
         self.assertTrue(migrated["mascot"])
         self.assertEqual((migrated["name"],migrated["character"],migrated["badge"]), ("Old","Серёга","1С"))
+        self.assertEqual((migrated["tags"], migrated["github_template"]), ([], 0))
 
     def test_totp_bulk_import_cooldown_and_backup(self):
         import vault

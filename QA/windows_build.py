@@ -1,13 +1,50 @@
-"""Package the Windows manager with its Python runtime and desktop assets."""
+"""Package the Windows manager, desktop assets, and portable Chromium."""
+import hashlib
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
+import stat
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "SwarmItBrowser"
 OUTPUT = ROOT / "QA" / "output"
+CHROMIUM_VERSION = "159.0.8154.58-1.1"
+CHROMIUM_ARCHIVE = f"ungoogled-chromium_{CHROMIUM_VERSION}_windows_x64"
+CHROMIUM_URL = ("https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/download/"
+                f"{CHROMIUM_VERSION}/{CHROMIUM_ARCHIVE}.zip")
+CHROMIUM_SHA256 = "2d0d7967644adf1c96c668bb998fef14ff631c7cfc6ccd9af451a7dd49326d83"
+
+
+def bundle_chromium(package):
+    with TemporaryDirectory(prefix=".chromium-", dir=package.parent) as directory:
+        staging = Path(directory)
+        download = staging / "chromium.zip"
+        digest = hashlib.sha256()
+        with urlopen(CHROMIUM_URL, timeout=60) as response, download.open("wb") as output:
+            if not response.url.startswith("https://"):
+                raise ValueError("The Chromium archive must be downloaded over HTTPS.")
+            for block in iter(lambda: response.read(1024 * 1024), b""):
+                digest.update(block)
+                output.write(block)
+        if digest.hexdigest() != CHROMIUM_SHA256:
+            raise ValueError("The Chromium archive does not match the pinned SHA-256 digest.")
+        with ZipFile(download) as archive:
+            for item in archive.infolist():
+                path = PurePosixPath(item.filename)
+                if (path.parts[:1] != (CHROMIUM_ARCHIVE,) or ".." in path.parts or
+                        "\\" in item.filename or ":" in item.filename or stat.S_ISLNK(item.external_attr >> 16)):
+                    raise ValueError("The Chromium archive contains an unexpected path.")
+            archive.extractall(staging)
+        browser = staging / CHROMIUM_ARCHIVE
+        if not (browser / "chrome.exe").is_file():
+            raise ValueError("The Chromium archive is missing chrome.exe.")
+        shutil.copy2(ROOT / "QA" / "Chromium-LICENSES.txt", browser / "LICENSES.txt")
+        browser.rename(package / "chromium-win64")
 
 
 def main():
@@ -29,6 +66,7 @@ def main():
     package = dist / "SwarmItBrowser"
     for folder in ("ui", "desk", "extension"):
         shutil.copytree(SOURCE / folder, package / folder)
+    bundle_chromium(package)
     windows = package / "Windows"
     windows.mkdir()
     for name_in in (

@@ -1,9 +1,54 @@
-"""Build a separate test executable and open two Windows forms with disposable data."""
+"""Exercise legacy groups and native profile tabs with disposable Windows browser data."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+import threading
+
+
+class FixtureBroker(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send_body(self, status, body, content_type):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/draft":
+            return self.send_body(200, b"<!doctype html><textarea id='draft'></textarea>", "text/html")
+        self.send_body(404, b"", "text/plain")
+
+    def do_POST(self):
+        if self.path != "/desk" or self.headers.get("X-SwarmIt-Desk") != self.server.key:
+            return self.send_body(403, b"{}", "application/json")
+        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        action = data["action"]
+        if action == "roster":
+            result = {"profiles": self.server.profiles}
+        elif action == "route":
+            result = {"proxy": "http://127.0.0.1:1"}
+        elif action == "rename":
+            profile = self.server.profiles[0]
+            if data["profile_id"] != profile["id"] or data["revision"] != profile["revision"]:
+                return self.send_body(400, b"{}", "application/json")
+            profile.update(name=data["name"], revision=profile["revision"] + 1)
+            result = {key: profile[key] for key in ("name", "revision")}
+        elif action == "credentials":
+            first = data["profile_id"] == self.server.profiles[0]["id"]
+            matched = data["url"] == "https://desk-smoke.example/index.html"
+            account = {"id": 17, "login": "fixture user", "site": "desk-smoke.example", "has_password": 1}
+            result = {"entries": [account] if first and matched else []}
+        else:
+            return self.send_body(400, b"{}", "application/json")
+        self.send_body(200, json.dumps(result).encode(), "application/json")
 
 
 def main():
@@ -27,7 +72,22 @@ def main():
             "/r:Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.WinForms.dll",
             str(src / "SwarmDesk.cs"), str(qa / "PaneSmoke.cs")
         ], cwd=work, timeout=60, check=True)
-        subprocess.run([str(app)], cwd=work, timeout=90, check=True)
+        with ThreadingHTTPServer(("127.0.0.1", 0), FixtureBroker) as broker:
+            origin = f"http://127.0.0.1:{broker.server_port}"
+            broker.key = secrets.token_urlsafe(32)
+            broker.profiles = [
+                {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft", "character": ""}
+                for digit, name in (("1", "First fixture"), ("2", "Second fixture"))
+            ]
+            thread = threading.Thread(target=broker.serve_forever, daemon=True)
+            thread.start()
+            try:
+                env = {**os.environ, "SWARMIT_DESK_KEY": broker.key, "SWARMIT_DESK_URL": origin + "/desk"}
+                subprocess.run([str(app)], cwd=work, env=env, timeout=120, check=True)
+                if broker.profiles[0]["name"] != "Renamed fixture":
+                    raise RuntimeError("Native workspace did not send the profile rename to the broker.")
+            finally:
+                broker.shutdown()
 
 
 if __name__ == "__main__":

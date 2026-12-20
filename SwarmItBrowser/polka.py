@@ -45,6 +45,7 @@ for _portrait, _sizes in characters.FILES.items():
         ASSETS["/" + _file] = (_file, "image/png")
 IP_PAGE = proxy_book.IP_PAGE
 CHATGPT_LOGIN = "https://chatgpt.com/auth/login"
+GITHUB_HOME = "https://github.com/"
 CLOSED = "Сначала закройте все окна этого профиля и дождитесь остановки браузера."
 
 
@@ -68,6 +69,9 @@ def installed() -> dict[str, str]:
                 if folder and (Path(folder) / tail).is_file():
                     result[name] = str(Path(folder) / tail)
                     break
+        chromium = APP_DIR / "chromium-win64" / "chrome.exe"
+        if chromium.is_file():
+            result["Chromium"] = str(chromium)
         cft = portable_cft(os.environ)
         packaged = APP_DIR / "chrome-win64" / "chrome.exe"
         if not cft and packaged.is_file():
@@ -103,11 +107,24 @@ def field(obj, key, size, required=False):
     return val
 
 
+def profile_tags(raw):
+    if not isinstance(raw, list) or len(raw) > 10:
+        raise Problem("Укажите до 10 тегов по 36 символов.")
+    tags = {}
+    for value in raw:
+        tag = field({"tag": value}, "tag", 36)
+        if "," in tag:
+            raise Problem("Разделяйте теги запятыми.")
+        if tag:
+            tags.setdefault(tag.casefold(), tag)
+    return json.dumps(list(tags.values()), ensure_ascii=False)
+
+
 def proxy_address(value: str) -> str:
     """One explicitly selected proxy, with no direct fallback or access data."""
     error = "Введите прокси в формате хост:порт, например proxy.example.com:8080."
     if "@" in value:
-        raise Problem("Уберите данные для входа. Для HTTP и HTTPS их запросит сам браузер.")
+        raise Problem("Укажите адрес отдельно от логина и пароля прокси.")
     m = re.fullmatch(r"(http|https|socks5)://(\[[a-fA-F0-9:.]+\]|[A-Za-z0-9.\-]+):([0-9]{1,5})/?", value, re.I)
     if not m:
         raise Problem(error)
@@ -145,6 +162,8 @@ def browser_args(exe, folder, proxy, home, check=False, extension_dir=None, *, e
     args = [str(exe), "--user-data-dir=" + str(folder), "--profile-directory=Default",
             "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
             "--proxy-server=" + proxy_address(proxy)]
+    if engine == "Edge":
+        args.append("--disable-features=msEdgeFRE")
     # Auto-load profile extension on Chromium / Chrome for Testing (branded Chrome 137+ ignores it)
     if engine in AUTO_ENGINES and extension_dir and Path(extension_dir).is_dir():
         if "," not in str(extension_dir):
@@ -190,14 +209,20 @@ def _migrate_profiles(c):
         ("sub_date", "TEXT DEFAULT ''"),
         ("autofill", "INTEGER DEFAULT 1"),
         ("cooldown_until", "INTEGER DEFAULT 0"),
+        ("github_template", "INTEGER NOT NULL DEFAULT 0"),
+        ("tags", "TEXT NOT NULL DEFAULT '[]'"),
     ]
     for col, ddl in additions:
         if col not in cols:
             c.execute(f"ALTER TABLE profiles ADD COLUMN {col} {ddl}")
     # Backfill number, color, mascot for any legacy rows
-    rows = c.execute("SELECT id, number, color, mascot, character FROM profiles ORDER BY created, rowid").fetchall()
+    legacy_names = not c.execute("SELECT 1 FROM sqlite_master WHERE name='unique_character_slot'").fetchone()
+    if legacy_names:
+        c.execute("DROP INDEX IF EXISTS unique_character_letter")
+    rows = c.execute("SELECT id, number, color, mascot, character, name, namekey FROM profiles ORDER BY created, rowid").fetchall()
     seen = set()
-    initials = {r["character"][0] for r in rows if r["character"]}
+    initials = {characters.slot(r["character"]) for r in rows if r["character"]}
+    names = {r["namekey"] for r in rows}
     max_num = max((r["number"] or 0 for r in rows), default=0)
     used_colors = [r["color"] for r in rows if r["color"]]
     used_mascots = [r["mascot"] for r in rows if r["mascot"]]
@@ -212,9 +237,12 @@ def _migrate_profiles(c):
             changed = True
         seen.add(num)
         nick = r["character"]
+        if nick == "Файтер":
+            nick = "Тайлер"
+            changed = True
         if not nick:
             nick, face = characters.first_free(initials, mas)
-            initials.add(nick[0])
+            initials.add(characters.slot(nick))
             mas = mas or face
             changed = True
         if not col or not mas:
@@ -230,9 +258,16 @@ def _migrate_profiles(c):
         if changed:
             c.execute("UPDATE profiles SET number=?, color=?, mascot=?, character=? WHERE id=?",
                       (num, col, mas, nick, r["id"]))
+        if legacy_names and (r["name"] == f"ChatGPT {num}" or (r["name"] == "Файтер" and nick == "Тайлер")):
+            names.discard(r["namekey"])
+            name = characters.profile_name(nick, names)
+            key = name.casefold()
+            c.execute("UPDATE profiles SET name=?, namekey=?, revision=revision+1 WHERE id=?", (name, key, r["id"]))
+            names.add(key)
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS unique_profile_number ON profiles(number) WHERE number>0")
-    c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unique_character_letter
-                 ON profiles(substr(character,1,1)) WHERE character!=''""")
+    c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unique_character_slot
+                 ON profiles(CASE character WHEN 'Тайлер' THEN 'Ф' ELSE substr(character,1,1) END)
+                 WHERE character!=''""")
 
 
 class Profiles:
@@ -327,6 +362,7 @@ class Profiles:
                 item = dict(p)
                 item.pop("namekey")
                 item.pop("pid")
+                item["tags"] = json.loads(item["tags"])
                 item["badge"] = characters.code(p)
                 item["running"] = p["id"] in alive_ids
                 item["usage"] = readings.get(p["id"], {})
@@ -351,9 +387,10 @@ class Profiles:
                     item["extension_online"] = bool(item["usage"].get("linked") and
                                                     time.monotonic() - self.last_contact.get(p["id"], -1000) <= 95)
                 profiles.append(item)
-        nick, face = characters.first_free({r["character"][0] for r in rows_raw if r["character"]})
+        nick, face = characters.first_free({characters.slot(r["character"]) for r in rows_raw if r["character"]})
         number = max((p["number"] for p in rows_raw), default=0) + 1
-        return dict(next_character=dict(name=nick, mascot=face, number=number),
+        label = characters.profile_name(nick, {p["namekey"] for p in rows_raw})
+        return dict(next_character=dict(name=nick, label=label, mascot=face, number=number),
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
                     proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
                     compact=bool(prefs.get("compact", 1)),
@@ -385,7 +422,7 @@ class Profiles:
                   (target, source, excluded, excluded))
 
     def save(self, action, data):
-        name = field(data, "name", 64, True)
+        name = field(data, "name", 64, action == "update" or "name" in data)
         engine = field(data, "engine", 32, True)
         if engine not in self.browsers:
             raise Problem("Выбранный браузер не установлен.")
@@ -396,11 +433,11 @@ class Profiles:
         template_id = data.get("account_template_id") or ""
         if template_id and (template or action != "create"):
             raise Problem("Шаблон можно применить к новому профилю.")
-        home = CHATGPT_LOGIN if template_id else ("https://github.com/" if template else start_page(field(data, "home", 2048)))
         autofill = 0
-        fields = (name, name.casefold(), engine, proxy_address(field(data, "proxy", 300, True)),
-                  home,
-                  field(data, "collection", 36), field(data, "note", 160))
+        collection = field(data, "collection", 36)
+        note = field(data, "note", 160)
+        proxy = field(data, "proxy", 300)
+        tags = profile_tags(data["tags"]) if "tags" in data else None
         req_color = self._valid_color(data.get("color", "") if isinstance(data.get("color", ""), str) else "")
         req_mascot = self._valid_mascot(data.get("mascot", "") if isinstance(data.get("mascot", ""), str) else "")
         created = None
@@ -408,36 +445,55 @@ class Profiles:
         try:
             with self.tx() as c:
                 src = None if action == "create" else self.resolve(c, data)
-                if src and src["archived"] and action != "copy":
+                if src and src["archived"] and not src["github_template"] and action != "copy":
                     raise Problem("Сначала верните профиль из архива.")
-                proxy_book.register(c, fields[3])
+                selected_template = self.account_template(c, template_id) if template_id else None
+                defaults = selected_template or src
+                if tags is None:
+                    tags = defaults["tags"] if defaults else "[]"
+                if selected_template and not proxy:
+                    proxy = selected_template["proxy"]
+                if not proxy:
+                    raise Problem("Заполните обязательные поля.")
+                proxy = proxy_address(proxy)
+                if template or (action == "update" and src["github_template"]):
+                    home = GITHUB_HOME
+                elif selected_template:
+                    home = CHATGPT_LOGIN
+                else:
+                    home = start_page(field(data, "home", 2048))
+                fields = (name, name.casefold(), engine, proxy, home, collection, note, tags)
+                proxy_book.register(c, proxy)
+                self.book.add_profile_auth(c, proxy, data)
                 if action == "update":
                     if src["launched"] and engine != src["engine"]:
                         raise Problem("Для смены браузера создайте копию профиля.")
                     color = req_color or src["color"] or identity.PALETTE[0]["hex"]
                     mascot = req_mascot or src["mascot"] or identity.MASCOTS[0]["id"]
                     c.execute("""UPDATE profiles SET name=?,namekey=?,engine=?,proxy=?,home=?,collection=?,
-                        note=?,sub_date=?,color=?,mascot=?,autofill=?,revision=revision+1 WHERE id=?""",
+                        note=?,tags=?,sub_date=?,color=?,mascot=?,autofill=?,revision=revision+1 WHERE id=?""",
                               fields + (sub_date, color, mascot, autofill, src["id"]))
                     uid = src["id"]
                 else:
-                    existing = c.execute("SELECT number, color, mascot, character FROM profiles").fetchall()
+                    existing = c.execute("SELECT number, color, mascot, character, namekey FROM profiles").fetchall()
                     num = max((r["number"] or 0 for r in existing), default=0) + 1
                     used_colors = [r["color"] for r in existing if r["color"]]
                     used_mascots = [r["mascot"] for r in existing if r["mascot"]]
-                    used = {r["character"][:1] for r in existing}
+                    used = {characters.slot(r["character"]) for r in existing}
                     nick, face = characters.first_free(used)
+                    if not name:
+                        name = characters.profile_name(nick, {r["namekey"] for r in existing})
+                        fields = (name, name.casefold(), *fields[2:])
                     color = req_color or identity.pick_random(used_colors, used_mascots)[0]
                     mascot = req_mascot or face
                     uid = secrets.token_hex(16)
                     if src and not sub_date and data.get("copy_sub") is True:
                         sub_date = src["sub_date"] or ""
-                    c.execute("""INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,created,
-                                 number,color,mascot,sub_date,autofill,character)
-                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                              (uid,) + fields + (time.time_ns() // 1_000_000, num, color, mascot, sub_date, autofill, nick))
-                    if template:
-                        c.execute("UPDATE profiles SET archived=1 WHERE id=?", (uid,))
+                    c.execute("""INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,tags,created,
+                                 number,color,mascot,sub_date,autofill,character,archived,github_template)
+                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                              (uid,) + fields + (time.time_ns() // 1_000_000, num, color, mascot, sub_date, autofill,
+                                                 nick, int(template), int(template)))
                     target = self.folder(uid)
                     target.mkdir(mode=0o700)
                     created = target
@@ -449,8 +505,7 @@ class Profiles:
                     if not isinstance(init_pass, str) or len(init_pass) > 512 or bool(init_login) != bool(init_pass):
                         raise Problem("Заполните логин и пароль вместе или оставьте оба поля пустыми.")
                     init_site = field(data, "init_site", 200) or ("github.com" if template else "chatgpt.com")
-                    if template_id:
-                        selected_template = self.account_template(c, template_id)
+                    if selected_template:
                         copy_bookmarks(self.folder(selected_template["id"]), target)
                         self.copy_template_credentials(c, selected_template["id"], uid, init_site, bool(init_login))
                     if init_login:
@@ -474,7 +529,7 @@ class Profiles:
     def run(self, payload, check, link=None):
         with self.tx() as c:
             p = self.resolve(c, payload, allow_running=bool(link))
-            if p["archived"]:
+            if p["archived"] and not (p["github_template"] and link == usage.GITHUB_PAGE):
                 raise Problem("Сначала верните профиль из архива.")
             exe = self.browsers.get(p["engine"])
             if not exe:
@@ -492,7 +547,7 @@ class Profiles:
                                                    p["mascot"], p["character"][:1])
                 except OSError:
                     raise Problem("Не удалось обновить настройки Chrome. Проверьте блокировку, Preferences и Local State.") from None
-                if self.receiver and p["engine"] in AUTO_ENGINES:
+                if not p["github_template"] and self.receiver and p["engine"] in AUTO_ENGINES:
                     link_info = c.execute("SELECT disabled,reload FROM readings WHERE uid=?", (p["id"],)).fetchone()
                     if not link_info or not link_info["disabled"]:
                         addon_dir = usage.prepare(self, c, p["id"], bool(link_info and link_info["reload"]))
@@ -537,19 +592,19 @@ class Profiles:
         return dict(login=login, password=password, totp=totp, note="", sub_date=sub_date)
 
     def bulk_import(self, data):
-        base_name = field(data, "base_name", 48, True)
         engine = field(data, "engine", 32, True)
         if engine not in self.browsers:
             raise Problem("Выбранный браузер не установлен.")
+        account_template_id = data.get("account_template_id") or ""
         raw_proxies = data.get("proxies") or []
-        if not isinstance(raw_proxies, list) or not raw_proxies:
+        if not isinstance(raw_proxies, list) or (not raw_proxies and not account_template_id):
             raise Problem("Выберите хотя бы один прокси для завоза.")
         proxies = [proxy_address(str(px).strip()) for px in raw_proxies[:50]]
         site = field(data, "site", 200) or "chatgpt.com"
         sub_default = field(data, "sub_date", 32)
         collection = field(data, "collection", 36)
-        account_template_id = data.get("account_template_id") or ""
         template_id = data.get("template_id") or ""
+        tags = profile_tags(data["tags"]) if "tags" in data else None
         if account_template_id and template_id:
             raise Problem("Выберите один шаблон.")
         chatgpt = vault.normalize_site(site) == "chatgpt.com"
@@ -583,9 +638,12 @@ class Profiles:
         try:
             with self.tx() as c:
                 tpl_folder = None
+                tpl = None
                 if account_template_id:
                     tpl = self.account_template(c, account_template_id)
                     tpl_folder = self.folder(tpl["id"])
+                    if not proxies:
+                        proxies = [tpl["proxy"]]
                 elif template_id:
                     if not re.fullmatch("[0-9a-f]{32}", str(template_id)):
                         raise Problem("Неверный шаблон профиля.")
@@ -595,6 +653,8 @@ class Profiles:
                     if tpl["archived"] or self.alive(tpl["pid"]):
                         raise Problem("Сначала закройте профиль-шаблон и убедитесь, что он не в архиве.")
                     tpl_folder = self.folder(tpl["id"])
+                if tags is None:
+                    tags = tpl["tags"] if tpl else "[]"
                 for px in proxies:
                     proxy_book.register(c, px)
 
@@ -603,17 +663,13 @@ class Profiles:
                 used_c = [r["color"] for r in existing if r["color"]]
                 used_m = [r["mascot"] for r in existing if r["mascot"]]
                 taken_keys = {r["namekey"] for r in existing}
-                used = {r["character"][:1] for r in existing}
+                used = {characters.slot(r["character"]) for r in existing}
 
                 for idx, entry in enumerate(entries):
                     num += 1
                     nick, mas = characters.first_free(used)
-                    used.add(nick[0])
-                    candidate = nick if data.get("character_names") is True else f"{base_name} {num}"
-                    suffix = 1
-                    while candidate.casefold() in taken_keys:
-                        suffix += 1
-                        candidate = f"{base_name} {num}_{suffix}"
+                    used.add(characters.slot(nick))
+                    candidate = characters.profile_name(nick, taken_keys)
                     taken_keys.add(candidate.casefold())
 
                     col, _ = identity.pick_random(used_c, used_m)
@@ -624,11 +680,11 @@ class Profiles:
                     sd = entry["sub_date"] or sub_default
                     note = ""
                     c.execute(
-                        """INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,created,
+                        """INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,tags,created,
                            number,color,mascot,sub_date,autofill,character)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)""",
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)""",
                         (uid, candidate[:64], candidate[:64].casefold(), engine, px, home, collection,
-                         note[:160], time.time_ns() // 1_000_000, num, col, mas, sd, nick),
+                         note[:160], tags, time.time_ns() // 1_000_000, num, col, mas, sd, nick),
                     )
                     target = self.folder(uid)
                     target.mkdir(mode=0o700)
@@ -771,6 +827,7 @@ class Profiles:
                     "proxy": p["proxy"],
                     "sub_date": p["sub_date"],
                     "collection": p["collection"],
+                    "tags": p["tags"],
                     "mascot": p["mascot"],
                     "color": p["color"],
                     "five": p["usage"].get("five"),
@@ -780,18 +837,70 @@ class Profiles:
             ],
         }
 
+    def open_workspace(self, **options):
+        with self.groups_lock:
+            if self.groups_process is not None and self.groups_process.poll() is None:
+                raise Problem("Вкладки или группы уже открыты. Закройте текущее окно для смены режима.")
+            process = rooms.launch(self, Problem, proxy_address, **options)
+            self.groups_process = process
+            threading.Thread(target=process.wait, daemon=True).start()
+        return {}
+
+    def browser_request(self, data):
+        if not isinstance(data, dict):
+            raise ValueError()
+        action = data.get("action")
+        if action == "roster":
+            with self.tx(write=False) as c:
+                rows = c.execute("""SELECT id,name,revision,home,character FROM profiles
+                                    WHERE archived=0 ORDER BY number""")
+                return {"profiles": [dict(row) for row in rows]}
+        uid = field(data, "profile_id", 32, True)
+        if not re.fullmatch("[a-f0-9]{32}", uid):
+            raise ValueError()
+        with self.tx(write=action in ("rename", "limits")) as c:
+            profile = c.execute("SELECT * FROM profiles WHERE id=? AND archived=0", (uid,)).fetchone()
+            if not profile:
+                raise Problem("Профиль недоступен. Обновите вкладки.")
+            if action == "route":
+                return {"proxy": self.book.route(c, profile["proxy"])}
+            if action == "limits":
+                five, week = usage.validate(data)
+                if five is None and week is None:
+                    raise ValueError()
+                c.execute("""INSERT INTO readings(uid,five,week,stamp,source) VALUES(?,?,?,?,'webview')
+                             ON CONFLICT(uid) DO UPDATE SET five=excluded.five,week=excluded.week,
+                             stamp=excluded.stamp,source=excluded.source""", (uid, five, week, int(time.time())))
+                return {}
+            if action == "credentials":
+                if ("id" in data) != ("field" in data):
+                    raise ValueError()
+                try:
+                    payload = {key: value for key, value in data.items() if key not in ("action", "profile_id")}
+                    return usage.site_credentials(c, uid, payload)
+                except OSError as exc:
+                    raise Problem(str(exc)) from None
+            if action != "rename":
+                raise ValueError()
+            if type(data.get("revision")) is not int or data["revision"] != profile["revision"]:
+                raise Problem("Профиль уже изменился. Повторите переименование.")
+            name = field(data, "name", 64, True)
+            if name == profile["name"]:
+                return {"name": name, "revision": profile["revision"]}
+            if c.execute("SELECT 1 FROM profiles WHERE id<>? AND namekey=?", (uid, name.casefold())).fetchone():
+                raise Problem("Такое имя уже есть. Проверьте также архив.")
+            revision = profile["revision"] + 1
+            c.execute("UPDATE profiles SET name=?,namekey=?,revision=? WHERE id=?",
+                      (name, name.casefold(), revision, uid))
+        usage.sync_extension_if_exists(self, uid)
+        return {"name": name, "revision": revision}
+
     def perform(self, data):
         if not isinstance(data, dict):
             raise Problem("Неверная команда.")
         action = data.get("action")
         if action == "open_groups":
-            with self.groups_lock:
-                if self.groups_process is not None and self.groups_process.poll() is None:
-                    raise Problem("Группы уже открыты.")
-                process = rooms.launch(self, Problem, proxy_address)
-                self.groups_process = process
-                threading.Thread(target=process.wait, daemon=True).start()
-            return {}
+            return self.open_workspace()
         if action in ("proxy_new", "proxy_update", "proxy_remove", "proxy_test"):
             return self.book.perform(action, data)
         if action in ("usage_save", "usage_setup", "usage_off"):
@@ -892,9 +1001,17 @@ class Profiles:
         if action in ("archive", "restore"):
             with self.tx() as c:
                 row = self.resolve(c, data)
-                c.execute("UPDATE profiles SET archived=?,revision=revision+1 WHERE id=?",
-                          (int(action == "archive"), row["id"]))
+                archived = int(action == "archive")
+                c.execute("UPDATE profiles SET archived=?,github_template=?,revision=revision+1 WHERE id=?",
+                          (archived, archived and row["github_template"], row["id"]))
             self.chats.forget(row["id"])
+            return {}
+        if action == "mark_github_template":
+            with self.tx() as c:
+                row = self.resolve(c, data)
+                if not row["archived"] or row["home"] != GITHUB_HOME:
+                    raise Problem("Выберите архивный профиль со стартовой страницей GitHub.")
+                c.execute("UPDATE profiles SET github_template=1,revision=revision+1 WHERE id=?", (row["id"],))
             return {}
         if action == "delete":
             with self.tx() as c:
@@ -950,6 +1067,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, (UI / file).read_bytes(), mime)
 
     def do_POST(self):
+        if self.path == "/desk":
+            return self.do_desk()
         if (self.path != "/local" or self.headers.get_all("Host") != [self.server.host]
                 or self.headers.get_all("Origin") != [self.server.origin]
                 or "Transfer-Encoding" in self.headers
@@ -964,13 +1083,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(413)
             payload = json.loads(self.rfile.read(size).decode("utf-8"))
             self.server.last = time.monotonic()
-            result = self.server.store.perform(payload)
+            if isinstance(payload, dict) and payload.get("action") == "open_browser":
+                result = self.server.store.open_workspace(
+                    browser_channel=(self.server.origin + "/desk", self.server.desk_key))
+            else:
+                result = self.server.store.perform(payload)
         except Problem as e:
             return self.reply(400, {"error": str(e)})
         except (ValueError, RecursionError):
             return self.reply(400, {"error": "Не удалось прочитать данные."})
         except (OSError, sqlite3.Error):
             return self.reply(500, {"error": "Не удалось выполнить действие. Проверьте браузер, доступ к папке и место на диске."})
+        self.reply(200, result)
+
+    def do_desk(self):
+        if (self.headers.get_all("Host") != [self.server.host]
+                or "Origin" in self.headers or "Transfer-Encoding" in self.headers
+                or any(len(self.headers.get_all(key, [])) != 1
+                       for key in ("Content-Type", "Content-Length", "X-SwarmIt-Desk"))
+                or self.headers.get_content_type() != "application/json"
+                or not secrets.compare_digest(self.headers["X-SwarmIt-Desk"].encode(), self.server.desk_key.encode())):
+            return self.reply(403)
+        try:
+            size = int(self.headers["Content-Length"])
+            if not 0 < size <= 4096:
+                return self.reply(413)
+            payload = json.loads(self.rfile.read(size).decode("utf-8"))
+            result = self.server.store.browser_request(payload)
+        except Problem as exc:
+            return self.reply(400, {"error": str(exc)})
+        except (ValueError, RecursionError):
+            return self.reply(400, {"error": "Действие недоступно для этой вкладки."})
+        except (OSError, sqlite3.Error):
+            return self.reply(500, {"error": "Нет доступа к данным профиля."})
         self.reply(200, result)
 
 
@@ -983,6 +1128,7 @@ class Panel(ThreadingHTTPServer):
         self.host = "127.0.0.1:" + str(self.server_port)
         self.origin = "http://" + self.host
         self.key = secrets.token_urlsafe(32)
+        self.desk_key = secrets.token_urlsafe(32)
         self.last = time.monotonic()
         self.timeout = 1
 
@@ -1010,9 +1156,13 @@ def main():
             stack.callback(receiver.shutdown)
         url = panel.origin + "/#" + panel.key
         # This separate window is for managing profiles only. It opens no remote site.
-        proc = start_process([next(iter(browsers.values())), "--user-data-dir=" + str(root / "panel"),
-                              "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
-                              "--app=" + url, "--window-size=1280,820"])
+        engine, executable = next(iter(browsers.items()))
+        args = [executable, "--user-data-dir=" + str(root / "panel"),
+                "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+                "--app=" + url, "--window-size=1280,820"]
+        if engine == "Edge":
+            args.append("--disable-features=msEdgeFRE")
+        proc = start_process(args)
         threading.Thread(target=proc.wait, daemon=True).start()
         # Start fail-safe Windows taskbar live-status overlay watcher
         watcher = taskbar.TaskbarWatcher(panel.store, pid=proc.pid)
@@ -1026,10 +1176,10 @@ def main():
                     rows = c.execute("""SELECT p.pid FROM profiles p JOIN proxy_book b ON b.address=p.proxy
                                         WHERE p.pid>0 AND length(b.auth_enc)>0""").fetchall()
                 groups = panel.store.groups_process
-                uses_relay = panel.store.book.relays.servers and (
-                    (groups is not None and groups.poll() is None) or
-                    any(panel.store.alive(row["pid"]) for row in rows))
-                if not uses_relay:
+                workspace_open = groups is not None and groups.poll() is None
+                uses_relay = panel.store.book.relays.servers and any(
+                    panel.store.alive(row["pid"]) for row in rows)
+                if not workspace_open and not uses_relay:
                     break
             panel.handle_request()
 

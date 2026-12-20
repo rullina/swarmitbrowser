@@ -40,7 +40,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       PYTHONUTF8: '1'
       PYTHONDONTWRITEBYTECODE: '1'
@@ -84,7 +84,7 @@ jobs:
           $env:SWARMIT_TEST_BROWSER = python -c "import sys; sys.path.insert(0, 'SwarmItBrowser'); import polka; print(polka.installed()['Chrome'])"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python QA/atlas_match.py --browser
-      - name: Build and start the Windows EXE
+      - name: Build and start the Windows package with portable Chromium
         run: |
           python -m pip install pyinstaller==6.22.3
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

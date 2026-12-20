@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "SwarmIt · Лимиты",
-  "version": "2.1.1",
-  "description": "Статусы чатов, позывной и копирование кода 2FA на странице входа ChatGPT.",
+  "version": "2.1.2",
+  "description": "Статусы чатов, позывной, данные входа для текущего сайта и код 2FA ChatGPT.",
   "permissions": [
     "storage",
     "sidePanel",
@@ -34,6 +34,11 @@
     "newtab": "newtab.html"
   },
   "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "run_at": "document_idle",
+      "js": ["login_routes.js", "site_credentials.js"]
+    },
     {
       "matches": [
         "https://chatgpt.com/*"
@@ -73,7 +78,6 @@
       ],
       "run_at": "document_idle",
       "js": [
-        "login_routes.js",
         "login_totp.js"
       ]
     }

@@ -54,7 +54,9 @@ function layout() {
   const key = JSON.stringify(body);
   if (lastLayout !== key) { lastLayout = key; send(body); }
 }
-new ResizeObserver(layout).observe(main);
+// The native views must also follow changes inside a fixed-size card.
+const viewSizes = new ResizeObserver(layout);
+viewSizes.observe(main);
 window.addEventListener('resize',layout);
 function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
 function person(p, dock) {
@@ -92,6 +94,7 @@ function sidebar() {
     const separate = document.createElement('button');
     separate.append(icon('outside'));
     separate.title = p.running ? 'Перейти к отдельному окну' : 'Открыть отдельно · сеанс обычного браузера';
+    separate.setAttribute('aria-label',separate.title+' · '+p.name);
     separate.onclick = ()=>external(p);
     row.append(person(p,false),separate);
     return row;
@@ -152,7 +155,8 @@ function draggable(node,id,handle=node) {
     const offset = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[event.key];
     if (!event.altKey || !offset) return;
     event.preventDefault();
-    move(id,order[order.indexOf(id)+offset]);
+    const items = handle===node ? order : rows;
+    move(id,items[items.indexOf(id)+offset]);
     cards.get(id)?.querySelector('.handle').focus();
   };
 }
@@ -194,6 +198,7 @@ function createCard(id) {
   find('select').onchange = ()=>updateCard(id);
   find('.addons').onclick = ()=>action('addons');
   card.onpointerdown = ()=>highlight(id);
+  viewSizes.observe(find('.view'));
   cards.set(id,card);
   return card;
 }
@@ -202,6 +207,15 @@ function highlight(id) {
   active = id;
   for (const card of main.children) card.classList.toggle('active',card.dataset.id===id);
   for (const item of document.querySelectorAll('.person')) item.setAttribute('aria-current',item.dataset.id===id);
+}
+function verificationHelp(path) {
+  if (/^\/(u\/)?email-verification(\/|$)/i.test(path))
+    return 'Код из письма · проверьте почту этого аккаунта';
+  if (/^\/(u\/)?mfa[-/]otp[-/]challenge(\/|$)/i.test(path))
+    return '2FA · откройте приложение-аутентификатор';
+  if (/^\/(u\/)?mfa([-\/]|$)/i.test(path))
+    return '2FA · проверьте способ на странице. Для Authenticator app откройте приложение.';
+  return '';
 }
 function updateCard(id) {
   const card = cards.get(id), p = roster.get(id);
@@ -213,6 +227,7 @@ function updateCard(id) {
   const addons = page.extensions || [];
   const address = find('.address');
   find('img').src = p.photo;
+  card.setAttribute('aria-label',p.name);
   find('.name').textContent = p.name;
   find('.name').title = p.name+' · Переименовать';
   find('.view').textContent = page.error || (page.loading?'Открываем профиль…':'');
@@ -236,17 +251,18 @@ function updateCard(id) {
   select.hidden = button('login').hidden = button('password').hidden = !accounts.length;
   button('password').disabled = !accounts[select.selectedIndex]?.password;
   button('add').hidden = !page.secure;
-  button('summary').disabled = !page.secure;
-  button('add').replaceChildren(icon('plus'),accounts.length?'':'Логин и пароль');
   const url = page.url ? new URL(page.url) : null;
+  const auth = page.secure && url?.hostname==='auth.openai.com';
+  button('summary').disabled = !page.secure || auth;
+  const verification = find('.verification');
+  const help = auth ? verificationHelp(url.pathname) : '';
+  if (verification.textContent!==help) verification.textContent = help;
+  verification.hidden = !help;
+  button('add').replaceChildren(icon('plus'),accounts.length?'':'Логин и пароль');
   let hint = '';
   if (page.error) hint = page.error;
   else if (page.loading) hint = 'Загрузка…';
   else if (!page.secure) hint = 'Сейф доступен на HTTPS';
-  else if (url?.hostname==='auth.openai.com') {
-    if (/^\/email-verification(\/|$)/.test(url.pathname)) hint = 'Код из письма';
-    else if (/^\/(u\/)?mfa[-/]/.test(url.pathname)) hint = 'Проверьте способ подтверждения';
-  }
   find('.hint').textContent = hint;
   find('.hint').title = hint;
   const toggle = find('.expand');
@@ -295,24 +311,34 @@ bridge.addEventListener('message',({data})=>{
   if (data.type==='focus') return highlight(data.id);
   if (data.type==='page' && roster.has(data.id)) {pages.set(data.id,data);updateCard(data.id);return;}
   if (data.type!=='roster') return;
+  if (Number.isInteger(data.outstanding)) showCount(data.outstanding);
   const snapshot = JSON.stringify(data.profiles);
   if (snapshot===previousRoster) return;
   previousRoster = snapshot;
   roster.clear();
   for (const p of data.profiles) roster.set(p.id,p);
-  for (const id of cards.keys()) if (!roster.has(id)) {pages.delete(id);cards.delete(id);}
+  for (const id of cards.keys()) if (!roster.has(id)) {
+    viewSizes.unobserve(cards.get(id).querySelector('.view'));
+    pages.delete(id);
+    cards.delete(id);
+  }
   order = [...new Set([...order.filter(id=>roster.has(id)),...roster.keys()])];
   render();
 });
 send({type:'ready'});
 
 const queue = $('#queue');
-let pending = '', poll;
+let pending = '', poll, initialLimit = true;
+function showCount(count) {
+  $('#agents').textContent = count ? 'Задачи Codex · '+count : 'Задачи Codex';
+}
+$('#limit').oninput = ()=>initialLimit=false;
 function jobsRequest(type, extra={}) {
   if (pending) return;
   pending = type;
   clearTimeout(poll);
   $('#enqueue').disabled = true;
+  $('#tasks').readOnly = $('#context').readOnly = type==='enqueue';
   send({type,...extra});
 }
 function openQueue(context='') {
@@ -328,13 +354,22 @@ function showJobs(data) {
   const operation = pending;
   pending = '';
   $('#enqueue').disabled = false;
+  $('#tasks').readOnly = $('#context').readOnly = false;
   $('#feedback').textContent = data.text || '';
   if (data.type==='jobsError') return;
-  if (operation==='enqueue') $('#tasks').value = '';
+  if (initialLimit && data.limit) {
+    $('#limit').value = data.limit;
+    initialLimit = false;
+  }
+  if (operation==='enqueue') {
+    $('#tasks').value = '';
+    $('#context').value = '';
+    $('#material').hidden = true;
+  }
   const states = {queued:'В очереди', running:'В работе', done:'Готово', failed:'Ошибка'};
   const list = data.jobs || [];
   const active = list.filter(j=>['running','queued'].includes(j.state)).length;
-  $('#agents').textContent = active ? 'Задачи Codex · '+active : 'Задачи Codex';
+  showCount(active);
   if (!queue.open) return;
   const opened = new Set([...queue.querySelectorAll('details[open]')].map(n=>n.id));
   $('#jobs').replaceChildren(...list.slice().reverse().map(job=>{
@@ -361,7 +396,6 @@ $('#closeQueue').onclick = ()=>queue.close();
 queue.onclose = ()=>{
   clearTimeout(poll);
   $('#context').value='';
-  $('#agents').textContent='Задачи Codex';
   layout();
 };
 $('#clearJobs').onclick = ()=>jobsRequest('clear');

@@ -876,7 +876,7 @@ class Profiles:
                 item["running"] = row["id"] in running
                 item["state"] = status.get(row["id"], {}).get("state") if item["running"] else None
                 profiles.append(item)
-            return {"profiles": profiles}
+            return {"profiles": profiles, "outstanding": self.tasks.outstanding}
         uid = field(data, "profile_id", 32, True)
         if not re.fullmatch("[a-f0-9]{32}", uid):
             raise ValueError()

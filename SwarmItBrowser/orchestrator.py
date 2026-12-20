@@ -48,6 +48,11 @@ class TaskQueue:
         self.running = 0
         self.limit = 3
 
+    @property
+    def outstanding(self):
+        with self.lock:
+            return self.running + len(self.pending)
+
     def request(self, data):
         with self.lock:
             action = data["action"]
@@ -102,4 +107,3 @@ class TaskQueue:
                 job["context"] = ""
             self.running -= 1
             self._schedule()
-

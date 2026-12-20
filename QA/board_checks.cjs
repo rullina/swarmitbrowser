@@ -55,6 +55,31 @@ async function run(browser) {
     assert.deepEqual(overflow,[]);
     if(width===1920)await page.screenshot({path:path.join(output,'board.png')});
   }
+  // Keep the entire verification hint visible even with a long login in a six-up layout.
+  const first = page.locator('article').first();
+  const normalTop = (await last('layout')).views[0].top;
+  const navigate = url=>send({type:'page',id:'0',epoch:3,secure:true,url,
+    entries:[{login:'long-account-name-for-a-narrow-panel@example.test',id:100,password:true}]});
+  for (const [route,expected] of [['email-verification','Код из письма'],['mfa','2FA'],
+                                   ['u/mfa-otp-challenge','приложение-аутентификатор']]) {
+    await navigate('https://auth.openai.com/'+route);
+    const help = first.locator('.verification');
+    assert.match(await help.innerText(),new RegExp(expected));
+    assert.ok(await help.evaluate(node=>node.scrollWidth<=node.clientWidth && node.offsetHeight>0));
+    assert.ok(await first.locator('[data-action=summary]').isDisabled());
+    await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views[0].top===
+      document.querySelector('.view').getBoundingClientRect().top);
+    assert.ok((await last('layout')).views[0].top>normalTop);
+  }
+  await navigate('https://example.test/mfa');
+  assert.ok(await first.locator('.verification').isHidden());
+  await page.waitForFunction(top=>window.requests.findLast(m=>m.type==='layout').views[0].top===top,normalTop);
+  const separate = profiles.map(p=>p.id==='1'?{...p,running:true}:p);
+  await send({type:'roster',profiles:separate});
+  await first.locator('.handle').press('Alt+ArrowRight');
+  assert.deepEqual((await last('layout')).views.slice(0,2).map(v=>v.id),['2','0']);
+  await page.keyboard.press('Alt+ArrowLeft');
+  await send({type:'roster',profiles});
   await page.locator('[data-action=login]').first().click();
   assert.equal((await last('login')).account,100);
   await page.locator('[data-action=add]').nth(2).click();
@@ -74,15 +99,31 @@ async function run(browser) {
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['3','1']);
   await page.click('#next');
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['2','0']);
-  await page.click('#agents');
+  await send({type:'summary',text:'Example page'});
+  assert.equal(await page.inputValue('#context'),'Example page');
   assert.equal((await last('layout')).views.length, 0);
-  await send({type:'jobs',jobs:[]});
+  await send({type:'jobs',jobs:[],limit:5});
+  assert.equal(await page.inputValue('#limit'),'5');
+  await page.fill('#context','Edited page');
   await page.fill('#tasks','first\nsecond');
   await page.click('#enqueue');
   assert.deepEqual((await last('enqueue')).tasks,['first','second']);
-  await send({type:'jobs',jobs:[{id:'one',state:'done',task:'first',result:'ok'}]});
+  assert.equal((await last('enqueue')).context,'Edited page');
+  await send({type:'jobs',jobs:[{id:'one',state:'running',task:'first'}]});
+  assert.equal(await page.inputValue('#context'),'');
   await page.click('#closeQueue');
   await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views.length===2);
+  assert.match(await page.innerText('#agents'),/1$/);
+  await send({type:'roster',profiles,outstanding:0});
+  assert.equal(await page.innerText('#agents'),'Задачи Codex');
+  await page.click('#agents');
+  await send({type:'jobs',jobs:[{id:'one',state:'failed',task:'first',result:'error'}]});
+  await page.click('#jobs summary');
+  await page.click('#jobs button');
+  assert.equal((await last('retry')).job,'one');
+  await send({type:'jobs',jobs:[{id:'one',state:'done',task:'first',result:'ok'}]});
+  assert.equal(await page.innerText('#jobs p'),'ok');
+  await page.click('#closeQueue');
   const fixture = await browser.newPage();
   await fixture.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<main></main>'}));
   await fixture.goto('https://fixture.example/');
@@ -92,6 +133,12 @@ async function run(browser) {
   assert.match(text,/# Title/);
   assert.match(text,/↗ Example/);
   assert.doesNotMatch(text,/hidden|omit|123456/);
+  await fixture.setContent('<main><p style="opacity:0">omit</p><div role="textbox">omit</div><p>Visible</p></main>');
+  assert.equal(await fixture.evaluate(summary),'fixture.example\nVisible');
+  await fixture.setContent('<main>'+Array.from({length:12},(_,i)=>'<p>'+i+' '+('a '.repeat(215))+'</p>').join('')+'</main>');
+  assert.ok((await fixture.evaluate(summary)).length<=3600);
+  await fixture.setContent('<input autocomplete="section-verify one-time-code"><p>Private</p>');
+  assert.equal(await fixture.evaluate(summary),null);
   await fixture.setContent('<input type=password><p>Private</p>');
   assert.equal(await fixture.evaluate(summary),null);
   assert.deepEqual(errors,[]);

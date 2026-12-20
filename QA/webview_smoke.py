@@ -33,6 +33,8 @@ class FixtureBroker(BaseHTTPRequestHandler):
         action = data["action"]
         if action == "roster":
             result = {"profiles": self.server.profiles}
+        elif action == "jobs":
+            result = {"jobs": [], "limit": 4}
         elif action == "extensions":
             result = {"extensions": [self.server.addon] if data["profile_id"] == self.server.profiles[0]["id"] else []}
         elif action == "route":

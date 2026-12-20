@@ -244,7 +244,7 @@ public class AgentTask {
 }
 public class DeskResponse {
     public AgentTask[] jobs;
-    public int limit;
+    public int limit, outstanding;
     public DeskProfile[] profiles;
     public DeskCredential[] entries;
     public string[] extensions;
@@ -388,6 +388,7 @@ class BrowserWindow:Form {
         AutoScaleMode=AutoScaleMode.Dpi;
         MinimumSize=new Size(780,520);
         ClientSize=new Size(1280,800);
+        WindowState=FormWindowState.Maximized;
         BackColor=Color.FromArgb(240,241,244);
         Controls.Add(Shell);
         Shown+=async (s,e)=>{
@@ -589,7 +590,7 @@ class BrowserWindow:Form {
                 Profiles.Remove(id);
                 tab.Frame.Dispose();
             }
-            Send(new{type="roster",profiles=roster});
+            Send(new{type="roster",profiles=roster,result.outstanding});
         }catch(Exception){
             if(!stopping)Notice("Не удалось обновить профили. Проверьте связь с менеджером.");
         }finally{pollingRoster=false;}

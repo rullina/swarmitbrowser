@@ -72,6 +72,8 @@ namespace SwarmIt {
                     await WaitFor(() => first.Profile.name == "Renamed fixture", "The browser profile was not renamed.");
 
                     var pages = Directory.CreateDirectory(Path.Combine(root, "pages"));
+                    File.WriteAllText(Path.Combine(pages.FullName, "index.html"),
+                        "<!doctype html><main><h1>Fixture</h1><textarea>private draft</textarea></main>");
                     firstView.CoreWebView2.SetVirtualHostNameToFolderMapping(
                         "desk-smoke.example", pages.FullName, CoreWebView2HostResourceAccessKind.Deny);
                     firstView.CoreWebView2.Navigate("https://desk-smoke.example/index.html?private=fixture#fragment");
@@ -80,6 +82,20 @@ namespace SwarmIt {
                     await Task.Delay(300);
                     if (await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article select option').length") != "1")
                         throw new Exception("Incorrect login prompt count on board.");
+
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=summary]').click()");
+                    await WaitFor(() => !first.Frame.Visible && !second.Frame.Visible, "Queue did not cover both WebViews.");
+                    var deadline = DateTime.UtcNow.AddSeconds(10);
+                    while (await window.Shell.ExecuteScriptAsync("document.querySelector('#limit').value === '4'") != "true") {
+                        if (DateTime.UtcNow >= deadline) throw new TimeoutException("Queue did not receive the broker limit.");
+                        await Task.Delay(100);
+                    }
+                    var preview = await window.Shell.ExecuteScriptAsync("document.querySelector('#context').value");
+                    if (Desk.Decode<string>(preview) != "desk-smoke.example\n# Fixture")
+                        throw new Exception("Unexpected page excerpt in the Codex preview.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#closeQueue').click()");
+                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible && first.Entries.Length == 1,
+                        "Closing the queue did not restore both views and the sign-in controls.");
                 } finally {
                     window.Close();
                 }

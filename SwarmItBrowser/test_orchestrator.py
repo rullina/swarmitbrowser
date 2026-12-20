@@ -41,9 +41,11 @@ class BoardJobs(unittest.TestCase):
         result = queue.request(request)
         self.assertTrue(started.wait(3))
         self.assertEqual(len(calls), 2)
+        self.assertEqual(queue.outstanding, 3)
         self.assertNotIn("context", result["jobs"][0])
         release.set()
         jobs = idle()
+        self.assertEqual(queue.outstanding, 0)
         self.assertEqual([j["state"] for j in jobs], ["done", "failed", "done"])
         queue.request(dict(action="retry", job=jobs[1]["id"]))
         self.assertEqual(idle()[1]["result"], "FAIL")
@@ -77,4 +79,3 @@ class BoardJobs(unittest.TestCase):
             settings["c"*32]["path"] = "../outside"
             (default / "Secure Preferences").write_text(json.dumps({"extensions":{"settings":settings}}))
             self.assertEqual(profile_extensions(folder), [str((default / "Extensions" / ("a"*32) / "1.0_0").resolve())])
-

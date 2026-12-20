@@ -32,7 +32,7 @@ const act=async (url,o)=>{
    assert(payload.proxy.includes('://'));assert(payload.engine);
    assert(!Object.hasOwn(payload,'character'));
    if (payload.action==='copy')assert.equal(payload.id,1);
-   list.push({...payload,name:payload.name || 'Резок',id:++serial,number:serial,revision:1,usage:{}});resp={id:serial};
+   list.push({...payload,name:payload.name || 'Резок',id:++serial,number:serial,revision:1,usage:{},archived:!!payload.github_template});resp={id:serial};
  }else if(payload.action==='usage_save'){
     list.find(x=>x.id===payload.id).usage={five:payload.five,week:payload.week,stamp:Date.now()/1000,source:'manual'};
  }else if(payload.action==='proxy_new'){
@@ -53,6 +53,7 @@ const testScript=String.raw`
  await refresh(true);assert(!nodes.welcome.hidden);
  nodes.first.onclick();assert(nodes.editor.open);
  assert.equal(nodes.character,undefined);
+ assert.equal(nodes.profileTags.value,'');
  nodes.name.value='Уют';nodes.engine.value='Chrome';nodes.endpoint.value='socks5://192.0.2.7:1080';nodes.collection.value='Дом';
  nodes.endpoint.oninput();assert.equal(nodes.scheme.value,'socks5');
  await nodes.form.onsubmit({preventDefault(){}});
@@ -138,6 +139,22 @@ const testScript=String.raw`
  assert(nodes.bulkSource.hidden && nodes.bulkTemplate.disabled);
  nodes.starterPack.checked=false;nodes.starterPack.onchange();
  assert(!nodes.bulkSource.hidden);
+ navigate('templates');assert(!nodes.emptyCreateTemplate.hidden);
+ nodes.emptyCreateTemplate.onclick();assert(nodes.editor.open);
+ assert.equal(nodes.profileTags.value,'');
+ nodes.name.value='GitHub';nodes.engine.value='Chrome';nodes.endpoint.value='proxy.example:8080';
+ nodes.profileTags.value='Бизнес';
+ await nodes.form.onsubmit({preventDefault(){}});
+ assert.equal(nodes.templateCount.textContent,1);assert.equal(nodes.archived.textContent,0);
+ assert.equal(nodes.rows.children.length,1);
+ nodes.search.value='бизнес';nodes.search.oninput();assert.equal(nodes.rows.children.length,1);
+ const templateTools=nodes.rows.children[0].byClass('tools').children;
+ templateTools.find(b=>b.title==='Создать профиль из шаблона').onclick();
+ assert.equal(nodes.profileTags.value,'Бизнес');assert.equal(nodes.endpoint.value,'proxy.example:8080');
+ nodes.editor.close();
+ templateTools.find(b=>b.title==='Создать несколько профилей из шаблона').onclick();
+ assert.equal(nodes.bulkTags.value,'Бизнес');assert.equal(nodes.bulkCloneCount.value,'1');
+ nodes.bulkDialog.close();
  const pendingReads=[],applied=[];
  const fire=coalescedRefresh(()=>new Promise(r=>pendingReads.push(r)),v=>applied.push(v),e=>{throw e});
  const first=fire();

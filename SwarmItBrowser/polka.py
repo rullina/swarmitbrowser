@@ -45,6 +45,7 @@ for _portrait, _sizes in characters.FILES.items():
         ASSETS["/" + _file] = (_file, "image/png")
 IP_PAGE = proxy_book.IP_PAGE
 CHATGPT_LOGIN = "https://chatgpt.com/auth/login"
+GITHUB_HOME = "https://github.com/"
 CLOSED = "Сначала закройте все окна этого профиля и дождитесь остановки браузера."
 
 
@@ -104,6 +105,19 @@ def field(obj, key, size, required=False):
     if required and not val:
         raise Problem("Заполните обязательные поля.")
     return val
+
+
+def profile_tags(raw):
+    if not isinstance(raw, list) or len(raw) > 10:
+        raise Problem("Укажите до 10 тегов по 36 символов.")
+    tags = {}
+    for value in raw:
+        tag = field({"tag": value}, "tag", 36)
+        if "," in tag:
+            raise Problem("Разделяйте теги запятыми.")
+        if tag:
+            tags.setdefault(tag.casefold(), tag)
+    return json.dumps(list(tags.values()), ensure_ascii=False)
 
 
 def proxy_address(value: str) -> str:
@@ -195,6 +209,8 @@ def _migrate_profiles(c):
         ("sub_date", "TEXT DEFAULT ''"),
         ("autofill", "INTEGER DEFAULT 1"),
         ("cooldown_until", "INTEGER DEFAULT 0"),
+        ("github_template", "INTEGER NOT NULL DEFAULT 0"),
+        ("tags", "TEXT NOT NULL DEFAULT '[]'"),
     ]
     for col, ddl in additions:
         if col not in cols:
@@ -346,6 +362,7 @@ class Profiles:
                 item = dict(p)
                 item.pop("namekey")
                 item.pop("pid")
+                item["tags"] = json.loads(item["tags"])
                 item["badge"] = characters.code(p)
                 item["running"] = p["id"] in alive_ids
                 item["usage"] = readings.get(p["id"], {})
@@ -416,11 +433,11 @@ class Profiles:
         template_id = data.get("account_template_id") or ""
         if template_id and (template or action != "create"):
             raise Problem("Шаблон можно применить к новому профилю.")
-        home = CHATGPT_LOGIN if template_id else ("https://github.com/" if template else start_page(field(data, "home", 2048)))
         autofill = 0
-        fields = (name, name.casefold(), engine, proxy_address(field(data, "proxy", 300, True)),
-                  home,
-                  field(data, "collection", 36), field(data, "note", 160))
+        collection = field(data, "collection", 36)
+        note = field(data, "note", 160)
+        proxy = field(data, "proxy", 300)
+        tags = profile_tags(data["tags"]) if "tags" in data else None
         req_color = self._valid_color(data.get("color", "") if isinstance(data.get("color", ""), str) else "")
         req_mascot = self._valid_mascot(data.get("mascot", "") if isinstance(data.get("mascot", ""), str) else "")
         created = None
@@ -428,17 +445,33 @@ class Profiles:
         try:
             with self.tx() as c:
                 src = None if action == "create" else self.resolve(c, data)
-                if src and src["archived"] and action != "copy":
+                if src and src["archived"] and not src["github_template"] and action != "copy":
                     raise Problem("Сначала верните профиль из архива.")
-                proxy_book.register(c, fields[3])
-                self.book.add_profile_auth(c, fields[3], data)
+                selected_template = self.account_template(c, template_id) if template_id else None
+                defaults = selected_template or src
+                if tags is None:
+                    tags = defaults["tags"] if defaults else "[]"
+                if selected_template and not proxy:
+                    proxy = selected_template["proxy"]
+                if not proxy:
+                    raise Problem("Заполните обязательные поля.")
+                proxy = proxy_address(proxy)
+                if template or (action == "update" and src["github_template"]):
+                    home = GITHUB_HOME
+                elif selected_template:
+                    home = CHATGPT_LOGIN
+                else:
+                    home = start_page(field(data, "home", 2048))
+                fields = (name, name.casefold(), engine, proxy, home, collection, note, tags)
+                proxy_book.register(c, proxy)
+                self.book.add_profile_auth(c, proxy, data)
                 if action == "update":
                     if src["launched"] and engine != src["engine"]:
                         raise Problem("Для смены браузера создайте копию профиля.")
                     color = req_color or src["color"] or identity.PALETTE[0]["hex"]
                     mascot = req_mascot or src["mascot"] or identity.MASCOTS[0]["id"]
                     c.execute("""UPDATE profiles SET name=?,namekey=?,engine=?,proxy=?,home=?,collection=?,
-                        note=?,sub_date=?,color=?,mascot=?,autofill=?,revision=revision+1 WHERE id=?""",
+                        note=?,tags=?,sub_date=?,color=?,mascot=?,autofill=?,revision=revision+1 WHERE id=?""",
                               fields + (sub_date, color, mascot, autofill, src["id"]))
                     uid = src["id"]
                 else:
@@ -456,12 +489,11 @@ class Profiles:
                     uid = secrets.token_hex(16)
                     if src and not sub_date and data.get("copy_sub") is True:
                         sub_date = src["sub_date"] or ""
-                    c.execute("""INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,created,
-                                 number,color,mascot,sub_date,autofill,character)
-                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                              (uid,) + fields + (time.time_ns() // 1_000_000, num, color, mascot, sub_date, autofill, nick))
-                    if template:
-                        c.execute("UPDATE profiles SET archived=1 WHERE id=?", (uid,))
+                    c.execute("""INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,tags,created,
+                                 number,color,mascot,sub_date,autofill,character,archived,github_template)
+                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                              (uid,) + fields + (time.time_ns() // 1_000_000, num, color, mascot, sub_date, autofill,
+                                                 nick, int(template), int(template)))
                     target = self.folder(uid)
                     target.mkdir(mode=0o700)
                     created = target
@@ -473,8 +505,7 @@ class Profiles:
                     if not isinstance(init_pass, str) or len(init_pass) > 512 or bool(init_login) != bool(init_pass):
                         raise Problem("Заполните логин и пароль вместе или оставьте оба поля пустыми.")
                     init_site = field(data, "init_site", 200) or ("github.com" if template else "chatgpt.com")
-                    if template_id:
-                        selected_template = self.account_template(c, template_id)
+                    if selected_template:
                         copy_bookmarks(self.folder(selected_template["id"]), target)
                         self.copy_template_credentials(c, selected_template["id"], uid, init_site, bool(init_login))
                     if init_login:
@@ -498,7 +529,7 @@ class Profiles:
     def run(self, payload, check, link=None):
         with self.tx() as c:
             p = self.resolve(c, payload, allow_running=bool(link))
-            if p["archived"]:
+            if p["archived"] and not (p["github_template"] and link == usage.GITHUB_PAGE):
                 raise Problem("Сначала верните профиль из архива.")
             exe = self.browsers.get(p["engine"])
             if not exe:
@@ -516,7 +547,7 @@ class Profiles:
                                                    p["mascot"], p["character"][:1])
                 except OSError:
                     raise Problem("Не удалось обновить настройки Chrome. Проверьте блокировку, Preferences и Local State.") from None
-                if self.receiver and p["engine"] in AUTO_ENGINES:
+                if not p["github_template"] and self.receiver and p["engine"] in AUTO_ENGINES:
                     link_info = c.execute("SELECT disabled,reload FROM readings WHERE uid=?", (p["id"],)).fetchone()
                     if not link_info or not link_info["disabled"]:
                         addon_dir = usage.prepare(self, c, p["id"], bool(link_info and link_info["reload"]))
@@ -564,15 +595,16 @@ class Profiles:
         engine = field(data, "engine", 32, True)
         if engine not in self.browsers:
             raise Problem("Выбранный браузер не установлен.")
+        account_template_id = data.get("account_template_id") or ""
         raw_proxies = data.get("proxies") or []
-        if not isinstance(raw_proxies, list) or not raw_proxies:
+        if not isinstance(raw_proxies, list) or (not raw_proxies and not account_template_id):
             raise Problem("Выберите хотя бы один прокси для завоза.")
         proxies = [proxy_address(str(px).strip()) for px in raw_proxies[:50]]
         site = field(data, "site", 200) or "chatgpt.com"
         sub_default = field(data, "sub_date", 32)
         collection = field(data, "collection", 36)
-        account_template_id = data.get("account_template_id") or ""
         template_id = data.get("template_id") or ""
+        tags = profile_tags(data["tags"]) if "tags" in data else None
         if account_template_id and template_id:
             raise Problem("Выберите один шаблон.")
         chatgpt = vault.normalize_site(site) == "chatgpt.com"
@@ -606,9 +638,12 @@ class Profiles:
         try:
             with self.tx() as c:
                 tpl_folder = None
+                tpl = None
                 if account_template_id:
                     tpl = self.account_template(c, account_template_id)
                     tpl_folder = self.folder(tpl["id"])
+                    if not proxies:
+                        proxies = [tpl["proxy"]]
                 elif template_id:
                     if not re.fullmatch("[0-9a-f]{32}", str(template_id)):
                         raise Problem("Неверный шаблон профиля.")
@@ -618,6 +653,8 @@ class Profiles:
                     if tpl["archived"] or self.alive(tpl["pid"]):
                         raise Problem("Сначала закройте профиль-шаблон и убедитесь, что он не в архиве.")
                     tpl_folder = self.folder(tpl["id"])
+                if tags is None:
+                    tags = tpl["tags"] if tpl else "[]"
                 for px in proxies:
                     proxy_book.register(c, px)
 
@@ -643,11 +680,11 @@ class Profiles:
                     sd = entry["sub_date"] or sub_default
                     note = ""
                     c.execute(
-                        """INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,created,
+                        """INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,tags,created,
                            number,color,mascot,sub_date,autofill,character)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)""",
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)""",
                         (uid, candidate[:64], candidate[:64].casefold(), engine, px, home, collection,
-                         note[:160], time.time_ns() // 1_000_000, num, col, mas, sd, nick),
+                         note[:160], tags, time.time_ns() // 1_000_000, num, col, mas, sd, nick),
                     )
                     target = self.folder(uid)
                     target.mkdir(mode=0o700)
@@ -790,6 +827,7 @@ class Profiles:
                     "proxy": p["proxy"],
                     "sub_date": p["sub_date"],
                     "collection": p["collection"],
+                    "tags": p["tags"],
                     "mascot": p["mascot"],
                     "color": p["color"],
                     "five": p["usage"].get("five"),
@@ -963,9 +1001,17 @@ class Profiles:
         if action in ("archive", "restore"):
             with self.tx() as c:
                 row = self.resolve(c, data)
-                c.execute("UPDATE profiles SET archived=?,revision=revision+1 WHERE id=?",
-                          (int(action == "archive"), row["id"]))
+                archived = int(action == "archive")
+                c.execute("UPDATE profiles SET archived=?,github_template=?,revision=revision+1 WHERE id=?",
+                          (archived, archived and row["github_template"], row["id"]))
             self.chats.forget(row["id"])
+            return {}
+        if action == "mark_github_template":
+            with self.tx() as c:
+                row = self.resolve(c, data)
+                if not row["archived"] or row["home"] != GITHUB_HOME:
+                    raise Problem("Выберите архивный профиль со стартовой страницей GitHub.")
+                c.execute("UPDATE profiles SET github_template=1,revision=revision+1 WHERE id=?", (row["id"],))
             return {}
         if action == "delete":
             with self.tx() as c:

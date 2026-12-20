@@ -454,17 +454,20 @@ class ReceiverHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            origin = self.trusted_origin()
-            if not origin or self.headers.get_content_type() != "application/json":
-                raise ValueError()
             if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) != 1
                     or len(self.headers.get_all("Content-Type", [])) != 1):
                 raise ValueError()
             size = int(self.headers["Content-Length"])
             if not 0 < size < 1024:
                 raise ValueError()
+            # Windows can reset the connection before the client sees a 403
+            # if a small POST body is still unread. Only parse trusted requests.
+            raw = self.rfile.read(size)
+            origin = self.trusted_origin()
+            if len(raw) != size or not origin or self.headers.get_content_type() != "application/json":
+                raise ValueError()
             handler = ROUTES[self.path]
-            body = json.dumps(handler(self.server.store, json.loads(self.rfile.read(size)), origin), ensure_ascii=False).encode()
+            body = json.dumps(handler(self.server.store, json.loads(raw), origin), ensure_ascii=False).encode()
         except (ValueError, OSError, sqlite3.Error, RecursionError):
             self.send_error(403)
             return

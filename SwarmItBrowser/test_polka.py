@@ -296,7 +296,7 @@ class ProfileTests(unittest.TestCase):
             profile = self.make(engine="Chromium", home="")
             self.manager.browser_request(dict(action="external", profile_id=profile["id"], revision=profile["revision"]))
             switches = [arg for arg in self.sim.calls[-1] if arg.startswith("--load-extension=")]
-            own = self.root / "usage-addon" / profile["id"]
+            own = (self.root / "usage-addon" / profile["id"]).resolve()
             self.assertEqual(switches, [f"--load-extension={own},{addon}"])
             self.assertEqual(self.sim.calls[-1][-1], "https://chatgpt.com/")
             self.manager.receiver = False
@@ -311,7 +311,7 @@ class ProfileTests(unittest.TestCase):
             self.manager.receiver = True
             other = self.make(name="Other", engine="Chromium")
             self.manager.perform(dict(other,action="launch"))
-            self.assertIn("--load-extension=" + str(self.root / "usage-addon" / other["id"]), self.sim.calls[-1])
+            self.assertIn("--load-extension=" + str((self.root / "usage-addon" / other["id"]).resolve()), self.sim.calls[-1])
             self.assertNotIn(str(addon), " ".join(self.sim.calls[-1]))
         for engine in ("Chrome","Edge"):
             args = browser_args("browser", self.root, self.valid["proxy"], "", chatgpt_dir=addon, engine=engine)

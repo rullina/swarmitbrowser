@@ -6,6 +6,7 @@ let receive,removed,installed,interval,refreshed=false,clock=30000;
 const url='https://chatgpt.com/codex/settings/usage';
 const sender={tab:{id:5},frameId:0,id:'test',url};
 const requests=[],badges=[];
+const POLKA_LOGIN_ROUTES={'chatgpt.com':['/auth/login'],'auth.openai.com':['/log-in','/mfa-challenge']};
 const chrome={
  action:{async setTitle(){},async setBadgeText({text}){badges.push(text);},async setBadgeBackgroundColor(){}},
  tabs:{onRemoved:{addListener(fn){removed=fn;}}},
@@ -14,9 +15,9 @@ const chrome={
 };
 const fetch=async (target,options)=>{
  requests.push({target,options,body:JSON.parse(options.body)});
- return {ok:true,json:async()=>({reload:true})};
+ return {ok:true,json:async()=>target.endsWith('/login_totp')?{status:'ready',code:'123456'}:{reload:true}};
 };
-vm.runInNewContext(script('worker.js'),{chrome,fetch,AbortSignal,LOCAL_BINDING:'local-demo',POLKA_PROFILE:{number:15,character:'Усач',badge:'15У'},importScripts(){},setTimeout(){}});
+vm.runInNewContext(script('worker.js'),{chrome,fetch,AbortSignal,URL,POLKA_LOGIN_ROUTES,LOCAL_BINDING:'local-demo',POLKA_PROFILE:{number:15,character:'Усач',badge:'15У'},importScripts(){},setTimeout(){}});
 assert.deepEqual(badges,['У']);
 assert.match(script('sidepanel.html'),/id="copybar"/);
 assert.match(script('sidepanel.html'),/src="prompts.js"/);
@@ -95,5 +96,15 @@ function checkChat() {
  removed(5);await new Promise(setImmediate);
  assert.deepEqual(requests.at(-1).body,{binding:'local-demo',tab:5,state:'closed'});
  checkChat();
+ const login = {...sender,url:'https://auth.openai.com/mfa-challenge?challengeId=synthetic'};
+ const count = requests.length;
+ for(const source of [sender,{...login,frameId:3},{...login,id:'other'},
+   {...login,documentLifecycle:'prerender'},{...login,url:'https://auth.openai.com/log-in-elsewhere'}]) {
+   assert.equal(receive({type:'polka_login_totp',url:login.url},source,()=>{}),undefined);
+ }
+ assert.equal(requests.length,count);
+ const response=await new Promise(resolve=>receive({type:'polka_login_totp',url:'https://chatgpt.com/c/ignored'},login,resolve));
+ assert.equal(response.code,'123456');
+ assert.deepEqual(requests.at(-1).body,{binding:'local-demo',url:'https://auth.openai.com/mfa-challenge'});
  console.log('MV3 OK · popup, side panel, snapshots, SPA, tab order, unread, focus, limit, login.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

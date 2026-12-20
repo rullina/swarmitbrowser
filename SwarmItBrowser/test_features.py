@@ -63,7 +63,7 @@ class AddedFeatures(unittest.TestCase):
                          'ext.css','faces.js','prompts.js','icon16.png','icon48.png','icon128.png'}.issubset(files))
         binding=json.loads((folder/'local.js').read_text().split(' = ')[1].strip().rstrip(';'))
         manifest=json.loads((folder/'manifest.json').read_text('utf8'))
-        self.assertEqual(manifest['permissions'],['storage','sidePanel'])
+        self.assertEqual(manifest['permissions'],['storage','sidePanel','clipboardWrite'])
         self.assertEqual(manifest['host_permissions'],['http://127.0.0.1/*'])
         self.assertNotIn(binding,json.dumps(self.manager.listing()))
         self.assertTrue((folder/'icon128.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n'))
@@ -248,8 +248,40 @@ class AddedFeatures(unittest.TestCase):
         profile=usage.handle_profile(self.manager, {"binding":token}, self.origin(uid))
         self.assertEqual(profile["name"],"Main")
         self.assertTrue({"login","password","creds","note","binding"}.isdisjoint(profile))
-        self.assertEqual(set(usage.ROUTES),{"/profile","/chat_status","/snapshot"})
+        self.assertEqual(set(usage.ROUTES),{"/profile","/chat_status","/snapshot","/login_totp"})
         self.assertEqual(self.do(dict(action="cred_list",id=uid))["credentials"][0]["login"], "demo")
+
+    def test_login_code_is_limited_to_bound_chatgpt_sign_in(self):
+        uid = self.create("With authenticator")
+        other = self.create("Other profile")
+        token = self.setup_usage(uid)
+        origin = self.origin(uid)
+        self.setup_usage(other)
+        request = {"binding": token, "url": "https://auth.openai.com/mfa-challenge"}
+        self.assertEqual(usage.handle_login_totp(self.manager, request, origin), {"status": "missing"})
+        secret = "JBSWY3DPEHPK3PXP"
+        self.do(dict(action="cred_save", id=uid, site="github.com", login="github",
+                     password="fixture", totp=secret))
+        self.assertEqual(usage.handle_login_totp(self.manager, request, origin), {"status": "missing"})
+        self.do(dict(action="cred_save", id=uid, site="chatgpt.com", login="first",
+                     password="fixture", totp=secret))
+        reply = usage.handle_login_totp(self.manager, request, origin)
+        self.assertEqual(set(reply), {"status", "code", "remaining"})
+        self.assertEqual(reply["status"], "ready")
+        self.assertRegex(reply["code"], r"^\d{6}$")
+        for url in ("http://auth.openai.com/mfa", "https://auth.openai.com/logout",
+                    "https://chatgpt.com/c/anything", "https://chatgpt.com/auth/loginfoo",
+                    "https://auth.openai.com.example/mfa", "https://github.com/login"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                usage.handle_login_totp(self.manager, dict(request, url=url), origin)
+        with self.assertRaises(ValueError):
+            usage.handle_login_totp(self.manager, request, self.origin(other))
+        self.do(dict(action="cred_save", id=uid, site="auth.openai.com", login="second",
+                     password="fixture", totp=secret))
+        self.assertEqual(usage.handle_login_totp(self.manager, request, origin), {"status": "ambiguous"})
+        self.do(dict(action="usage_off", id=uid))
+        with self.assertRaises(ValueError):
+            usage.handle_login_totp(self.manager, request, origin)
 
     def test_vault_backup_roundtrip_and_conflict(self):
         first,other = self.create("A"),self.create("B")

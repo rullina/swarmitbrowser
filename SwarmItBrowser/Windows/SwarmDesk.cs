@@ -39,9 +39,54 @@ public class Request : Layout {
     public Box[] views;
     public double ratio;
 }
-public class Job {public string name, status, node;}
+public class Job {
+    public string name, status, node;
+    public bool? waiting;
+    public bool decorated;
+}
+class AtlasHint {
+    public string match="unknown", node, seenAt;
+    public bool? waiting;
+}
+static class AtlasMatch {
+    public static string Node(string value){
+        var key=(value??"").Trim();
+        if(Regex.IsMatch(key,@"^[mMмМ][0-4]\z"))return "hz-m"+key[1];
+        return Regex.IsMatch(key,@"^[A-Za-z0-9_-]{1,72}\z")?key.ToLowerInvariant():"";
+    }
+    public static bool Complete(Job[] jobs){
+        var ids=new HashSet<string>();
+        return jobs!=null&&jobs.Length<=80&&jobs.All(j=>j!=null&&j.waiting.HasValue&&
+            !String.IsNullOrWhiteSpace(j.name)&&j.name.Length<=64&&
+            !String.IsNullOrWhiteSpace(j.status)&&j.status.Length<=44&&
+            Regex.IsMatch(j.node??"",@"^[A-Za-z0-9_-]{1,72}\z")&&ids.Add(j.node));
+    }
+    static string Fold(string name){
+        return Regex.Replace(name.Trim().ToLowerInvariant().Replace('ё','е'),@"\s+"," ");
+    }
+    // The journal compares chat names literally. A portrait label is not an alias.
+    public static Job Resolve(Job[] jobs,Seat seat,Entry person,AtlasHint hint){
+        if(jobs==null||String.IsNullOrWhiteSpace(person.character))return null;
+        var pin=Node(seat.node);
+        if(pin==""&&!String.IsNullOrEmpty(seat.node))return null;
+        var scoped=jobs.Where(j=>pin==""||j.node==pin);
+        var name=person.character.Normalize();
+        var exact=scoped.Where(j=>j.name.Normalize()==name).ToArray();
+        if(exact.Length==1){
+            var job=exact[0];
+            hint.match="one";hint.node=job.node;hint.waiting=job.waiting;
+            return job;
+        }
+        var folded=Fold(name);
+        int similar=scoped.Count(j=>Fold(j.name.Normalize())==folded);
+        hint.match=similar>1?"many":similar==1?"unknown":"none";
+        return null;
+    }
+}
 class Pane {
     public string Id, Status="open", Job="";
+    public AtlasHint Hint=new AtlasHint();
+    DateTime lastReport=DateTime.MinValue;
     public WebView2 View, Settings;
     public CoreWebView2Environment Env;
     public Rectangle Place;
@@ -49,6 +94,32 @@ class Pane {
     public int Quiet;
     public bool Loading, WantSettings, SettingsLoading, Polling, Unread, PendingFocus;
     public DateTime FocusSince=DateTime.MaxValue;
+    public object Profile(Seat seat,Entry info,string photo){
+        return new {seat.id,seat.group,seat.place,seat.open,seat.started,seat.role,seat.node,seat.service,
+            info.name,info.character,photo=photo,state=Status,job=Job,atlasHint=Hint};
+    }
+    public object Update(string state,string job,AtlasHint hint,bool refresh=false){
+        bool changed=Status!=state||Job!=job||Hint.match!=hint.match||
+            Hint.node!=hint.node||Hint.waiting!=hint.waiting;
+        Status=state;Job=job;Hint=hint;
+        if(!changed&&!refresh)return null;
+        return new {type="status",id=Id,state=Status,job=Job,atlasHint=Hint};
+    }
+    public Job Observe(Job[] jobs,Seat seat,Entry person,DateTime utc,Action<object> send){
+        var hint=new AtlasHint();
+        var job=AtlasMatch.Resolve(jobs,seat,person,hint);
+        // Sync always has the latest sighting. Limit clock-only status messages to
+        // once a minute and never change the legacy caption just to show the time.
+        bool seen=hint.match=="one"||hint.match=="many";
+        hint.seenAt=seen?utc.ToString("o",System.Globalization.CultureInfo.InvariantCulture):Hint.seenAt;
+        var update=Update(Status,job==null?"":job.node+" · "+job.status,hint,
+                          seen&&(utc-lastReport).TotalMinutes>=1);
+        if(update!=null){
+            lastReport=utc;
+            send(update);
+        }
+        return job;
+    }
     public void Display(Room room, Rectangle bounds) {
         Owner=room;Place=bounds;
         Show(View,!WantSettings||Settings==null);
@@ -60,8 +131,10 @@ class Pane {
     }
     void Show(WebView2 control,bool enabled) {
         if(control==null||control.IsDisposed)return;
-        if(control.Parent!=Owner)control.Parent=Owner;
+        bool moved=control.Parent!=Owner;
+        if(moved)control.Parent=Owner;
         if(control.Bounds!=Place)control.Bounds=Place;
+        if(!moved&&enabled&&control.Visible)return;
         control.Visible=enabled;
         if(enabled)control.BringToFront();
     }
@@ -199,7 +272,7 @@ static class Desk {
             if(seat.place==0)seat.open=false;
             if(!seat.started)seat.place=0;
             seat.role=Safe(seat.role,48);
-            seat.node=Regex.IsMatch(seat.node??"","^[A-Za-z0-9_-]{1,72}$")?seat.node:"";
+            seat.node=AtlasMatch.Node(seat.node);
             if(seat.service!="Gemini"&&seat.service!="Claude")seat.service="ChatGPT";
             next.Add(seat);
         }
@@ -223,12 +296,7 @@ static class Desk {
         }finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
     static void Sync(Room room) {
-        var rows=plan.profiles.Select(p=>{
-            var info=roster[p.id];
-            var live=panels[p.id];
-            return new {p.id,p.group,p.place,p.open,p.started,p.role,p.node,p.service,info.name,info.character,
-                    photo=images[p.id],state=live.Status,job=live.Job};
-        }).ToArray();
+        var rows=plan.profiles.Select(p=>panels[p.id].Profile(p,roster[p.id],images[p.id])).ToArray();
         room.Send(new{type="sync",group=room.Index,version=revision,styles=plan.styles,custom=plan.custom,profiles=rows});
     }
     public static void Hide(Room room){foreach(var p in panels.Values)if(p.Owner==room)p.Hide();}
@@ -240,6 +308,13 @@ static class Desk {
             if(r.version!=revision){Sync(room);room.Info("Другая группа успела изменить раскладку. Повторите действие.");return;}
             var next=Clean(r);
             try{Save(next);}catch(Exception){Sync(room);room.Info("Не удалось записать группы.");return;}
+            foreach(var seat in next.profiles){
+                var old=plan.profiles.First(x=>x.id==seat.id);
+                if(old.node==seat.node)continue;
+                atlasEpoch++;
+                var panel=panels[seat.id];
+                panel.Update(panel.Status,"",new AtlasHint());
+            }
             plan=next;revision++;
             foreach(var pane in panels.Values.Where(p=>p.Owner!=null&&p.Id!="atlas"))
                 if(!plan.profiles.Any(a=>a.id==pane.Id&&a.open&&a.group==pane.Owner.Index))pane.Hide();
@@ -329,6 +404,15 @@ static class Desk {
             }
             p.Env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Root,"views",p.Id),options);
             p.View=await NewView(p);
+            if(map){
+                p.View.VisibleChanged+=(s,e)=>{if(!((WebView2)s).Visible)ForgetAtlas();};
+                p.View.CoreWebView2.NavigationStarting+=(s,e)=>ForgetAtlas();
+                p.View.CoreWebView2.ProcessFailed+=(s,e)=>ForgetAtlas();
+                p.View.CoreWebView2.WindowCloseRequested+=(s,e)=>{
+                    ForgetAtlas();
+                    p.Owner.Send(new{type="atlasOff"});
+                };
+            }
             p.View.CoreWebView2.Navigate(url);
             if(!p.Owner.Covered)Sync(p.Owner);
         }catch(Exception){if(p.View!=null){p.View.Dispose();p.View=null;}p.Owner.Info("Панель не запустилась. Проверьте WebView2 и папку данных.");}
@@ -348,34 +432,53 @@ static class Desk {
         }catch(Exception){p.WantSettings=false;p.Owner.Info("Не удалось открыть настройки.");}
         finally{p.SettingsLoading=false;}
     }
-    static void Signal(Pane p,string state,string job){
-        if(p.Status==state&&p.Job==job)return;
-        p.Status=state;p.Job=job;
-        foreach(var room in rooms)room.Send(new{type="status",id=p.Id,state=state,job=job});
+    static int atlasEpoch;
+    static DateTime atlasDeadline=DateTime.MaxValue;
+    static void Broadcast(object message){
+        if(message!=null)foreach(var room in rooms)room.Send(message);
     }
-    static string CompareName(string s) {
-        return Regex.Replace((s??"").Trim().ToLowerInvariant().Replace('ё','е'),@"\s+"," ");
+    static void ForgetAtlas(){
+        atlasEpoch++;
+        atlasDeadline=DateTime.MaxValue;
+        if(Exiting)return;
+        foreach(var seat in plan.profiles)
+            panels[seat.id].Observe(null,seat,roster[seat.id],DateTime.UtcNow,Broadcast);
+    }
+    static bool AtlasVisible(Pane p){
+        if(Exiting||p.View==null||p.View.IsDisposed||!p.View.Visible||p.Owner.Covered||
+           p.Owner.Temporary!=null||p.Owner.WindowState==FormWindowState.Minimized||p.View.CoreWebView2==null)return false;
+        Uri url;
+        return Uri.TryCreate(p.View.CoreWebView2.Source,UriKind.Absolute,out url)&&
+            url.GetLeftPart(UriPartial.Path)=="https://rullina.github.io/kvartal01/";
+    }
+    internal static Job[] DecodeAtlas(string result){
+        if(String.IsNullOrEmpty(result)||result=="null")return null;
+        var jobs=Decode<Job[]>(result);
+        return AtlasMatch.Complete(jobs)?jobs:null;
     }
     static async Task ReadAtlas(Pane p) {
-        if(!p.View.Visible||!p.View.CoreWebView2.Source.StartsWith("https://rullina.github.io/kvartal01/",StringComparison.Ordinal))return;
-        // Match locally. Send back just the public card label and the picture of a match.
-        var result=await p.View.ExecuteScriptAsync(atlas+"([])");
-        var jobs=Decode<Job[]>(result);
-        if(jobs==null||jobs.Length>80)return;
-        var faces=new List<object>();
-        foreach(var seat in plan.profiles){
-            var person=roster[seat.id];
-            var matches=jobs.Where(x=>x!=null&&!string.IsNullOrWhiteSpace(x.name)&&x.name.Length<=64&&
-                (CompareName(x.name)==CompareName(person.character)||CompareName(x.name)==CompareName(person.label))&&
-                Regex.IsMatch(x.node??"","^[A-Za-z0-9_-]{1,72}$")).ToArray();
-            var job=matches.FirstOrDefault(x=>seat.node==""||seat.node==x.node);
-            if(person.portrait!=""&&matches.Length>0)
-                faces.Add(new{labels=matches.Select(x=>x.name).Distinct().ToArray(),photo=images[seat.id]});
-            var view=panels[person.id];
-            Signal(view,view.Status,job==null?"":job.node+" · "+Safe(job.status,44));
+        if(!AtlasVisible(p))return;
+        int epoch=atlasEpoch;
+        var started=DateTime.UtcNow;
+        var result=await p.View.ExecuteScriptAsync(atlas+"(null)");
+        if(epoch!=atlasEpoch)return;
+        var jobs=DecodeAtlas(result);
+        var now=DateTime.UtcNow;
+        if(!AtlasVisible(p)||jobs==null||(now-started).TotalSeconds>10){
+            ForgetAtlas();return;
         }
-        if(faces.Count>0&&p.View.CoreWebView2.Source.StartsWith("https://rullina.github.io/kvartal01/",StringComparison.Ordinal))
-            await p.View.ExecuteScriptAsync(atlas+"("+Encode(faces)+")");
+        atlasDeadline=now.AddSeconds(12);
+        var faces=new List<object>();
+        int decorated=0;
+        foreach(var seat in plan.profiles){
+            var job=panels[seat.id].Observe(jobs,seat,roster[seat.id],now,Broadcast);
+            if(job==null||!images[seat.id].StartsWith("data:image/png;base64,",StringComparison.Ordinal))continue;
+            if(job.decorated)decorated++;
+            faces.Add(new{job.name,job.node,photo=job.decorated?null:images[seat.id]});
+        }
+        // Send only the public card keys and missing pictures, never the roster.
+        if((faces.Count!=decorated||jobs.Count(j=>j.decorated)!=decorated)&&AtlasVisible(p))
+            await p.View.ExecuteScriptAsync(atlas+"("+Encode(new{faces=faces})+")");
     }
     static async void Poll(Pane p){
         if(p.View==null||p.Polling||p.View.IsDisposed||p.View.CoreWebView2==null||Exiting)return;
@@ -399,8 +502,10 @@ static class Desk {
                 }else p.FocusSince=DateTime.MaxValue;
                 if(p.Unread)state="done";
             }
-            Signal(p,state,p.Job);
-        }catch(Exception){/* Navigation can invalidate a pending document query. */}
+            Broadcast(p.Update(state,p.Job,p.Hint));
+        }catch(Exception){
+            if(p.Id=="atlas")ForgetAtlas();
+        }
         finally{p.Polling=false;}
     }
     public static void AskExit(Room room) {
@@ -423,7 +528,13 @@ static class Desk {
             foreach(var r in rooms)await r.Start(env);
             int tick=0;
             timer=new Timer{Interval=950};
-            timer.Tick+=(s,e)=>{tick++;foreach(var p in panels.Values)if(p.Id!="atlas"||tick%4==0)Poll(p);};
+            timer.Tick+=(s,e)=>{
+                tick++;
+                // A hung ExecuteScriptAsync must not leave a valid-looking assignment.
+                if(atlasDeadline!=DateTime.MaxValue&&
+                   (DateTime.UtcNow>=atlasDeadline||!AtlasVisible(panels["atlas"])))ForgetAtlas();
+                foreach(var p in panels.Values)if(p.Id!="atlas"||tick%4==0)Poll(p);
+            };
             timer.Start();
         }catch(Exception ex){
             MessageBox.Show("Установите Microsoft Edge WebView2 Runtime и проверьте папку Windows.\n"+ex.Message,"SwarmIt");

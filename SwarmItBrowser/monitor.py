@@ -79,7 +79,7 @@ def view(rows, uid, reading, external, online, pending=False, now=None):
     values = json.loads(record["sample"]) if record else {}
     stamp = record["updated"] if record else None
     seen = record["seen"] if record else None
-    connected = bool(seen and 0 <= now-seen <= MAX_AGE and not historical and (not external or online))
+    connected = bool(seen and 0 <= now-seen <= MAX_AGE and not historical and online)
     reason = record["status"] if connected else ("offline" if external and not online else "unavailable")
     if (reading.get("source") == "manual" and reading.get("stamp") and
             reading["stamp"] > (seen or 0) and not values):

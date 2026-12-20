@@ -316,6 +316,9 @@ class Profiles:
         self.agent_calls = 0
         self.tasks = None
         self.refresh_requests = {}
+        # A recent timestamp on disk does not establish a live connection.
+        self.board_observed = set()
+        self.extension_observed = set()
         # @end-full
         self.groups_process = None
         self.groups_lock = threading.Lock()
@@ -380,7 +383,11 @@ class Profiles:
         uid = item["id"]
         with self.contact_lock:
             pending = self.refresh_requests.get(uid, 0) > time.monotonic()
-            online = time.monotonic() - self.last_contact.get(uid, -1000) <= 95
+            if item["running"]:
+                online = uid in self.extension_observed and time.monotonic() - self.last_contact.get(uid, -1000) <= 95
+            else:
+                process = self.groups_process
+                online = uid in self.board_observed and process is not None and process.poll() is None
         return monitor.view(rows, uid, reading, item["running"], online, pending)
     # @end-full
 
@@ -654,6 +661,10 @@ class Profiles:
                 threading.Thread(target=proc.wait, daemon=True).start()
                 return {}
             self.chats.forget(p["id"])
+            # @full-only
+            with self.contact_lock:
+                self.extension_observed.discard(p["id"])
+            # @end-full
             c.execute("UPDATE profiles SET pid=?, launched=?, revision=revision+1 WHERE id=?",
                       (proc.pid, int(time.time() * 1000), p["id"]))
         try:
@@ -940,6 +951,8 @@ class Profiles:
             # can finish in the manager even after the old window has closed.
             with self.agent_lock:
                 self.agent_enabled = False
+            with self.contact_lock:
+                self.board_observed.clear()
             # @end-full
             process = rooms.launch(self, Problem, proxy_address, **options)
             self.board_chats = ChatState()
@@ -1048,8 +1061,10 @@ class Profiles:
                     raise ValueError()
                 monitor.observe(c, uid, "webview", data.get("sample"))
                 self.board_chats.update(uid, 0, "closed" if activity == "open" else activity)
-                if not self.alive(profile["pid"]):
-                    with self.contact_lock:
+                external = self.alive(profile["pid"])
+                with self.contact_lock:
+                    self.board_observed.add(uid)
+                    if not external:
                         self.refresh_requests.pop(uid, None)
                 return {}
             if action == "limits":

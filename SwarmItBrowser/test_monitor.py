@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import monitor
 import usage
@@ -26,6 +26,8 @@ class ProfileSessions(TestCase):
     def restart(self):
         self.store = Profiles(self.root, {"Chromium":"fixture"}, self.sim, self.sim.running.__contains__)
         self.store.receiver = True
+        self.store.groups_process = Mock()
+        self.store.groups_process.poll.return_value = None
 
     def get(self, uid):
         return next(p for p in self.store.listing()["profiles"] if p["id"] == uid)
@@ -56,6 +58,46 @@ class ProfileSessions(TestCase):
         self.store.perform(dict(self.get(self.seed), action="restore"))
         self.assertFalse(self.get(duplicate)["github_workspace"])
         self.assertFalse(self.get(self.uid)["github_workspace"])
+
+    def test_board_requires_fresh_evidence_after_close_and_restart(self):
+        reading = dict(action="web_limits", profile_id=self.uid,
+                       sample=dict(status="current", week=dict(remaining=35, durationSeconds=604800)))
+        def check(live):
+            view = self.get(self.uid)["limits"]
+            self.assertEqual(view["week"]["remaining"], 35)
+            self.assertEqual(view["status"], "current" if live else "cached")
+            self.assertEqual(view["connected"], live)
+            self.assertEqual(view["reliable"], live)
+        self.store.browser_request(reading)
+        check(True)
+        self.store.groups_process.poll.return_value = 0
+        check(False)
+        with patch("rooms.launch", return_value=Mock()) as launch:
+            launch.return_value.poll.return_value = None
+            self.store.open_workspace()
+        check(False)
+        self.store.browser_request(reading)
+        check(True)
+        self.restart()
+        check(False)
+        self.store.browser_request(reading)
+        check(True)
+
+    def test_extension_heartbeat_cannot_revalidate_previous_reading(self):
+        self.store.perform(dict(self.get(self.uid), action="launch"))
+        origin = usage.extension_origin(self.root/"usage-addon"/self.uid)
+        with self.store.tx(write=False) as c:
+            code = c.execute("SELECT binding FROM readings WHERE uid=?", (self.uid,)).fetchone()[0]
+        sample = dict(status="current", week=dict(remaining=18, durationSeconds=604800))
+        usage.handle_web_limits(self.store, dict(binding=code, sample=sample), origin)
+        self.restart()
+        usage.handle_health(self.store, dict(binding=code, content=True, permissions=True, error=""), origin)
+        self.assertTrue(self.get(self.uid)["extension"]["connected"])
+        self.assertEqual(self.get(self.uid)["limits"]["status"], "cached")
+        profile = usage.handle_profile(self.store, dict(binding=code), origin)
+        self.assertEqual(profile["status"], monitor.STATES["cached"])
+        usage.handle_web_limits(self.store, dict(binding=code, sample=sample), origin)
+        self.assertTrue(self.get(self.uid)["limits"]["reliable"])
 
     def test_partial_cache_validation_and_auth_boundary(self):
         sample = dict(status="current", short=dict(remaining=0,durationSeconds=10800),

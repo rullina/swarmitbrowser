@@ -293,6 +293,9 @@ def apply(store, payload, error):
         with store.contact_lock:
             store.last_contact.pop(uid, None)
             store.extension_health.pop(uid, None)
+            # @full-only
+            store.extension_observed.discard(uid)
+            # @end-full
     return {}
 
 
@@ -320,7 +323,9 @@ def handle_profile(store, data, origin):
         row = _binding_profile(c, data["binding"], origin, github_login=True)
         reading = {}
         # @full-only
-        item = monitor.view(monitor.snapshots(c), row["id"], {}, True, True)
+        with store.contact_lock:
+            observed = row["id"] in store.extension_observed
+        item = monitor.view(monitor.snapshots(c), row["id"], {}, True, observed)
         reading = dict(five=item.get("short",{}).get("remaining"), week=item.get("week",{}).get("remaining"),
                        stamp=item["updatedAt"], status=item["message"])
         # @end-full
@@ -346,6 +351,7 @@ def handle_web_limits(store, data, origin):
         monitor.observe(c, uid, "extension", data["sample"])
         store.contact(uid)
         with store.contact_lock:
+            store.extension_observed.add(uid)
             store.extension_health[uid]["contentAt"] = int(time.time())
             store.refresh_requests.pop(uid, None)
     return {"ok": True}

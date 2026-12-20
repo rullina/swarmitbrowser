@@ -226,8 +226,8 @@ class Room:Form {
 
 static class Desk {
     public static bool Exiting;
-    static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PolkaProfiles","groups");
     static readonly string AppDir=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
+    static readonly string Root=Path.Combine(AppDir,"profiles","groups");
     public static readonly string UI=Path.Combine(AppDir,"desk");
     public const string ShellUrl="https://swarmit.example/desk.html";
     const string AtlasUrl="https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first";

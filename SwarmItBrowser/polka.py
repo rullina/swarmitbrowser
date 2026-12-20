@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ctypes
-from app_paths import APP_DIR
+from app_paths import APP_DIR, profile_store
 from browser_runtime import AUTO_ENGINES, portable_cft, process_exists, start_process, stop_profile_process
 from chat_state import ChatState
 import identity
@@ -53,11 +53,7 @@ class Problem(Exception):
 
 
 def data_root() -> Path:
-    if os.name == "nt":
-        return Path(os.environ["LOCALAPPDATA"]) / "PolkaProfiles"
-    if sys.platform == "darwin":
-        return Path.home() / "Library/Application Support/PolkaProfiles"
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "polka-profiles"
+    return profile_store(APP_DIR)
 
 
 def installed() -> dict[str, str]:
@@ -418,15 +414,11 @@ class Profiles:
                 if action == "update":
                     if src["launched"] and engine != src["engine"]:
                         raise Problem("Для смены браузера создайте копию профиля.")
-                    nick = field(data, "character", 24) or src["character"]
-                    if nick != src["character"]:
-                        used = {r[0][:1] for r in c.execute("SELECT character FROM profiles WHERE id!=?", (src["id"],))}
-                        nick, _ = characters.choose(nick, used, Problem)
                     color = req_color or src["color"] or identity.PALETTE[0]["hex"]
                     mascot = req_mascot or src["mascot"] or identity.MASCOTS[0]["id"]
                     c.execute("""UPDATE profiles SET name=?,namekey=?,engine=?,proxy=?,home=?,collection=?,
-                        note=?,sub_date=?,color=?,mascot=?,character=?,autofill=?,revision=revision+1 WHERE id=?""",
-                              fields + (sub_date, color, mascot, nick, autofill, src["id"]))
+                        note=?,sub_date=?,color=?,mascot=?,autofill=?,revision=revision+1 WHERE id=?""",
+                              fields + (sub_date, color, mascot, autofill, src["id"]))
                     uid = src["id"]
                 else:
                     existing = c.execute("SELECT number, color, mascot, character FROM profiles").fetchall()
@@ -434,10 +426,7 @@ class Profiles:
                     used_colors = [r["color"] for r in existing if r["color"]]
                     used_mascots = [r["mascot"] for r in existing if r["mascot"]]
                     used = {r["character"][:1] for r in existing}
-                    requested = field(data, "character", 24)
-                    if src and requested == src["character"]:
-                        requested = ""
-                    nick, face = characters.choose(requested, used, Problem)
+                    nick, face = characters.first_free(used)
                     color = req_color or identity.pick_random(used_colors, used_mascots)[0]
                     mascot = req_mascot or face
                     uid = secrets.token_hex(16)
@@ -1009,7 +998,6 @@ def main():
         if not (UI / filename).is_file():
             raise Problem("Распакуйте архив целиком. Не хватает файлов интерфейса в папке ui.")
     root = data_root()
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with Panel(Profiles(root, browsers)) as panel, ExitStack() as stack:
         stack.callback(panel.store.book.relays.close)
         try:

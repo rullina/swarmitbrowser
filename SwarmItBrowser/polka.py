@@ -10,7 +10,8 @@ import characters
 import proxy_book
 import taskbar
 # @full-only
-from orchestrator import TaskQueue, suggest_routes
+from orchestrator import TaskQueue, suggest_routes, check_codex, login_codex
+from handoff import handoff
 # @end-full
 import usage
 import rooms
@@ -48,12 +49,8 @@ for _portrait, _sizes in characters.FILES.items():
         ASSETS["/" + _file] = (_file, "image/png")
 IP_PAGE = proxy_book.IP_PAGE
 DEFAULT_COMPACT = False
-TEMPLATE_HOME = ""
-# @full-only
-DEFAULT_COMPACT = True
-CHATGPT_LOGIN = "https://chatgpt.com/auth/login"
-TEMPLATE_HOME = CHATGPT_LOGIN
-# @end-full
+DEFAULT_HOME = "https://chatgpt.com/"
+CHATGPT_EXTENSION_ID = "hehggadaopoacecdllhhajmbjkdcmajg"
 GITHUB_HOME = "https://github.com/"
 CLOSED = "Сначала закройте все окна этого профиля и дождитесь остановки браузера."
 
@@ -166,21 +163,25 @@ def start_page(s: str) -> str:
     raise Problem("Укажите адрес с https:// или http:// без данных для входа либо оставьте поле пустым.")
 
 
-def browser_args(exe, folder, proxy, home, check=False, extension_dir=None, *, engine=None, compact=False):
+def browser_args(exe, folder, proxy, home, check=False, extension_dir=None, *,
+                 chatgpt_dir=None, engine=None, compact=False):
     # No arbitrary user-supplied switches or paths. Browser handles its own HTTP auth.
     args = [str(exe), "--user-data-dir=" + str(folder), "--profile-directory=Default",
             "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
             "--proxy-server=" + proxy_address(proxy)]
     if engine == "Edge":
         args.append("--disable-features=msEdgeFRE")
-    # Auto-load profile extension on Chromium / Chrome for Testing (branded Chrome 137+ ignores it)
-    if engine in AUTO_ENGINES and extension_dir and Path(extension_dir).is_dir():
-        if "," not in str(extension_dir):
-            args.append("--load-extension=" + str(extension_dir))
+    # Chromium expects a single comma-separated switch. Never interpret a
+    # comma inside an installation path as a second extension.
+    if engine in AUTO_ENGINES:
+        addons = [str(path) for path in (extension_dir, chatgpt_dir)
+                  if path and "," not in str(path) and Path(path).is_dir()]
+        if addons:
+            args.append("--load-extension=" + ",".join(addons))
     if check:
         args.append(IP_PAGE)
-    elif home:
-        page = start_page(home)
+    else:
+        page = start_page(home or DEFAULT_HOME)
         # Standard app windows for chat pages only. Login, settings and arbitrary sites keep Chrome UI.
         parts = urlsplit(page)
         if (compact and parts.scheme == "https"
@@ -292,6 +293,8 @@ class Profiles:
         self.folders = self.root / "profiles"
         self.folders.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.db = self.root / "profiles.sqlite3"
+        addon = APP_DIR / "chatgpt-extension"
+        self.chatgpt_dir = addon if (addon / "manifest.json").is_file() and "," not in str(addon) else None
         self.receiver = False
         self.last_contact = {}
         self.contact_lock = threading.Lock()
@@ -299,7 +302,10 @@ class Profiles:
         self.layouts = Workspaces(self, field, Problem)
         self.book = proxy_book.ProxyBook(self, proxy_address, field, Problem)
         # @full-only
-        self.tasks = TaskQueue()
+        self.agent_lock = threading.Lock()
+        self.agent_enabled = False
+        self.agent_calls = 0
+        self.tasks = None
         # @end-full
         self.groups_process = None
         self.groups_lock = threading.Lock()
@@ -321,6 +327,9 @@ class Profiles:
                       PRIMARY KEY(uid,service))""")
             vault.initialize(c)
             c.execute("CREATE TABLE IF NOT EXISTS ui_settings(key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
+            if c.execute("INSERT OR IGNORE INTO ui_settings VALUES('chatgpt_home_v1', 1)").rowcount:
+                c.execute("""UPDATE profiles SET home=?, revision=revision+1 WHERE github_template=0
+                             AND home IN ('', 'https://chatgpt.com/auth/login')""", (DEFAULT_HOME,))
 
     @contextmanager
     def tx(self, *, write=True):
@@ -412,6 +421,7 @@ class Profiles:
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
                     proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
                     compact=bool(prefs.get("compact", DEFAULT_COMPACT)),
+                    chatgpt_available=self.chatgpt_dir is not None, chatgpt=bool(prefs.get("chatgpt", 1)),
                     mascots=identity.MASCOTS, palette=identity.PALETTE, character_colors=identity.CHARACTER_COLORS)
 
     def _valid_color(self, raw: str) -> str:
@@ -477,9 +487,9 @@ class Profiles:
                 if template or (action == "update" and src["github_template"]):
                     home = GITHUB_HOME
                 elif selected_template:
-                    home = TEMPLATE_HOME
+                    home = DEFAULT_HOME
                 else:
-                    home = start_page(field(data, "home", 2048))
+                    home = start_page(field(data, "home", 2048)) or DEFAULT_HOME
                 fields = (name, name.casefold(), engine, proxy, home, collection, note, tags)
                 proxy_book.register(c, proxy)
                 self.book.add_profile_auth(c, proxy, data)
@@ -565,14 +575,21 @@ class Profiles:
                                                    p["mascot"], p["character"][:1])
                 except OSError:
                     raise Problem("Не удалось обновить настройки Chrome. Проверьте блокировку, Preferences и Local State.") from None
-                if not p["github_template"] and self.receiver and p["engine"] in AUTO_ENGINES:
+                if self.receiver and p["engine"] in AUTO_ENGINES:
                     link_info = c.execute("SELECT disabled,reload FROM readings WHERE uid=?", (p["id"],)).fetchone()
                     if not link_info or not link_info["disabled"]:
                         addon_dir = usage.prepare(self, c, p["id"], bool(link_info and link_info["reload"]))
-            pref = c.execute("SELECT value FROM ui_settings WHERE key='compact'").fetchone()
+            prefs = dict(c.execute("SELECT key,value FROM ui_settings"))
+            chatgpt_dir = None
+            # Keep the user's own Web Store installation (including disabled
+            # copies) in charge. Neither extension depends on the other.
+            if (not already_running and self.chatgpt_dir and prefs.get("chatgpt", 1)
+                    and p["engine"] in AUTO_ENGINES
+                    and not (folder / "Default" / "Extensions" / CHATGPT_EXTENSION_ID).exists()):
+                chatgpt_dir = self.chatgpt_dir
             args = browser_args(exe, folder, route, link or p["home"], check,
-                                extension_dir=addon_dir, engine=p["engine"],
-                                compact=not standalone and not link and (DEFAULT_COMPACT if pref is None else bool(pref[0])))
+                                extension_dir=addon_dir, chatgpt_dir=chatgpt_dir, engine=p["engine"],
+                                compact=not standalone and not link and bool(prefs.get("compact", DEFAULT_COMPACT)))
             proc = self.runner(args)
             if link and already_running:
                 threading.Thread(target=proc.wait, daemon=True).start()
@@ -625,11 +642,8 @@ class Profiles:
         tags = profile_tags(data["tags"]) if "tags" in data else None
         if account_template_id and template_id:
             raise Problem("Выберите один шаблон.")
-        chatgpt = vault.normalize_site(site) == "chatgpt.com"
-        home = TEMPLATE_HOME if account_template_id else start_page(field(data, "home", 2048))
-        # @full-only
-        home = home or (CHATGPT_LOGIN if chatgpt else "https://chatgpt.com/")
-        # @end-full
+        home = DEFAULT_HOME if account_template_id else start_page(field(data, "home", 2048))
+        home = home or DEFAULT_HOME
         if data.get("copy_session"):
             raise Problem("Шаблон передаёт только закладки.")
 
@@ -861,18 +875,30 @@ class Profiles:
         with self.groups_lock:
             if self.groups_process is not None and self.groups_process.poll() is None:
                 raise Problem("Доска или группы уже открыты. Закройте текущее окно для смены режима.")
+            # @full-only
+            # Each new board starts in browser mode. Explicitly submitted jobs
+            # can finish in the manager even after the old window has closed.
+            with self.agent_lock:
+                self.agent_enabled = False
+            # @end-full
             process = rooms.launch(self, Problem, proxy_address, **options)
             self.groups_process = process
             threading.Thread(target=process.wait, daemon=True).start()
         return {}
 
-    def browser_request(self, data):
-        if not isinstance(data, dict):
-            raise ValueError()
-        action = data.get("action")
-        # @full-only
-        if action == "relay_plan":
+    # @full-only
+    def _agent_request(self, action, data):
+        if action in ("handoff_read", "handoff_write"):
             try:
+                return {"value": handoff(data)}
+            except ValueError as exc:
+                raise Problem("Не синхронизировано. " + str(exc)) from None
+        if action in ("relay_plan", "relay_check", "relay_login"):
+            try:
+                if action == "relay_check":
+                    return {"value": check_codex()}
+                if action == "relay_login":
+                    return {"value": login_codex()}
                 return {"value": suggest_routes(data.get("text"), data.get("team"))}
             except RuntimeError as exc:
                 raise Problem(str(exc)) from None
@@ -881,6 +907,35 @@ class Profiles:
                 return self.tasks.request(data)
             except ValueError as exc:
                 raise Problem(str(exc) or "Проверьте задачи и число агентов.") from None
+    # @end-full
+
+    def browser_request(self, data):
+        if not isinstance(data, dict):
+            raise ValueError()
+        action = data.get("action")
+        # @full-only
+        if action == "agent_mode":
+            enabled = data.get("enabled")
+            if type(enabled) is not bool:
+                raise ValueError()
+            with self.agent_lock:
+                if not enabled and (self.agent_calls or (self.tasks and self.tasks.outstanding)):
+                    raise Problem("Дождитесь завершения операций Codex. Ожидающие задачи можно отменить в очереди.")
+                if enabled and self.tasks is None:
+                    self.tasks = TaskQueue()
+                self.agent_enabled = enabled
+                return {"enabled": enabled}
+        if action in ("handoff_read", "handoff_write", "relay_plan", "relay_check", "relay_login",
+                      "enqueue", "jobs", "retry", "clear", "cancel"):
+            with self.agent_lock:
+                if not self.agent_enabled:
+                    raise Problem("Сначала включите режим Codex на доске.")
+                self.agent_calls += 1
+            try:
+                return self._agent_request(action, data)
+            finally:
+                with self.agent_lock:
+                    self.agent_calls -= 1
         # @end-full
         if action == "roster":
             with self.tx(write=False) as c:
@@ -897,7 +952,8 @@ class Profiles:
                 profiles.append(item)
             result = {"profiles": profiles}
             # @full-only
-            result["outstanding"] = self.tasks.outstanding
+            if self.agent_enabled:
+                result["outstanding"] = self.tasks.outstanding
             # @end-full
             return result
         uid = field(data, "profile_id", 32, True)
@@ -999,7 +1055,7 @@ class Profiles:
                         raise Problem("Введите целый остаток от 0 до 100%.")
             return {}
         # @end-full
-        if action in ("set_rofl","set_compact"):
+        if action in ("set_rofl", "set_compact", "set_chatgpt"):
             key = action[4:]
             if type(data.get("enabled")) is not bool:
                 raise Problem("Выберите режим.")
@@ -1261,7 +1317,7 @@ def main():
                 uses_relay = panel.store.book.relays.servers and any(
                     panel.store.alive(row["pid"]) for row in rows)
                 # @full-only
-                if panel.store.tasks.running:
+                if panel.store.tasks and panel.store.tasks.outstanding:
                     workspace_open = True
                 # @end-full
                 if not workspace_open and not uses_relay:

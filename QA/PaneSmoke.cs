@@ -25,12 +25,39 @@ namespace SwarmIt {
             }
         }
 
+        static void CheckRecentDownloads(string root) {
+            var recent = new RecentDownloads();
+            var folder = Directory.CreateDirectory(Path.Combine(root,"download-fixtures"));
+            var paths = Enumerable.Range(1,5).Select(i=>Path.Combine(folder.FullName,"file "+i+".txt")).ToArray();
+            foreach (var path in paths) {
+                File.WriteAllText(path,"hello");
+                recent.Add(path,"profile");
+            }
+            var list = recent.Snapshot();
+            if (list.Length!=4 || list.Any(f=>f.name=="file 1.txt"))
+                throw new Exception("Only four recent files should be retained.");
+            var id = list[0].id;
+            if (recent.Find(id).Path!=paths[4] || recent.Find(paths[4])!=null)
+                throw new Exception("Only a valid download ID should resolve the latest file.");
+            recent.Add(paths[4],"profile");
+            if (recent.Snapshot().Length!=4 || recent.Find(id)!=null)
+                throw new Exception("Duplicate file or expired ID.");
+            File.AppendAllText(paths[4],"changed");
+            File.Move(paths[3],paths[3]+".moved");
+            if (recent.Snapshot().Length!=2)
+                throw new Exception("Stale download in list.");
+            recent.Clear();
+            if (recent.Snapshot().Length!=0 || folder.GetFiles().Length!=5)
+                throw new Exception("Clearing or evicting downloads must preserve files.");
+        }
+
         static async Task CheckTabs(Form owner) {
             var broker = DeskBroker.FromEnvironment();
             if (broker == null || Environment.GetEnvironmentVariable("SWARMIT_DESK_KEY") != null ||
                 Environment.GetEnvironmentVariable("SWARMIT_DESK_URL") != null)
                 throw new Exception("Workspace broker settings were missing or left available to child processes.");
             var root = AppDomain.CurrentDomain.BaseDirectory;
+            CheckRecentDownloads(root);
             var exited = new TaskCompletionSource<bool>[2];
             using (var window = new BrowserWindow(broker, Path.Combine(root, "sessions"), Path.Combine(root, "absent.js"))) {
                 window.Show(owner);
@@ -56,6 +83,24 @@ namespace SwarmIt {
                     if (!first.Extensions.Contains("Fixture addon") || second.Extensions.Contains("Fixture addon"))
                         throw new Exception("Incorrect extension assignment: " + String.Join(", ", first.Extensions));
                     var firstView = first.Main.View;
+                    // Save a local fixture into the disposable test root, never the user's Downloads.
+                    var saved = Path.Combine(root, "fixture-download.txt");
+                    firstView.CoreWebView2.DownloadStarting += (s,e) => {
+                        e.ResultFilePath = saved;
+                        e.Handled = true;
+                    };
+                    await firstView.ExecuteScriptAsync(
+                        "const link=document.createElement('a');link.download='fixture-download.txt';link.href='/sample.txt';link.click()");
+                    await WaitForShell(window, "document.querySelector('.fileName')?.textContent==='fixture-download.txt'");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#downloadButton').click()");
+                    await WaitFor(() => first.Frame.Region!=null || second.Frame.Region!=null,
+                        "Download popover did not clip the native panel.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#clearDownloads').click()");
+                    await WaitForShell(window, "!document.querySelector('.fileName')");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#downloadButton').click()");
+                    await WaitFor(() => first.Frame.Region==null && second.Frame.Region==null,
+                        "Download popover did not restore native panels.");
+                    if (File.ReadAllText(saved)!="sample") throw new Exception("Missing downloaded file.");
                     exited[0] = new TaskCompletionSource<bool>();
                     first.Environment.BrowserProcessExited += (s, e) => exited[0].TrySetResult(true);
                     await firstView.ExecuteScriptAsync(
@@ -93,9 +138,15 @@ namespace SwarmIt {
 
 #if BROWSER_ONLY
                     await WaitForShell(window, "!document.querySelector('#queue,#agents,#bridgeToggle,.pick,.codex,#relayPanel')");
+                    bool chatHome=false;
+                    firstView.CoreWebView2.NavigationStarting+=(s,e)=>{
+                        if(e.Uri=="https://chatgpt.com/"){chatHome=true;e.Cancel=true;}
+                    };
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=home]').click()");
-                    await WaitFor(() => firstView.CoreWebView2.Source == "about:blank", "Expected an empty home page.");
+                    await WaitFor(() => chatHome, "Expected ChatGPT home.");
 #else
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#agentMode').click()");
+                    await WaitForShell(window,"document.querySelector('#agentMode').getAttribute('aria-checked')==='true'");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=summary]').click()");
                     await WaitFor(() => !first.Frame.Visible && !second.Frame.Visible, "Queue did not cover both WebViews.");
                     await WaitForShell(window, "document.querySelector('#limit').value === '4'");
@@ -145,16 +196,25 @@ namespace SwarmIt {
                 "const add=(role,text)=>{let node=document.createElement('div');node.dataset.messageAuthorRole=role;"+
                 "node.dataset.messageId='new-'+role;node.innerText=text;document.querySelector('main').append(node)};"+
                 "add('user',field.value);field.value='';add('assistant','Fixture result')};</script>";
-            File.WriteAllText(Path.Combine(dir.FullName,"fixture.html"),markup);
             foreach(var tab in new[]{first,second}){
+                string fixture=tab==first?"first.html":"second.html";
+                File.WriteAllText(Path.Combine(dir.FullName,fixture),markup);
                 var core=tab.Main.View.CoreWebView2;
                 core.SetVirtualHostNameToFolderMapping("chatgpt.com",root,CoreWebView2HostResourceAccessKind.Deny);
-                core.Navigate("https://chatgpt.com/c/fixture.html");
+                core.Navigate("https://chatgpt.com/c/"+fixture);
             }
-            await WaitForShell(window,"Array.from(document.querySelectorAll('.address')).every(n=>n.value.endsWith('/c/fixture.html')) && "+
+            await WaitForShell(window,"Array.from(document.querySelectorAll('.address')).every(n=>n.value.endsWith('/c/first.html')||n.value.endsWith('/c/second.html')) && "+
                 "document.querySelectorAll('.pick:enabled').length===2");
             await window.Shell.ExecuteScriptAsync("document.querySelector('#bridgeToggle').click();"+
                 "document.querySelector('#lead').selectedIndex=1;document.querySelector('#lead').dispatchEvent(new Event('change'));"+
+                "document.querySelector('#relayCheck').click()");
+            await WaitForShell(window,"document.querySelector('#relayStatus').textContent==='Codex fixture ready'");
+            await window.Shell.ExecuteScriptAsync(
+                "document.querySelector('#relayMode').value='handoff';document.querySelector('#relayMode').dispatchEvent(new Event('change'));"+
+                "document.querySelector('#relayLink').value='https://github.com/example/project/blob/'+'a'.repeat(40)+'/.swarmit/handoff.json';"+
+                "document.querySelector('#relayLink').dispatchEvent(new Event('input'));document.querySelector('#relayGithub').click()");
+            await WaitForShell(window,"document.querySelector('#relayStatus').textContent.includes('поколение 2') && !document.querySelector('#relaySend').hidden");
+            await window.Shell.ExecuteScriptAsync(
                 "document.querySelector('#relayMode').value='task';document.querySelector('#relayMode').dispatchEvent(new Event('change'));"+
                 "document.querySelector('#relayRead').click()");
             await WaitForShell(window,"document.querySelector('#relayText').value==='Fixture task'");

@@ -6,7 +6,7 @@ import sys
 import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "SwarmItBrowser"))
-from polka import CHATGPT_LOGIN, Panel, Profiles, start_process, vault
+from polka import DEFAULT_HOME, Panel, Profiles, start_process, vault
 
 
 def main():
@@ -19,8 +19,8 @@ def main():
     processes = []
 
     def launch(args):
-        if args[-1] != CHATGPT_LOGIN:
-            raise ValueError("A bulk-imported profile must launch the ChatGPT sign-in page.")
+        if args[-1] != DEFAULT_HOME:
+            raise ValueError("A bulk-imported profile must launch the ChatGPT home page.")
         directory = next(Path(arg.split("=", 1)[1]) for arg in args if arg.startswith("--user-data-dir="))
         (directory / "DevToolsActivePort").unlink(missing_ok=True)
         process = start_process([*args[:-1], "--headless=new", "--remote-debugging-port=0",

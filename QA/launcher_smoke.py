@@ -11,7 +11,9 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 import time
+from unittest.mock import patch
 from urllib.error import URLError
+from chatgpt_extension import EXTENSION_ID
 from urllib.request import urlopen
 
 QA = Path(__file__).resolve().parent
@@ -97,7 +99,8 @@ def check_bundled_extension(browser, temp, env):
                 "--enable-logging", f"--log-file={chrome_log}", *args[1:],
             ))
 
-        fixture = Profiles(Path(temp) / "Chromium extension fixture", {"Chromium": str(browser)}, runner=launch)
+        with patch("polka.APP_DIR", browser.parent.parent):
+            fixture = Profiles(Path(temp) / "Chromium extension fixture", {"Chromium": str(browser)}, runner=launch)
         receiver = stack.enter_context(usage.Receiver(fixture))
         receiver.RequestHandlerClass = FixtureReceiver
         Thread(target=receiver.serve_forever, daemon=True).start()
@@ -107,26 +110,29 @@ def check_bundled_extension(browser, temp, env):
         profile, = fixture.listing()["profiles"]
         fixture.perform(dict(profile, action="launch"))
         deadline = time.monotonic() + 30
+        uid = profile["id"]
+        extension = fixture.root / "usage-addon" / uid
+        targets = []
+        chatgpt_loaded = False
         while time.monotonic() < deadline:
             current, = fixture.listing()["profiles"]
-            if current["extension_online"]:
+            if not chatgpt_loaded:
+                try:
+                    port = int((fixture.folder(uid) / "DevToolsActivePort").read_text().splitlines()[0])
+                    with urlopen(f"http://127.0.0.1:{port}/json/list", timeout=3) as response:
+                        targets = [(target["type"], target["url"]) for target in json.load(response)]
+                    chatgpt_loaded = ("service_worker", f"chrome-extension://{EXTENSION_ID}/background.js") in targets
+                except (IndexError, OSError, ValueError):
+                    pass  # Chromium is still starting its debugging endpoint.
+            if current["extension_online"] and chatgpt_loaded:
                 return
             if not current["running"]:
                 break
             time.sleep(0.25)
-        uid = profile["id"]
-        extension = fixture.root / "usage-addon" / uid
-        targets = []
-        try:
-            devtools_port = int((fixture.folder(uid) / "DevToolsActivePort").read_text().splitlines()[0])
-            with urlopen(f"http://127.0.0.1:{devtools_port}/json/list", timeout=3) as response:
-                targets = [(target["type"], target["url"]) for target in json.load(response)]
-        except (IndexError, OSError, ValueError) as exc:
-            print(f"Chromium DevTools targets unavailable: {exc}", flush=True)
         if chrome_log.is_file():
             print(chrome_log.read_text(encoding="utf8", errors="replace")[-6000:], flush=True)
         raise RuntimeError(
-            "Portable Chromium did not contact its profile receiver. "
+            f"Portable Chromium: ChatGPT loaded={chatgpt_loaded}, SwarmIt online={current['extension_online']}. "
             f"Expected extension origin {usage.extension_origin(extension)}. "
             f"Extension path {extension.resolve()!s}. Targets {targets!r}. Requests {requests!r}."
         )
@@ -189,7 +195,7 @@ def main():
                 assert not (legacy / "groups" / "interface").exists()
         check_bundled_extension(app_dir / "chromium-win64" / "chrome.exe", temp, env)
         print("Windows migration OK: copied the profile database and browser data once, then restarted the manager.")
-        print("Portable Chromium automatically loaded its new profile's extension.")
+        print("Portable Chromium loaded ChatGPT and its new profile's SWARM IT extension.")
 
 
 if __name__ == "__main__":

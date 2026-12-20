@@ -31,10 +31,11 @@ EXT_ASSETS = (
               "watch.js", "parse.js", "chat_status.js",
               # @end-full
               "worker.js", "badge.js", "popup.html", "panel.js", "sidepanel.html",
-              "newtab.html", "newtab.js", "ext.css", "login_totp.js", "site_credentials.js")
+              "newtab.html", "newtab.js", "ext.css", "site_credentials.js")
 
 
 LOGIN_ROUTES = {
+    "github.com": ("/login", "/sessions/two-factor"),
     "chatgpt.com": ("/auth/login",),
     "auth.openai.com": (
         "/log-in", "/login", "/u/login", "/mfa", "/mfa-challenge",
@@ -128,14 +129,15 @@ def validate(obj):
     return obj.get("five"), obj.get("week")
 
 
-def _binding_profile(c, binding, origin):
+def _binding_profile(c, binding, origin, *, github_login=False):
     if not isinstance(binding, str) or not re.fullmatch("[0-9a-f]{64}", binding):
         raise ValueError()
     r = c.execute("""SELECT p.id, p.name, p.number, p.character, p.color, p.mascot, p.sub_date, r.reload, b.label AS proxy_label
                      FROM readings r
                      JOIN profiles p ON r.uid = p.id
                      LEFT JOIN proxy_book b ON p.proxy = b.address
-                     WHERE r.binding=? AND r.origin=? AND p.archived=0""", (binding, origin)).fetchone()
+                     WHERE r.binding=? AND r.origin=? AND (p.archived=0 OR (p.github_template=1 AND ?))""",
+                  (binding, origin, github_login)).fetchone()
     if not r:
         raise ValueError()
     return r
@@ -173,6 +175,9 @@ def write_extension_files(target: Path, row, code: str) -> None:
 
     manifest = json.loads((TEMPLATE / "manifest.json").read_text("utf8"))
     manifest["name"] = f"SwarmIt Browser · {prefix}{m['emoji']} {row['name'][:30].replace('_', ' ')}"
+    if row["github_template"]:
+        manifest["content_scripts"] = [{"matches": ["https://github.com/*"], "run_at": "document_idle",
+                                         "js": ["login_routes.js", "site_credentials.js"]}]
     files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2)
     files["login_routes.js"] = "const POLKA_LOGIN_ROUTES = " + json.dumps(LOGIN_ROUTES) + ";\n"
     files["local.js"] = "const LOCAL_BINDING = " + json.dumps(code) + ";\n"
@@ -237,7 +242,7 @@ def prepare(store, c, uid, reload=False):
     target = _target(store, uid)
     row = c.execute("""SELECT p.*, b.label AS proxy_label FROM profiles p
                        LEFT JOIN proxy_book b ON p.proxy=b.address
-                       WHERE p.id=? AND p.archived=0""", (uid,)).fetchone()
+                       WHERE p.id=? AND (p.archived=0 OR p.github_template=1)""", (uid,)).fetchone()
     if not row:
         raise ValueError("Профиль недоступен.")
     origin = extension_origin(target)
@@ -327,7 +332,7 @@ def handle_chat_status(store, data, origin):
 
 
 def handle_login_totp(store, data, origin):
-    if not isinstance(data, dict) or set(data) != {"binding", "url"} or not login_page(data["url"]):
+    if not isinstance(data, dict) or set(data) != {"binding", "url"} or not login_page(data["url"]) or urlsplit(data["url"]).hostname == "github.com":
         raise ValueError()
     with store.tx(write=False) as c:
         profile = _binding_profile(c, data["binding"], origin)
@@ -357,20 +362,33 @@ def site_credentials(c, uid, data):
         raise ValueError()
     url = site_credential_url(data["url"])
     # Use the URL form so vault input shortcuts cannot alias a browser hostname.
-    sites = CHATGPT_VAULT_SITES if login_page(url) else (vault.normalize_site(url),)
+    login = login_page(url)
+    sites = CHATGPT_VAULT_SITES if login and urlsplit(url).hostname != "github.com" else (vault.normalize_site(url),)
     keys = ",".join("?" for _ in sites)
     params = (uid, *sites)
     if "id" not in data:
-        rows = c.execute(f"""SELECT id, login, site, length(password_enc)>0 AS has_password
+        rows = c.execute(f"""SELECT id, login, site, length(password_enc)>0 AS has_password, length(totp_enc)>0 AS has_totp
                             FROM credentials WHERE uid=? AND site_key IN ({keys})
                             ORDER BY id""", params)
-        return {"entries": [dict(row, has_password=bool(row["has_password"])) for row in rows]}
-    if type(data["id"]) is not int or not 0 < data["id"] < 2**63 or data.get("field") not in ("login", "password"):
+        entries = []
+        for row in rows:
+            entry = dict(row, has_password=bool(row["has_password"]))
+            if entry.pop("has_totp") and login:
+                entry["has_totp"] = True
+            entries.append(entry)
+        return {"entries": entries}
+    if type(data["id"]) is not int or not 0 < data["id"] < 2**63 or data.get("field") not in ("login", "password", "totp"):
         raise ValueError()
-    row = c.execute(f"""SELECT login, password_enc FROM credentials
+    row = c.execute(f"""SELECT login, password_enc, totp_enc FROM credentials
                        WHERE uid=? AND site_key IN ({keys}) AND id=?""", (*params, data["id"])).fetchone()
     if not row:
         raise ValueError()
+    if data["field"] == "totp":
+        if not login or not row["totp_enc"]:
+            raise ValueError()
+        now = int(time.time())
+        code, remaining = vault.generate_totp(vault.decrypt_secret(row["totp_enc"]), when=now)
+        return {"value": code, "expires": now + remaining}
     value = row["login"] if data["field"] == "login" else vault.decrypt_secret(row["password_enc"])
     if not value:
         raise ValueError()
@@ -383,7 +401,9 @@ def handle_site_credentials(store, data, origin):
     ):
         raise ValueError()
     with store.tx(write=False) as c:
-        profile = _binding_profile(c, data["binding"], origin)
+        url = site_credential_url(data["url"])
+        github = urlsplit(url).hostname == "github.com" and login_page(url)
+        profile = _binding_profile(c, data["binding"], origin, github_login=github)
         scope = {key: data[key] for key in data if key != "binding"}
         return site_credentials(c, profile["id"], scope)
 
@@ -419,8 +439,9 @@ class ReceiverHandler(BaseHTTPRequestHandler):
         try:
             with self.server.store.tx(write=False) as c:
                 if not c.execute("""SELECT 1 FROM readings r JOIN profiles p ON r.uid=p.id
-                                    WHERE r.origin=? AND r.binding IS NOT NULL AND p.archived=0""",
-                                 (origin,)).fetchone():
+                                    WHERE r.origin=? AND r.binding IS NOT NULL AND
+                                    (p.archived=0 OR (p.github_template=1 AND ?))""",
+                                 (origin, self.path == "/site_credentials")).fetchone():
                     return self.send_error(403)
         except sqlite3.Error:
             return self.send_error(503)
@@ -433,17 +454,20 @@ class ReceiverHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            origin = self.trusted_origin()
-            if not origin or self.headers.get_content_type() != "application/json":
-                raise ValueError()
             if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) != 1
                     or len(self.headers.get_all("Content-Type", [])) != 1):
                 raise ValueError()
             size = int(self.headers["Content-Length"])
             if not 0 < size < 1024:
                 raise ValueError()
+            # Windows can reset the connection before the client sees a 403
+            # if a small POST body is still unread. Only parse trusted requests.
+            raw = self.rfile.read(size)
+            origin = self.trusted_origin()
+            if len(raw) != size or not origin or self.headers.get_content_type() != "application/json":
+                raise ValueError()
             handler = ROUTES[self.path]
-            body = json.dumps(handler(self.server.store, json.loads(self.rfile.read(size)), origin), ensure_ascii=False).encode()
+            body = json.dumps(handler(self.server.store, json.loads(raw), origin), ensure_ascii=False).encode()
         except (ValueError, OSError, sqlite3.Error, RecursionError):
             self.send_error(403)
             return

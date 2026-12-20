@@ -2,9 +2,15 @@
 const $ = selector => document.querySelector(selector);
 const bridge = window.chrome.webview;
 const send = data => bridge.postMessage(data);
+const framePath='M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z';
 const icons = {
-  rail:'M3 4h18v16H3z M9 4v16', single:'M3 4h18v16H3z', split:'M3 4h18v16H3z M12 4v16',
-  grid:'M3 4h18v16H3z M12 4v16 M3 12h18', six:'M2 4h20v16H2z M9 4v16 M15 4v16 M2 12h20',
+  keys:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.2h.1M10 12.2h.1M14 12.2h.1M18 12.2h.1M8 15.5h8',
+  download:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6.5v11m-4.5-4.6 4.5 4.6 4.5-4.6',
+  reveal:'M2 8V6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8h20',
+  down:'M5 9l7 7 7-7',
+  rail:framePath+' M9 4v16 M5.3 8h.6m-.6 3h.6m-.6 3h.6',
+  single:framePath, split:framePath+' M12 4v16', grid:framePath+' M12 4v16 M2 12h20',
+  six:framePath+' M9 4v16 M15 4v16 M2 12h20',
   left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', close:'M6 6l12 12M6 18L18 6',
   grip:'M9 5v1m0 5v1m0 5v1M15 5v1m0 5v1m0 5v1', plus:'M5 12h14M12 5v14',
   reload:'M20 5v6h-6 M20 11a8 8 0 1 0-1 6', home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -16,6 +22,7 @@ const icons = {
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
   svg.innerHTML = '<path stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="'+icons[name]+'"/>';
   return svg;
 }
@@ -51,12 +58,127 @@ function layout() {
     return {id:card.dataset.id,left,top,width,height};
   });
   const body = {type:'layout',views,ratio:devicePixelRatio};
+  if (!downloadPanel.hidden) {
+    const anchor=downloadButton.getBoundingClientRect();
+    downloadPanel.style.left=Math.max(8,Math.min(innerWidth-downloadPanel.offsetWidth-8,
+      anchor.left+(anchor.width-downloadPanel.offsetWidth)/2))+'px';
+    downloadPanel.style.top=(anchor.bottom+6)+'px';
+    const {left,top,width,height}=downloadPanel.getBoundingClientRect();
+    body.overlay={left,top,width,height};
+  }
   const key = JSON.stringify(body);
   if (lastLayout !== key) { lastLayout = key; send(body); }
+}
+const downloadPanel = $('#downloads'), downloadButton = $('#downloadButton');
+function closeDownloads(focus=false) {
+  if (downloadPanel.hidden) return;
+  downloadPanel.hidden=true;
+  downloadButton.setAttribute('aria-expanded','false');
+  if (focus) downloadButton.focus({preventScroll:true});
+  layout();
+}
+downloadButton.onclick = ()=>{
+  if (!downloadPanel.hidden) return closeDownloads(true);
+  downloadPanel.hidden=false;
+  downloadButton.setAttribute('aria-expanded','true');
+  downloadButton.classList.remove('unread');
+  layout();
+  send({type:'downloads'});
+  downloadPanel.focus({preventScroll:true});
+};
+$('#clearDownloads').onclick = ()=>send({type:'clearDownloads'});
+document.addEventListener('pointerdown',event=>{
+  if (!event.target.closest('#downloads,#downloadButton')) closeDownloads();
+},true);
+document.addEventListener('focusin',event=>{
+  if (!event.target.closest('#downloads,#downloadButton')) closeDownloads();
+});
+downloadPanel.onkeydown = event=>{
+  if (event.key==='Escape') {
+    event.stopPropagation();
+    event.preventDefault();
+    closeDownloads(true);
+  }
+  if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+    event.preventDefault();
+    const files=[...downloadPanel.querySelectorAll('.file')];
+    const current=files.indexOf(event.target.closest('.downloadRow')?.querySelector('.file'));
+    const next=event.key==='ArrowDown' ? current+1 : current<0 ? files.length-1 : current-1;
+    files[Math.max(0,Math.min(next,files.length-1))]?.focus();
+  }
+  if (event.ctrlKey && event.code==='KeyC') {
+    const row=event.target.closest('.downloadRow') || $('.downloadRow');
+    if (row) {event.preventDefault();row.querySelector('.file').click();}
+  }
+};
+const fileSize = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
+function formatBytes(bytes) {
+  let index=0;
+  while (bytes>=1024 && index<3) {bytes/=1024;index++;}
+  return fileSize.format(bytes)+' '+['Б','КБ','МБ','ГБ'][index];
+}
+function downloadRow(file) {
+  const row=$('#downloadItem').content.firstElementChild.cloneNode(true);
+  decorate(row);
+  const button=row.querySelector('.file'), reveal=row.querySelector('.reveal');
+  const label=file.name.replace(/[\u202a-\u202e\u2066-\u2069]/g,'');
+  const ext=label.match(/\.([a-z0-9]{1,5})$/i)?.[1].toUpperCase();
+  const badge=row.querySelector('.fileBadge');
+  badge.textContent=ext || 'FILE';
+  badge.dataset.kind=ext==='PDF'?'pdf':/^(ZIP|RAR|7Z|GZ)$/.test(ext)?'archive':
+    /^(PNG|JPG|JPEG|HEIC|GIF|WEBP|SVG)$/.test(ext)?'image':/^(XLSX?|CSV)$/.test(ext)?'sheet':'other';
+  const name=row.querySelector('.fileName');
+  const prefix=document.createElement('span');
+  const split=ext ? Math.max(1,label.length-ext.length-1) : label.length;
+  prefix.textContent=label.slice(0,split);
+  name.append(prefix,label.slice(split));
+  row.querySelector('small').textContent=formatBytes(file.size)+' · '+file.profile;
+  button.title=label+' · Перетащить или скопировать';
+  button.setAttribute('aria-label','Скопировать файл '+label);
+  reveal.setAttribute('aria-label','Показать в Проводнике · '+label);
+  function transfer(type) {
+    closeDownloads(true);
+    send({type,id:file.id});
+  }
+  button.onclick=()=>transfer('copyDownload');
+  reveal.onclick=()=>transfer('revealDownload');
+  // A DOM drag carries a string, while a native OLE drag carries the actual file.
+  let start;
+  button.onpointerdown=e=>{
+    if (e.button!==0 || !e.isPrimary) return;
+    start=e;
+    button.setPointerCapture(e.pointerId);
+  };
+  button.onlostpointercapture=()=>start=null;
+  button.onpointermove=e=>{
+    if (!start || !(e.buttons&1) || e.pointerId!==start.pointerId ||
+        Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<5) return;
+    start=null;
+    button.releasePointerCapture(e.pointerId);
+    transfer('dragDownload');
+  };
+  return row;
+}
+let lastFiles;
+function showDownloads({files,added}) {
+  const recent=files.slice(0,4);
+  if (!recent.length) downloadButton.classList.remove('unread');
+  else if (added && downloadPanel.hidden) downloadButton.classList.add('unread');
+  const key=JSON.stringify(recent);
+  if (key===lastFiles) return;
+  lastFiles=key;
+  const restore=downloadPanel.contains(document.activeElement);
+  $('#downloadList').replaceChildren(...recent.map(downloadRow));
+  $('#downloadEmpty').hidden=!!recent.length;
+  $('#downloadHint').hidden=$('#clearDownloads').hidden=!recent.length;
+  if (restore) downloadPanel.focus({preventScroll:true});
+  if (!downloadPanel.hidden) layout();
 }
 // The native views must also follow changes inside a fixed-size card.
 const viewSizes = new ResizeObserver(layout);
 viewSizes.observe(main);
+viewSizes.observe(downloadPanel);
+viewSizes.observe(document.querySelector("header"));
 window.addEventListener('resize',layout);
 function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
 function person(p, dock) {
@@ -213,7 +335,11 @@ function createCard(id) {
   find('.pick').onchange = updateSelection;
   find('[data-action=summary]').onclick = ()=>preparePages([id]);
   // @end-full
-  find('select').onchange = ()=>updateCard(id);
+  find('select').onchange = event=>{
+    // WebView2 clears entries between sign-in steps. Remember only the explicit choice.
+    event.target.dataset.preferredAccount = event.target.value;
+    updateCard(id);
+  };
   find('.addons').onclick = ()=>action('addons');
   card.onpointerdown = ()=>highlight(id);
   viewSizes.observe(find('.view'));
@@ -226,6 +352,32 @@ function highlight(id) {
   for (const card of main.children) card.classList.toggle('active',card.dataset.id===id);
   for (const item of document.querySelectorAll('.person')) item.setAttribute('aria-current',item.dataset.id===id);
 }
+const otpStates = new Map();
+function updateOtp(id) {
+  const card = cards.get(id);
+  const page = pages.get(id);
+  const account = Number(card.querySelector('select').value);
+  const row = card.querySelector('.otp-row');
+  const allowed = card.isConnected && !document.hidden && !$('dialog[open]') && page?.secure &&
+    page.entries?.some(entry => entry.id === account && entry.totp);
+  row.hidden = !allowed;
+  const button = row.firstElementChild;
+  if (!allowed) { otpStates.delete(id); button.textContent = '2FA'; return; }
+  let state = otpStates.get(id);
+  if (!state || state.account !== account || state.epoch !== page.epoch) {
+    state = {account,epoch:page.epoch,next:0,expires:0};
+    otpStates.set(id,state);
+  }
+  const now = Date.now(), seconds = Math.ceil((state.expires*1000-now)/1000);
+  button.textContent = seconds > 0 ? '2FA · '+state.code+' · '+seconds+' с' :
+    state.unavailable ? '2FA недоступен · проверьте ключ' : '2FA · обновление…';
+  if (seconds <= 0 && now >= state.next) {
+    state.next = now + 5000;
+    send({type:'showTotp',id,account,epoch:page.epoch});
+  }
+}
+setInterval(()=>{for (const id of cards.keys()) updateOtp(id);},500);
+document.addEventListener('visibilitychange',()=>{for (const id of cards.keys()) updateOtp(id);});
 function verificationHelp(path) {
   if (/^\/(u\/)?email-verification(\/|$)/i.test(path))
     return 'Код из письма · проверьте почту этого аккаунта';
@@ -261,7 +413,8 @@ function updateCard(id) {
   const select = find('select');
   const signature = JSON.stringify(accounts);
   if (select.dataset.items!==signature) {
-    const previous = select.value;
+    const preferred = select.dataset.preferredAccount;
+    const previous = accounts.some(a=>String(a.id)===preferred) ? preferred : select.value;
     select.replaceChildren(...accounts.map(a=>new Option(a.login,a.id)));
     select.dataset.items = signature;
     if (accounts.some(a=>String(a.id)===previous)) select.value=previous;
@@ -279,7 +432,8 @@ function updateCard(id) {
   pick.dataset.epoch = String(page.epoch);
   // @end-full
   const verification = find('.verification');
-  const help = auth ? verificationHelp(url.pathname) : '';
+  updateOtp(id);
+  const help = auth && !accounts[select.selectedIndex]?.totp ? verificationHelp(url.pathname) : '';
   if (verification.textContent!==help) verification.textContent = help;
   verification.hidden = !help;
   button('add').replaceChildren(icon('plus'),accounts.length?'':'Логин и пароль');
@@ -316,7 +470,7 @@ function render() {
   // @end-full
   visible.forEach(updateCard);
   // @full-only
-  relay.refresh();
+  if (agentEnabled) relay.refresh();
   updateSelection();
   // @end-full
   sidebar();
@@ -375,35 +529,131 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
   size=+b.dataset.size;expanded=false;save();render();
 };
 document.addEventListener('keydown',e=>{
+  if ($('dialog[open]')) return;
   // @full-only
-  if ($('dialog[open]') || e.target.closest('#relayPanel')) return;
+  if (e.target.closest('#relayPanel')) return;
   if (e.key==='Escape'&&!$('#selection').hidden) {resetPages();return;}
   // @end-full
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
   if (e.ctrlKey&&e.key.toLowerCase()==='l') {e.preventDefault();cards.get(active)?.querySelector('.address').focus();}
   if (e.key==='F2') cards.get(active)?.querySelector('.name').click();
 });
+const atlasUrl = 'https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first';
+const atlasDrawer = $('#atlasDrawer'), keyDialog = $('#keyDialog');
+const keyActions = {atlas:'Атлас Live',sidebar:'Список профилей',prev:'Предыдущая страница',next:'Следующая страница'};
+const keyOptions = ['', 'F6','F7','F8','F9','F10', ...Array.from({length:9},(_,i)=>'Ctrl+Shift+'+(i+1))];
+let shortcuts = {atlas:'F8',sidebar:'F9',prev:'',next:''};
+try {
+  const stored = JSON.parse(localStorage.getItem('boardShortcuts'));
+  for (const action of Object.keys(keyActions)) if (keyOptions.includes(stored?.[action])) shortcuts[action]=stored[action];
+} catch {}
+function syncKeys() {
+  send({type:'shortcuts',keys:Object.values(shortcuts).filter(Boolean),drawer:atlasDrawer.open});
+  $('#atlasTab').title = 'Открыть Атлас Live' + (shortcuts.atlas ? ' · '+shortcuts.atlas : '');
+}
+function openAtlas() {
+  if ($('dialog[open]')) return;
+  closeDownloads();
+  atlasDrawer.showModal();
+  layout();
+  atlasDrawer.querySelector('iframe').src = atlasUrl;
+  syncKeys();
+}
+function boardShortcut(key) {
+  if (atlasDrawer.open) {
+    if (key==='Escape'||key===shortcuts.atlas) atlasDrawer.close();
+    return;
+  }
+  if ($('dialog[open]')) return;
+  const action = Object.keys(shortcuts).find(a=>shortcuts[a]===key);
+  if (action==='atlas') openAtlas();
+  else if (action) $('#'+action).click();
+}
+let atlasHover;
+// Closing a modal can fire pointerenter on the tab under a stationary cursor.
+$('#atlasTab').onpointermove = e=>{
+  if (downloadPanel.hidden && e.pointerType==='mouse' && !atlasHover) atlasHover=setTimeout(openAtlas,350);
+};
+$('#atlasTab').onpointerleave = ()=>{clearTimeout(atlasHover);atlasHover=null;};
+$('#atlasTab').onclick = openAtlas;
+$('#reloadAtlas').onclick = ()=>{
+  // Assigning the same URL with a fragment only navigates within the document.
+  const frame=atlasDrawer.querySelector('iframe');
+  frame.replaceWith(frame.cloneNode(false));
+};
+$('#closeAtlas').onclick = ()=>atlasDrawer.close();
+atlasDrawer.onclose = ()=>{
+  if (atlasDrawer.open) return;
+  atlasDrawer.querySelector('iframe').removeAttribute('src');
+  syncKeys(); layout(); $('#atlasTab').focus();
+};
+$('#boardKeys').onclick = ()=>{
+  const choices = $('#keyChoices');
+  choices.replaceChildren();
+  for (const [action,title] of Object.entries(keyActions)) {
+    const label=document.createElement('label'), select=document.createElement('select');
+    label.textContent=title;
+    select.setAttribute("aria-label",title);
+    select.replaceChildren(...keyOptions.map(key=>new Option(key || 'Без клавиши',key)));
+    select.value=shortcuts[action];
+    select.onchange=()=>{
+      const conflict=Object.keys(shortcuts).find(other=>other!==action && select.value && shortcuts[other]===select.value);
+      if (conflict) {select.value=shortcuts[action];select.setCustomValidity('Клавиша уже назначена');select.reportValidity();select.setCustomValidity('');return;}
+      shortcuts[action]=select.value;
+      try {localStorage.setItem('boardShortcuts',JSON.stringify(shortcuts));} catch {notice('Не удалось сохранить клавиши');}
+      syncKeys();
+    };
+    label.append(select);choices.append(label);
+  }
+  keyDialog.showModal();layout();
+};
+$('#closeKeys').onclick=()=>keyDialog.close();
+keyDialog.onclose=()=>{layout();$('#boardKeys').focus();};
+document.addEventListener('keydown',event=>{
+  if(event.repeat || event.altKey || event.metaKey) return;
+  const key=event.ctrlKey && event.shiftKey ? 'Ctrl+Shift+'+event.code.replace('Digit','') :
+    !event.ctrlKey && !event.shiftKey ? event.key : '';
+  if (key && Object.values(shortcuts).includes(key) && !keyDialog.open) {
+    event.preventDefault();boardShortcut(key);
+  }
+});
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
   // @full-only
+  if (data.type==='agentMode') return applyMode(data);
+  if (!agentEnabled && ['relay','summary','jobs','jobsError'].includes(data.type)) return;
   if (data.type==='relay') return relay.receive(data);
   if (data.type==='summary') return receivePages(data);
   if (data.type==='jobs'||data.type==='jobsError') return showJobs(data);
   // @end-full
+  if (data.type==='totp') {
+    const state = otpStates.get(data.id);
+    if (!state || state.account !== data.account || state.epoch !== data.epoch) return;
+    if (data.unavailable) {
+      state.unavailable = true;
+      updateOtp(data.id);
+    } else if (/^\d{6}$/.test(data.value) && data.expires*1000 > Date.now()) {
+      Object.assign(state,{code:data.value,expires:data.expires,next:0,unavailable:false});
+      updateOtp(data.id);
+    }
+    return;
+  }
+  if (data.type==='shortcut') { boardShortcut(data.text); return; }
   if (data.type==='notice') return notice(data.text);
-  if (data.type==='focus') return highlight(data.id);
+  if (data.type==='downloads') return showDownloads(data);
+  if (data.type==='focus') {closeDownloads();return highlight(data.id);}
   if (data.type==='page' && roster.has(data.id)) {
     pages.set(data.id,data);
     updateCard(data.id);
     // @full-only
     updateSelection();
-    relay.refresh();
+    if (agentEnabled) relay.refresh();
     // @end-full
     return;
   }
   if (data.type!=='roster') return;
   // @full-only
-  if (Number.isInteger(data.outstanding)) showCount(data.outstanding);
+  if (agentEnabled && Number.isInteger(data.outstanding)) showCount(data.outstanding);
   // @end-full
   const snapshot = JSON.stringify(data.profiles);
   if (snapshot===previousRoster) return;
@@ -414,6 +664,7 @@ bridge.addEventListener('message',({data})=>{
     viewSizes.unobserve(cards.get(id).querySelector('.view'));
     pages.delete(id);
     cards.delete(id);
+    otpStates.delete(id);
   }
   order = [...new Set([...order.filter(id=>roster.has(id)),...roster.keys()])];
   render();
@@ -437,7 +688,7 @@ function resetPages() {
 $('#resetPages').onclick = resetPages;
 $('#prepare').onclick = ()=>preparePages(selectedIds());
 function preparePages(ids) {
-  if (!ids.length || reading || queue.open) return;
+  if (!agentEnabled || modeSwitch.disabled || !ids.length || reading || queue.open) return;
   const selection = ids.map(id=>({id,epoch:pages.get(id).epoch}));
   const request = ++sequence;
   const timeout = setTimeout(()=>{
@@ -460,11 +711,14 @@ function receivePages(data) {
   openQueue(data.sources);
 }
 function showCount(count) {
-  $('#agents').textContent = count ? 'Задачи Codex · '+count : 'Задачи Codex';
+  const title=count ? 'Задачи Codex · '+count : 'Задачи Codex';
+  $('#agents').textContent=title;
+  $('#agents').title=title;
+  $('#agents').dataset.short=count ? 'Задачи · '+count : 'Задачи';
 }
 $('#limit').oninput = ()=>initialLimit=false;
 function jobsRequest(type, extra={}) {
-  if (pending) return;
+  if (!agentEnabled || pending) return;
   pending = type;
   clearTimeout(poll);
   $('#enqueue').disabled = true;
@@ -500,7 +754,7 @@ function setSources(sources) {
   updateTotal();
 }
 function openQueue(sources=[]) {
-  if (queue.open || pending==='enqueue') return;
+  if (!agentEnabled || modeSwitch.disabled || queue.open || pending==='enqueue') return;
   if (reading) {clearTimeout(reading.timeout);reading=null;}
   setSources(sources);
   $('#jobFilter').value = 'all';
@@ -605,6 +859,36 @@ $('#enqueue').onclick = ()=>{
   if (!$('#limit').reportValidity()) return;
   jobsRequest('enqueue',{tasks:lines,limit:Number($('#limit').value),sources:sources.length?sources:null});
 };
-const relay = setupRelay({$,main,pages,roster,send,layout});
+const modeSwitch=$('#agentMode');
+let agentEnabled=false, relay;
+modeSwitch.onclick=()=>{
+  if (relay?.busy() || pending || reading) return notice('Дождитесь завершения операции Codex.');
+  modeSwitch.disabled=true;
+  $('#relayPanel').inert=true;
+  send({type:'agentMode',enabled:!agentEnabled});
+};
+function applyMode({enabled,error}) {
+  modeSwitch.disabled=false;
+  $('#relayPanel').inert=false;
+  if (error) notice(error);
+  if (agentEnabled===enabled) return;
+  agentEnabled=enabled;
+  modeSwitch.setAttribute('aria-checked',String(enabled));
+  document.body.classList.toggle('agent',enabled);
+  $('#agents').hidden=$('#bridgeToggle').hidden=!enabled;
+  if (enabled) {
+    showCount(0);
+    relay ??= setupRelay({$,main,pages,roster,send,layout});
+  } else {
+    clearTimeout(poll);
+    clearTimeout(reading?.timeout);
+    reading=null;
+    resetPages();
+    relay.hide();
+    showCount(0);
+  }
+  layout();
+}
 // @end-full
 send({type:'ready'});
+syncKeys();

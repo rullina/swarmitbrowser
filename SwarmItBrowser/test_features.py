@@ -335,13 +335,13 @@ class AddedFeatures(unittest.TestCase):
                               site="chatgpt.com", account_template_id=template,
                               text="new-chat-one:pass-one\nnew-chat-two:pass-two"))
         for uid, chat_login in zip([single, *result["ids"]], ["template-chat", "new-chat-one", "new-chat-two"]):
-            self.assertEqual(self.get(uid)["home"], "https://chatgpt.com/auth/login")
+            self.assertEqual(self.get(uid)["home"], "https://chatgpt.com/")
             creds = self.do(dict(action="cred_list", id=uid))["credentials"]
             self.assertEqual({c["login"] for c in creds}, {"seed-user", chat_login})
             self.assertFalse((self.manager.folder(uid) / "Default" / "Cookies").exists())
         self.assertTrue(self.get(template)["archived"])
         self.do(dict(self.get(single), action="launch"))
-        self.assertEqual(self.sim.calls[-1][-1], "https://chatgpt.com/auth/login")
+        self.assertEqual(self.sim.calls[-1][-1], "https://chatgpt.com/")
 
     def test_copy_archived_github_template(self):
         seed = self.do(dict(action="create", name="GitHub template", engine="Chrome",
@@ -495,7 +495,7 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(p2["proxy"], "http://p2.example:8080")
         self.assertEqual(p3["proxy"], "http://p1.example:8080")
         self.assertEqual(p1["totp_count"], 1)
-        self.assertEqual(p1["home"], "https://chatgpt.com/auth/login")
+        self.assertEqual(p1["home"], "https://chatgpt.com/")
         self.assertEqual(imp["addons_ready"], 3)
         self.assertEqual(p2["sub_date"], "25 дек")
         self.assertFalse((self.manager.folder(p1["id"]) / "Default/Network/Cookies").exists())
@@ -582,6 +582,47 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(self.get(uid)["chat_status"]["state"],"idle")
         self.do(dict(action="usage_off",id=uid))
         self.assertIsNone(self.get(uid)["chat_status"])
+
+    def test_template_login_extension_and_account_code(self):
+        self.manager.browsers["Chromium"] = "fixture-browser"
+        uid = self.do(dict(action="create", engine="Chromium", proxy="http://proxy.test:80",
+                           github_template=True, init_login="fixture", init_password="fixture-password"))["id"]
+        self.do(dict(self.get(uid), action="github"))
+        self.assertEqual(self.sim.calls[-1][-1], "https://github.com/login")
+        self.assertTrue(any(arg.startswith("--load-extension=") for arg in self.sim.calls[-1]))
+        with self.manager.tx() as db:
+            key = db.execute("SELECT binding FROM readings WHERE uid=?", (uid,)).fetchone()[0]
+        request = dict(binding=key, url="https://github.com/login")
+        def read(**fields):
+            return usage.handle_site_credentials(self.manager, {**request, **fields}, self.origin(uid))
+        entry = read()["entries"][0]
+        self.assertEqual(read(id=entry["id"], field="password")["value"], "fixture-password")
+        for url in ("https://github.com/", "https://auth.openai.com/log-in", "https://github.com.evil.test/login"):
+            with self.assertRaises(ValueError):
+                read(url=url)
+        self.do(dict(action="cred_save", id=uid, cred_id=entry["id"], site="github.com", login="fixture",
+                     password="fixture-password", totp="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"))
+        challenge = "https://github.com/sessions/two-factor/app"
+        self.assertTrue(read(url=challenge)["entries"][0]["has_totp"])
+        with patch("usage.time.time", return_value=59):
+            first = read(url=challenge, id=entry["id"], field="totp")
+        with patch("usage.time.time", return_value=60):
+            second = read(url=challenge, id=entry["id"], field="totp")
+        self.assertEqual((first["expires"], second["expires"]), (60, 90))
+        self.assertNotEqual(first["value"], second["value"])
+        active = self.create("Board")
+        saved = self.do(dict(action="cred_save", id=active, site="chatgpt.com", login="board",
+                             password="fixture", totp="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"))
+        cred_id = saved["credentials"][0]["id"]
+        def board(url, **fields):
+            return self.manager.browser_request(dict(action="credentials", profile_id=active, url=url, **fields))
+        url = "https://auth.openai.com/mfa-challenge"
+        self.assertTrue(board(url)["entries"][0]["has_totp"])
+        self.assertRegex(board(url, id=cred_id, field="totp")["value"], r"^\d{6}$")
+        for denied, account in [("https://chatgpt.com/",cred_id), ("https://github.com/login",cred_id),
+                                (url,entry["id"])]:
+            with self.assertRaises(ValueError):
+                board(denied, id=account, field="totp")
 
     def test_auto_load_and_revoke(self):
         self.manager.browsers.update({"Chrome for Testing": "portable/chrome.exe"})

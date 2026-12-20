@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src https://rullina.github.io/kvartal01/; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>SWARM IT · Мета-браузер</title>
 <link rel="icon" href="logo.svg">
 <link rel="stylesheet" href="board.css">
@@ -17,14 +17,27 @@
   <button id="sidebar" title="Показать или скрыть профили" data-icon="rail"></button>
   <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
   <h1>Доска</h1>
+  <button id="atlasTab" data-icon="down" aria-haspopup="dialog">Атлас</button>
+  <button id="boardKeys" data-icon="keys" title="Горячие клавиши доски" aria-label="Горячие клавиши доски"></button>
   <!-- @full-only -->
+  <button id="agentMode" role="switch" aria-checked="false" title="Режим Codex">Codex <span></span></button>
   <div id="selection" hidden>
     <button id="prepare"></button>
     <button id="resetPages" data-icon="close" title="Снять выбор страниц"></button>
   </div>
-  <button id="bridgeToggle" aria-controls="relayPanel" aria-expanded="false">Мост чатов</button>
-  <button id="agents">Задачи Codex</button>
+  <button id="bridgeToggle" hidden aria-controls="relayPanel" aria-expanded="false">Мост чатов</button>
+  <button id="agents" hidden>Задачи Codex</button>
   <!-- @end-full -->
+  <button id="downloadButton" aria-label="Загрузки" title="Загрузки" aria-controls="downloads"
+    aria-haspopup="dialog" aria-expanded="false" data-icon="download"></button>
+  <section id="downloads" role="dialog" tabindex="-1" aria-labelledby="downloadTitle" hidden>
+    <div class="downloadHeading"><strong id="downloadTitle">Загрузки</strong>
+      <button id="clearDownloads" title="Очистить список и оставить файлы на диске" hidden>Очистить список</button>
+    </div>
+    <div id="downloadList"></div>
+    <div id="downloadEmpty"><i data-icon="download"></i>Здесь появятся последние загрузки</div>
+    <div id="downloadHint" hidden>Перетащите файл или нажмите для копирования</div>
+  </section>
   <div id="sizes" role="group" aria-label="Панелей на доске">
     <button data-size="1" data-icon="single" title="Один профиль">1</button>
     <button data-size="2" data-icon="split" title="Две панели">2</button>
@@ -57,8 +70,16 @@
       <option value="reply">Возврат ответа</option>
       <option value="handoff">Смена оркестратора</option>
     </select>
+    <button id="relayCheck" title="Проверить вход и каталог моделей без платного запроса">Проверить Codex</button>
+    <button id="relayLogin" hidden>Войти в Codex</button>
+    <label id="relayPublishOption" hidden><input id="relayPublish" type="checkbox">Записать JSON в GitHub</label>
+    <label id="relayPrivateOption" hidden><input id="relayPrivate" type="checkbox">Читать с токеном</label>
   </div>
   <div id="relayDraft">
+    <div id="relayDestination" hidden>
+      <input id="relayRepo" aria-label="Репозиторий GitHub" placeholder="OWNER/REPO" spellcheck="false" maxlength="140">
+      <input id="relayBranch" aria-label="Рабочая ветка" placeholder="Рабочая ветка" spellcheck="false" maxlength="200">
+    </div>
     <input id="relayLink" aria-label="Ссылка на GitHub" placeholder="GitHub · ссылка на задачу или PR (необязательно)" spellcheck="false">
     <textarea id="relayText" rows="3" maxlength="11000" placeholder="Напишите поручение или возьмите ответ из чата" aria-label="Сообщение между чатами"></textarea>
     <div id="relayPreview" hidden></div>
@@ -71,9 +92,11 @@
     <button id="relayPrompt">Подготовить промпт</button>
     <button id="relayRead">Взять ответ</button>
     <button id="relayPlan">Проверить пакет</button>
+    <button id="relayGithub" hidden>Проверить GitHub</button>
     <button id="relayInsert">Вставить черновик</button>
     <button id="relaySend">Отправить и ждать</button>
     <button id="relayStop" hidden>Остановить ожидание</button>
+    <button id="relayResume" hidden>Собрать ответы</button>
     <button id="relayReset" hidden>Следующий раунд</button>
     <button id="relayAccept" hidden>Подтвердить смену</button>
   </div>
@@ -88,6 +111,17 @@
 <footer aria-label="Отдельные окна" hidden></footer>
 <div id="empty">Открываем профили…</div>
 <output hidden></output>
+<dialog id="atlasDrawer" aria-labelledby="atlasTitle">
+  <div class="drawer-bar"><strong id="atlasTitle">Квартал 01 · Атлас Live</strong>
+    <button id="reloadAtlas">Обновить</button><button id="closeAtlas">Закрыть · Esc</button>
+  </div>
+  <iframe title="Атлас Live Квартала 01" sandbox="allow-scripts allow-same-origin allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
+</dialog>
+<dialog id="keyDialog" aria-labelledby="keyTitle">
+  <div class="drawer-bar"><strong id="keyTitle">Горячие клавиши доски</strong>
+    <button id="closeKeys">Готово</button></div>
+  <div id="keyChoices"></div>
+</dialog>
 <!-- @full-only -->
 <dialog id="queue">
   <div class="queue-head"><h2>Задачи Codex</h2><button id="closeQueue" data-icon="close" title="Закрыть"></button></div>
@@ -118,6 +152,16 @@
   </div>
 </dialog>
 <!-- @end-full -->
+<template id="downloadItem">
+  <div class="downloadRow">
+    <button class="file">
+      <span class="fileIcon" aria-hidden="true"><span class="fileBadge"></span></span>
+      <span class="fileInfo"><bdi class="fileName"></bdi><small></small></span>
+      <i data-icon="copy"></i>
+    </button>
+    <button class="reveal" data-icon="reveal" title="Показать в Проводнике"></button>
+  </div>
+</template>
 <template id="panel">
   <article>
     <div class="bar">
@@ -146,6 +190,7 @@
       <button data-action="password" data-icon="key">Пароль</button>
       <button data-action="add" data-icon="plus" title="Добавить логин и пароль">Логин и пароль</button>
     </div>
+    <div class="otp-row" hidden><button data-action="totp" title="Скопировать код 2FA">2FA</button></div>
     <div class="verification" role="status" hidden></div>
     <div class="view"></div>
   </article>

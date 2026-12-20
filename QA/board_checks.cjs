@@ -11,8 +11,11 @@ async function run(browser) {
   const app = path.resolve(__dirname, multi ? 'output/browser-source' : '../SwarmItBrowser');
   const output = path.join(__dirname, 'output');
   fs.mkdirSync(output, {recursive:true});
+  let atlasLoads=0;
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/')
+      return route.fulfill({contentType:'text/html',body:`<main data-load="${++atlasLoads}">Атлас Live</main>`});
     const name = url.pathname.slice(1);
     if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','logo.svg'].includes(name))
       return route.abort();
@@ -42,6 +45,138 @@ async function run(browser) {
   assert.equal(await page.locator('.chip').count(),4);
   assert.match(await page.locator('.chip').last().textContent(),/Браузер/);
   const last = type=>page.evaluate(type=>window.requests.findLast(m=>m.type===type),type);
+  const files=['Макет главной.png','Смета.xlsx','Соглашение.pdf','Исходники.zip','Старый.txt'].map((name,i)=>({
+    id:'file-'+i,name,profile:profiles[i].name,size:[2464200,46920,341000,12879004,56][i]
+  }));
+  await page.click('#downloadButton');
+  assert.ok(await page.isVisible('#downloadEmpty'));
+  assert.equal(await page.locator('#downloads input').count(),0);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isHidden('#downloads'));
+  await send({type:'downloads',files,added:true});
+  assert.ok(await page.isVisible('#downloadButton.unread'));
+  await page.click('#downloadButton');
+  assert.deepEqual(await page.locator('.fileName').allTextContents(),files.slice(0,4).map(f=>f.name));
+  const openLayout=await last('layout');
+  assert.equal(openLayout.views.length,6);
+  assert.ok(openLayout.overlay.width<=360 && openLayout.overlay.height<330);
+  await page.waitForTimeout(180);
+  await page.screenshot({path:path.join(output,multi?'downloads-multi.png':'downloads.png'),
+    clip:{x:Math.floor(openLayout.overlay.left-80),y:0,width:512,height:430}});
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.locator('.file:focus .fileName').textContent(),files[1].name);
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await last('copyDownload'),{type:'copyDownload',id:'file-1'});
+  assert.ok(!(await last('layout')).overlay);
+  await page.click('#downloadButton');
+  await page.locator('.reveal').nth(2).click();
+  assert.deepEqual(await last('revealDownload'),{type:'revealDownload',id:'file-2'});
+  await page.click('#downloadButton');
+  await page.locator('.file').first().hover();
+  await page.mouse.down();
+  await page.mouse.move(600,540,{steps:5});
+  await page.mouse.up();
+  assert.deepEqual(await last('dragDownload'),{type:'dragDownload',id:'file-0'});
+  assert.equal((await last('copyDownload')).id,'file-1');
+  assert.deepEqual((await last('layout')).views,openLayout.views);
+  await page.click('#downloadButton');
+  await page.keyboard.press('Control+c');
+  assert.equal((await last('copyDownload')).id,'file-0');
+  await page.click('#downloadButton');
+  await send({type:'focus',id:'0'});
+  assert.ok(await page.isHidden('#downloads'));
+  await page.click('#downloadButton');
+  await page.setViewportSize({width:780,height:520});
+  const longName='Очень длинное имя '.repeat(24)+'.pdf';
+  await send({type:'downloads',files:[{...files[0],name:longName,profile:'А'.repeat(140)}]});
+  assert.equal(await page.locator('.fileName').textContent(),longName);
+  assert.ok(await page.locator('#downloads').evaluate(el=>el.scrollWidth===el.clientWidth &&
+    el.getBoundingClientRect().right<=innerWidth && el.getBoundingClientRect().bottom<=innerHeight));
+  await page.setViewportSize({width:1920,height:1080});
+  await page.click('#clearDownloads');
+  assert.deepEqual(await last('clearDownloads'),{type:'clearDownloads'});
+  await send({type:'downloads',files:[]});
+  assert.ok(await page.isVisible('#downloadEmpty'));
+  await page.click('header img');
+  assert.ok(await page.isHidden('#downloads'));
+  async function enable() {
+    assert.equal(await page.locator('.codex:visible,#agents:visible,#bridgeToggle:visible').count(),0);
+    await page.click('#agentMode');
+    assert.deepEqual(await last('agentMode'),{type:'agentMode',enabled:true});
+    assert.ok(await page.isDisabled('#agentMode'));
+    await send({type:'agentMode',enabled:true});
+    assert.ok(await page.isVisible('#agents'));
+  }
+  if (!multi) {
+    for(const action of ['jobs','summary','agentMode','relay']) assert.equal(await last(action),undefined);
+    await enable();
+    await page.click('#bridgeToggle');
+    await page.fill('#relayText','Черновик');
+    await page.click('#agentMode');
+    await send({type:'agentMode',enabled:true,error:'Занято'});
+    assert.ok(await page.isVisible('#relayPanel'));
+    await page.click('#agentMode');
+    await send({type:'agentMode',enabled:false});
+    assert.ok(await page.isHidden('#relayPanel'));
+    await enable();
+    await page.click('#bridgeToggle');
+    assert.equal(await page.inputValue('#relayText'),'Черновик');
+    await page.click('#bridgeToggle');
+    await page.evaluate(()=>document.querySelector('output').hidden=true);
+  }
+  await page.hover('#atlasTab');
+  await page.waitForSelector('#atlasDrawer[open]');
+  assert.equal((await last('layout')).views.length,0);
+  await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();
+  await send({type:'shortcut',text:'Escape'});
+  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
+  // Keep the mouse over the trigger for longer than the 350 ms hover delay.
+  await page.waitForTimeout(650);
+  assert.equal(await page.locator('#atlasDrawer').isVisible(),false);
+  assert.equal(atlasLoads,1);
+  assert.equal((await last('layout')).views.length,6);
+  await page.click('#boardKeys');
+  await page.getByLabel('Атлас Live',{exact:true}).selectOption('F7');
+  await page.click('#closeKeys');
+  await page.keyboard.press('F7');
+  await page.waitForSelector('#atlasDrawer[open]');
+  const atlas=page.frameLocator('#atlasDrawer iframe');
+  await atlas.locator('main[data-load="2"]').waitFor();
+  await page.click('#reloadAtlas');
+  await atlas.locator('main[data-load="3"]').waitFor();
+  await page.click('#closeAtlas');
+  const loginPage={type:'page',id:'0',epoch:3,secure:true,url:'https://auth.openai.com/log-in',
+    entries:[{login:'first',password:true,id:100,totp:true},{login:'selected',password:true,id:200,totp:true}]};
+  await send(loginPage);
+  assert.equal((await last('showTotp')).account,100);
+  const panel=page.locator('article').first();
+  const account=panel.locator('select'), otp=panel.locator('[data-action=totp]');
+  await account.selectOption('200');
+  assert.equal((await last('showTotp')).account,200);
+  const code={type:'totp',id:'0',account:200,epoch:3,value:'123456',expires:Math.floor(Date.now()/1000)+25};
+  await send({...code,account:100,value:'999999'});
+  assert.doesNotMatch(await otp.textContent(),/999999/);
+  await send(code);
+  assert.match(await otp.textContent(),/123456/);
+  // NavigationStarting invalidates entries before WebView2 loads the MFA challenge.
+  await send({...loginPage,epoch:4,secure:false,loading:true,entries:[]});
+  assert.ok(await otp.isHidden());
+  await send({...loginPage,epoch:5,url:'https://auth.openai.com/mfa-otp-challenge'});
+  assert.equal(await account.inputValue(),'200');
+  assert.deepEqual(await last('showTotp'),{type:'showTotp',id:'0',account:200,epoch:5});
+  await send(code);
+  assert.doesNotMatch(await otp.textContent(),/123456/);
+  await send({type:'totp',id:'0',account:200,epoch:5,unavailable:true});
+  assert.match(await otp.textContent(),/проверьте ключ/);
+  await send({...code,epoch:5,value:'012345'});
+  assert.match(await otp.textContent(),/012345/);
+  await otp.click();
+  assert.deepEqual(await last('totp'),{type:'totp',id:'0',account:200,epoch:5});
+  await send({...loginPage,url:'https://chatgpt.com/',epoch:6,entries:[{login:'first',id:100,password:true}]});
+  assert.equal(await account.inputValue(),'100');
+  assert.ok(await otp.isHidden());
+  assert.doesNotMatch(await otp.textContent(),/012345/);
   for (const [width,height] of [[2560,1440],[2048,1152],[1706,960],[1920,1080],[1536,864],[1280,720]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -121,6 +256,7 @@ async function run(browser) {
   assert.equal((await last('external')).id,'13');
   await page.click('[data-size="2"]');
   await page.reload();
+  if (!multi) await enable();
   await send({type:'roster',profiles});
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['3','1']);
   await page.click('#next');
@@ -189,7 +325,7 @@ async function run(browser) {
   }
   await require('./profile_search_checks.cjs')(page,assert,profiles,send,last);
   if (multi) {
-    assert.equal(await page.locator('#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);
+    assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);
     assert.deepEqual(errors,[]);
     console.log('Multi OK: six desktop sizes, move, restore, profile actions, search, no task controls');
     return;

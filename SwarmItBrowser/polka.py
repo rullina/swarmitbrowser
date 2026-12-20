@@ -941,6 +941,9 @@ class Profiles:
             with self.tx(write=False) as c:
                 rows = c.execute("""SELECT id,name,revision,home,character,mascot,pid FROM profiles
                                     WHERE archived=0 ORDER BY number""").fetchall()
+                # @full-only
+                readings = usage.readings(c)
+                # @end-full
             running = {r["id"] for r in rows if self.alive(r["pid"])}
             status = self.chats.snapshot(running)
             profiles = []
@@ -949,6 +952,15 @@ class Profiles:
                 del item["pid"]
                 item["running"] = row["id"] in running
                 item["state"] = status.get(row["id"], {}).get("state") if item["running"] else None
+                # @full-only
+                reading = readings.get(row["id"])
+                if reading and reading["stamp"] is not None:
+                    item["limits"] = {"updatedAt": reading["stamp"]}
+                    for key, field_name, label in (("short", "five", "5 часов"), ("week", "week", "Неделя")):
+                        remaining = reading[field_name]
+                        if remaining is not None:
+                            item["limits"][key] = {"remaining": remaining, "label": label}
+                # @end-full
                 profiles.append(item)
             result = {"profiles": profiles}
             # @full-only

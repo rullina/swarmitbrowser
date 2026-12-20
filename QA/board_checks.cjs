@@ -126,6 +126,10 @@ async function run(browser) {
     await page.evaluate(()=>document.querySelector('output').hidden=true);
   }
   await page.hover('#atlasTab');
+  await page.mouse.move(400,25);
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#atlasDrawer').isVisible(),false);
+  await page.hover('#atlasTab');
   await page.waitForSelector('#atlasDrawer[open]');
   assert.equal((await last('layout')).views.length,0);
   await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();
@@ -137,15 +141,83 @@ async function run(browser) {
   assert.equal(atlasLoads,1);
   assert.equal((await last('layout')).views.length,6);
   await page.click('#boardKeys');
-  await page.getByLabel('Атлас Live',{exact:true}).selectOption('F7');
+  await page.getByRole('button',{name:'Atlas Live',exact:true}).click();
+  await page.keyboard.press('F9');
+  assert.match(await page.innerText('#keyFeedback'),/уже назначено/);
+  await page.keyboard.press('F7');
   await page.click('#closeKeys');
   await page.keyboard.press('F7');
   await page.waitForSelector('#atlasDrawer[open]');
   const atlas=page.frameLocator('#atlasDrawer iframe');
-  await atlas.locator('main[data-load="2"]').waitFor();
+  await atlas.locator('main[data-load="1"]').waitFor();
   await page.click('#reloadAtlas');
-  await atlas.locator('main[data-load="3"]').waitFor();
-  await page.click('#closeAtlas');
+  await atlas.locator('main[data-load="2"]').waitFor();
+  await page.locator('#atlasGrip').hover();
+  await page.mouse.wheel(-16,160);
+  assert.ok(await page.isVisible('#atlasDrawer'));
+  await page.mouse.wheel(-70,2);
+  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
+  await page.keyboard.press('F7');
+  await page.locator('#atlasGrip').hover();
+  const grip = await page.locator('#atlasGrip').boundingBox();
+  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x+grip.width/2-95,grip.y+grip.height/2,{steps:6});
+  await page.mouse.up();
+  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
+  await page.click('#boardKeys');
+  await page.locator('#safeRight').fill('160');
+  await page.locator('#safeRight').press('Tab');
+  await page.getByRole('button',{name:'Следующая страница',exact:true}).click();
+  await page.keyboard.press('Alt+Shift+N');
+  await page.click('#closeKeys');
+  await page.keyboard.press('Alt+Shift+N');
+  assert.equal(await page.innerText('#counter'),'2 / 2');
+  await page.keyboard.press('Control+PageUp');
+  assert.equal(await page.innerText('#counter'),'1 / 2');
+  await send({type:'window',maximized:true});
+  await page.click('[data-window=minimize]');
+  assert.deepEqual(await last('window'),{type:'window',text:'minimize'});
+  const agent = id=>page.locator('.agent-button[data-id="'+id+'"]');
+  assert.equal(await page.locator('.agent-button').count(),profiles.length);
+  const at = Math.floor(Date.now()/1000);
+  const measured=profiles.map(p=>p.id==='0' ? {...p,limits:{updatedAt:at,
+    short:{label:'5 часов',remaining:0,resetAt:at+3600},week:{label:'Неделя',remaining:64}}} :
+    p.id==='1' ? {...p,limits:{updatedAt:at-60,staleAt:at-1,week:{remaining:17}}} : p);
+  await send({type:'roster',profiles:measured});
+  await agent('0').hover();
+  await page.locator('#agentDetails').waitFor();
+  assert.match(await page.innerText('#agentDetails'),/5 часов\s+0%/);
+  assert.match(await page.innerText('#agentDetails'),/Восстановление: [\d.]+/);
+  assert.match(await page.innerText('#agentDetails'),/64%/);
+  const details = await last('layout');
+  assert.ok(details.overlay && details.views.length===6);
+  await agent('1').hover();
+  await page.locator('#agentDetails[data-quota=stale]').waitFor();
+  assert.match(await page.innerText('#agentDetails'),/Данные устарели/);
+  await agent('2').hover();
+  await page.locator('#agentDetails[data-quota=missing]').waitFor();
+  assert.match(await page.innerText('#agentDetails'),/Данные о лимитах отсутствуют/);
+  assert.equal(await agent('2').locator('.agent-meter.unknown').count(),2);
+  await page.locator('.agent-bookmark[data-bookmark="2"]').click();
+  assert.equal(await page.locator('.profile-bookmark[data-bookmark="2"]').getAttribute('aria-pressed'),'true');
+  await page.mouse.move(630,30);
+  const firstWidth = await page.locator('article[data-id="0"]').evaluate(node=>node.offsetWidth);
+  const secondWidth = await page.locator('article[data-id="1"]').evaluate(node=>node.offsetWidth);
+  await send({type:'focus',id:'1'});
+  await send({type:'focus',id:'0'});
+  await send({type:'focus',id:'1'});
+  await page.waitForFunction(()=>document.querySelector('article[data-id="1"]').offsetWidth>
+    document.querySelector('article[data-id="0"]').offsetWidth);
+  await page.waitForTimeout(220);
+  const activeWidth = await page.locator('article.active').evaluate(node=>node.offsetWidth);
+  assert.ok(activeWidth>secondWidth*1.05);
+  const preserved = await last('layout');
+  assert.equal(preserved.views.length,6);
+  await send({type:'focus',id:'0'});
+  await page.waitForTimeout(220);
+  assert.equal(await page.locator('article.active').evaluate(node=>node.offsetWidth),firstWidth);
+  await send({type:'roster',profiles});
   const loginPage={type:'page',id:'0',epoch:3,secure:true,url:'https://auth.openai.com/log-in',
     entries:[{login:'first',password:true,id:100,totp:true},{login:'selected',password:true,id:200,totp:true}]};
   await send(loginPage);
@@ -187,6 +259,13 @@ async function run(browser) {
       for(const b of views) if (b.id!==v.id) assert.ok(b.left+b.width<=v.left || v.left+v.width<=b.left ||
         b.top+b.height<=v.top || v.top+v.height<=b.top);
     }
+    const {center,edge} = await page.evaluate(()=>{
+      const atlas = document.querySelector('#atlasTab').getBoundingClientRect();
+      const controls = [...document.querySelectorAll('.toolbar-end button')];
+      return {center:atlas.left+atlas.width/2,edge:Math.max(...controls.map(node=>node.getBoundingClientRect().right))};
+    });
+    assert.ok(Math.abs(center-width/2)<1);
+    assert.ok(edge<=width-160);
     const overflow = await page.locator('.bar,.access,header').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className));
     assert.deepEqual(overflow,[]);
     for (const selector of ['.bar img','[data-action=add] svg']) {
@@ -259,6 +338,8 @@ async function run(browser) {
   if (!multi) await enable();
   await send({type:'roster',profiles});
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['3','1']);
+  assert.equal(await page.locator('.agent-bookmark[data-bookmark="2"]').getAttribute('aria-pressed'),'true');
+  assert.match(await page.locator('#next').getAttribute('title'),/Alt\+Shift\+N/);
   await page.click('#next');
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['2','0']);
   for (const id of ['2','0']) await send({type:'page',id,epoch:7,secure:true,url:'https://example.test/'});
@@ -324,6 +405,22 @@ async function run(browser) {
     await page.click('#closeQueue');
   }
   await require('./profile_search_checks.cjs')(page,assert,profiles,send,last);
+  await page.setViewportSize({width:1280,height:720});
+  await page.click('[data-size="3"]');
+  await page.waitForFunction(()=>document.querySelector('main').getAnimations().length===0);
+  const vertical = (await last('layout')).views;
+  assert.equal(vertical.length,3);
+  assert.ok(vertical.every(view=>view.left===vertical[0].left && view.width===vertical[0].width && view.height>=100));
+  assert.ok(vertical.every((view,i)=>i===0 || vertical[i-1].top+vertical[i-1].height<=view.top));
+  await page.keyboard.press('Control+PageUp');
+  assert.equal(await page.innerText('#counter'),'1 / 4');
+  await page.reload();
+  await send({type:'roster',profiles});
+  assert.equal(await page.getAttribute('[data-size="3"]','aria-pressed'),'true');
+  await page.setViewportSize({width:1920,height:1080});
+  if (!multi) await enable();
+  await page.click('[data-size="2"]');
+
   if (multi) {
     assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);
     assert.deepEqual(errors,[]);

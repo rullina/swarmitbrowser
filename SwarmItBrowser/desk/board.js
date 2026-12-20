@@ -7,9 +7,13 @@ const icons = {
   keys:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.2h.1M10 12.2h.1M14 12.2h.1M18 12.2h.1M8 15.5h8',
   download:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6.5v11m-4.5-4.6 4.5 4.6 4.5-4.6',
   reveal:'M2 8V6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8h20',
-  down:'M5 9l7 7 7-7',
+  bridge:'M20 4H4v10h4v4l5-4h7V4ZM8 8h8m-8 3h5',
+  checklist:'M9 6h11M9 12h11M9 18h11M3.5 6l1 1L6.5 5m-3 7 1 1 2-2m-3 7 1 1 2-2',
+  map:'m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16',
+  bookmark:'M6 4h12v17l-6-4-6 4z', minus:'M5 12h14',
   rail:framePath+' M9 4v16 M5.3 8h.6m-.6 3h.6m-.6 3h.6',
   single:framePath, split:framePath+' M12 4v16', grid:framePath+' M12 4v16 M2 12h20',
+  stack:framePath+' M2 9.3h20 M2 14.7h20',
   six:framePath+' M9 4v16 M15 4v16 M2 12h20',
   left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', close:'M6 6l12 12M6 18L18 6',
   grip:'M9 5v1m0 5v1m0 5v1M15 5v1m0 5v1m0 5v1', plus:'M5 12h14M12 5v14',
@@ -32,11 +36,14 @@ function decorate(root) {
 decorate(document);
 const labels = {generating:'◌ Генерирует',done:'✓ Готово',limit:'! Лимит',idle:'○ Свободен',login:'⚿ Вход',browser:'▣ Браузер'};
 let order = [], active, dragged, columns, timer, lastLayout, expanded = false;
+let bookmarks = new Set(), safeRight = 144;
 let size = innerWidth >= 1800 ? 6 : 4;
 try {
   const saved = JSON.parse(localStorage.getItem('board'));
   if (Array.isArray(saved?.order)) order = [...new Set(saved.order)];
-  if ([1,2,4,6].includes(saved?.size)) size = saved.size;
+  if ([1,2,3,4,6].includes(saved?.size)) size = saved.size;
+  if (Array.isArray(saved?.bookmarks)) bookmarks = new Set(saved.bookmarks.filter(id=>typeof id==='string'));
+  if (Number.isInteger(saved?.safeRight) && saved.safeRight>=0 && saved.safeRight<=320) safeRight = saved.safeRight;
   document.body.classList.toggle('collapsed', saved?.collapsed ?? innerWidth < 1150);
 } catch {}
 const roster = new Map(), pages = new Map(), cards = new Map();
@@ -49,7 +56,7 @@ function notice(text) {
   timer = setTimeout(()=> $('output').hidden = true, 3300);
 }
 function save() {
-  try { localStorage.setItem('board', JSON.stringify({size,order,collapsed:document.body.classList.contains('collapsed')})); }
+  try { localStorage.setItem('board', JSON.stringify({size,order,bookmarks:[...bookmarks],safeRight,collapsed:document.body.classList.contains('collapsed')})); }
   catch { notice('Не удалось сохранить раскладку'); }
 }
 function layout() {
@@ -58,6 +65,17 @@ function layout() {
     return {id:card.dataset.id,left,top,width,height};
   });
   const body = {type:'layout',views,ratio:devicePixelRatio};
+  if (!agentDetails.hidden) {
+    const anchor = railItems.get(detailId)?.button.getBoundingClientRect();
+    const rail = agentRail.getBoundingClientRect();
+    if (!anchor || anchor.bottom<=rail.top || anchor.top>=rail.bottom) closeAgentDetails(false);
+    else {
+      agentDetails.style.left = Math.round(rail.right+8)+'px';
+      agentDetails.style.top = Math.round(Math.min(innerHeight-agentDetails.offsetHeight-8, Math.max(8,anchor.top)))+'px';
+      const {left,top,width,height} = agentDetails.getBoundingClientRect();
+      body.overlay = {left,top,width,height};
+    }
+  }
   if (!downloadPanel.hidden) {
     const anchor=downloadButton.getBoundingClientRect();
     downloadPanel.style.left=Math.max(8,Math.min(innerWidth-downloadPanel.offsetWidth-8,
@@ -79,6 +97,7 @@ function closeDownloads(focus=false) {
 }
 downloadButton.onclick = ()=>{
   if (!downloadPanel.hidden) return closeDownloads(true);
+  closeAgentDetails(false);
   downloadPanel.hidden=false;
   downloadButton.setAttribute('aria-expanded','true');
   downloadButton.classList.remove('unread');
@@ -175,12 +194,181 @@ function showDownloads({files,added}) {
   if (!downloadPanel.hidden) layout();
 }
 // The native views must also follow changes inside a fixed-size card.
+const header = $('header'), windowControls = $('#windowControls');
+function fitToolbar() {
+  document.body.style.setProperty('--safe-right',safeRight+'px');
+  const width = header.clientWidth;
+  const right = header.querySelector('.board-tools').offsetWidth + windowControls.offsetWidth;
+  header.classList.toggle('compact',right+safeRight+24>(width-112)/2);
+}
+window.addEventListener('resize',fitToolbar);
+for (const button of windowControls.querySelectorAll('button')) {
+  button.onclick = ()=>send({type:'window',text:button.dataset.window});
+}
 const viewSizes = new ResizeObserver(layout);
 viewSizes.observe(main);
 viewSizes.observe(downloadPanel);
-viewSizes.observe(document.querySelector("header"));
+viewSizes.observe(header);
 window.addEventListener('resize',layout);
 function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
+const agentRail = $('#agentRail'), agentDetails = $('#agentDetails');
+const railItems = new Map();
+const dateTime = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
+let detailId, detailTimer;
+const quotaWindows = [['short','Краткосрочный'],['week','Недельный']];
+function quotaWindow(profile,key) {
+  const window = profile.limits?.[key];
+  return window && Number.isFinite(window.remaining) && window.remaining>=0 && window.remaining<=100 ? window : null;
+}
+function quotaState(profile) {
+  if (!quotaWindows.some(([key])=>quotaWindow(profile,key))) return 'missing';
+  const {updatedAt,staleAt} = profile.limits;
+  const expiry = staleAt ?? (updatedAt>0 ? updatedAt+3600 : 0);
+  return expiry>0 && Date.now()>=expiry*1000 ? 'stale' : 'current';
+}
+function activity(profile) {
+  const page = pages.get(profile.id);
+  return profile.running ? profile.state || 'browser' :
+    page?.error ? 'error' : page?.loading ? 'loading' : page ? 'open' : 'waiting';
+}
+function activityLabel(state) {
+  return {open:'Открыт на доске',loading:'Загрузка',waiting:'Ожидает открытия',error:'Ошибка загрузки'}[state] ||
+    (labels[state] || labels.browser).slice(2);
+}
+function quotaTime(value) {
+  return Number.isFinite(value) && value>0 && value<=8640000000000 ? dateTime.format(value*1000) : '—';
+}
+function closeAgentDetails(updateLayout=true) {
+  clearTimeout(detailTimer);
+  if (!detailId) return;
+  railItems.get(detailId)?.button.removeAttribute('aria-describedby');
+  detailId = null;
+  agentDetails.hidden = true;
+  if (updateLayout) layout();
+}
+function showAgentDetails(id) {
+  const p = roster.get(id);
+  if (!p || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
+  if (detailId!==id) closeAgentDetails(false);
+  detailId = id;
+  const state = quotaState(p);
+  const node = (tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
+  const readings = document.createElement('dl');
+  for (const [key,title] of quotaWindows) {
+    const window = quotaWindow(p,key);
+    readings.append(node('dt',window?.label || title),node('dd',window ? window.remaining+'%' : '—'));
+    const when = quotaTime(window?.resetAt);
+    const reset = node('dd','Восстановление: '+when);
+    reset.className = 'reset';
+    readings.append(reset);
+  }
+  const stamp = node('p',state==='missing' ? 'Данные о лимитах отсутствуют' :
+    (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
+  stamp.className = 'quota-stamp';
+  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p))),readings,stamp);
+  agentDetails.dataset.quota = state;
+  agentDetails.hidden = false;
+  railItems.get(id).button.setAttribute('aria-describedby','agentDetails');
+  layout();
+}
+function setBookmark(button,id) {
+  const marked = bookmarks.has(id);
+  const label = (marked ? 'Убрать флажок' : 'Поставить флажок')+' · '+roster.get(id).name;
+  button.setAttribute('aria-pressed',marked);
+  button.setAttribute('aria-label',label);
+  button.title = label;
+}
+function toggleBookmark(id) {
+  if (!roster.has(id)) return;
+  if (bookmarks.has(id)) bookmarks.delete(id);
+  else bookmarks.add(id);
+  save();
+  for (const button of document.querySelectorAll('[data-bookmark]'))
+    if (button.dataset.bookmark===id) setBookmark(button,id);
+}
+function bookmarkButton(id,style) {
+  const button = document.createElement('button');
+  button.className = style;
+  button.dataset.bookmark = id;
+  button.append(icon('bookmark'));
+  button.onclick = ()=>toggleBookmark(id);
+  setBookmark(button,id);
+  return button;
+}
+function updateAgent(id) {
+  const item = railItems.get(id), p = roster.get(id);
+  if (!item || !p) return;
+  item.button.setAttribute('aria-label',p.name+' · '+activityLabel(activity(p)));
+  item.face.firstChild.nodeValue = p.name.trim().slice(0,1).toUpperCase();
+  if (p.photo && item.img.getAttribute('src')!==p.photo) item.img.src = p.photo;
+  item.img.hidden = !p.photo;
+  item.button.dataset.activity = activity(p);
+  item.button.dataset.quota = quotaState(p);
+  setBookmark(item.bookmark,id);
+  quotaWindows.forEach(([key],i)=>{
+    const remaining = quotaWindow(p,key)?.remaining;
+    const meter = item.meters[i];
+    meter.classList.toggle('unknown',remaining==null);
+    meter.classList.toggle('low',remaining!=null && remaining<=10);
+    meter.firstChild.style.width = (remaining ?? 0)+'%';
+  });
+}
+function renderRail() {
+  for (const [id,item] of railItems) if (!roster.has(id)) {
+    if (detailId===id) closeAgentDetails(false);
+    item.slot.remove();
+    railItems.delete(id);
+  }
+  order.forEach((id,index)=>{
+    if (!railItems.has(id)) {
+      const slot = document.createElement('div'), button = document.createElement('button');
+      slot.className = 'agent-slot';
+      button.className = 'agent-button';
+      button.dataset.id = id;
+      const face = document.createElement('span'), img = document.createElement('img'), dot = document.createElement('i');
+      face.className = 'agent-face';
+      face.setAttribute('aria-hidden','true');
+      img.alt = '';
+      dot.className = 'agent-dot';
+      face.append(document.createTextNode(''),img,dot);
+      const meters = quotaWindows.map(([key])=>{
+        const meter = document.createElement('span');
+        meter.className = 'agent-meter '+key;
+        meter.setAttribute('aria-hidden','true');
+        meter.append(document.createElement('i'));
+        return meter;
+      });
+      button.append(face,...meters);
+      const bookmark = bookmarkButton(id,'agent-bookmark');
+      slot.append(button,bookmark);
+      button.onclick = ()=>{
+        closeAgentDetails();
+        const p = roster.get(id);
+        if (p.running) external(p);
+        else select(id);
+      };
+      slot.onpointerenter = ()=>{clearTimeout(detailTimer);detailTimer=setTimeout(()=>showAgentDetails(id),250);};
+      slot.onpointerleave = ()=>closeAgentDetails();
+      button.onfocus = ()=>{if (button.matches(':focus-visible')) showAgentDetails(id);};
+      button.onblur = ()=>closeAgentDetails();
+      railItems.set(id,{slot,button,face,img,meters,bookmark});
+    }
+    const {slot} = railItems.get(id);
+    if (agentRail.children[index]!==slot) agentRail.insertBefore(slot,agentRail.children[index] || null);
+    updateAgent(id);
+  });
+  if (detailId) showAgentDetails(detailId);
+}
+function refreshQuotaAge() {
+  for (const id of railItems.keys()) updateAgent(id);
+  if (detailId) showAgentDetails(detailId);
+}
+agentRail.addEventListener('scroll',()=>layout());
+document.addEventListener('pointerdown',event=>{
+  if (!event.target.closest('#agentRail')) closeAgentDetails();
+},true);
+setInterval(refreshQuotaAge,30000);
+
 function person(p, dock) {
   const button = document.createElement('button');
   button.className = dock ? 'chip' : 'person';
@@ -221,7 +409,7 @@ function sidebar(event) {
     separate.title = p.running ? 'Перейти к отдельному окну' : 'Открыть отдельно · сеанс обычного браузера';
     separate.setAttribute('aria-label',separate.title+' · '+p.name);
     separate.onclick = ()=>external(p);
-    row.append(person(p,false),separate);
+    row.append(person(p,false),bookmarkButton(p.id,'profile-bookmark'),separate);
     return row;
   });
   if (!buttons.length && query) {
@@ -271,6 +459,7 @@ function draggable(node,id,handle=node) {
     requestAnimationFrame(()=>{
       if (!dragged) return;
       document.body.classList.add('dragging');
+      closeAgentDetails(false);
       layout();
     });
   };
@@ -341,7 +530,7 @@ function createCard(id) {
     updateCard(id);
   };
   find('.addons').onclick = ()=>action('addons');
-  card.onpointerdown = ()=>highlight(id);
+  card.onclick = ()=>highlight(id);
   viewSizes.observe(find('.view'));
   cards.set(id,card);
   return card;
@@ -350,7 +539,17 @@ function highlight(id) {
   if (!cards.get(id)?.isConnected) return;
   active = id;
   for (const card of main.children) card.classList.toggle('active',card.dataset.id===id);
-  for (const item of document.querySelectorAll('.person')) item.setAttribute('aria-current',item.dataset.id===id);
+  for (const item of document.querySelectorAll('.person,.agent-button')) item.setAttribute('aria-current',item.dataset.id===id);
+  const tiles = [...main.children];
+  const index = tiles.indexOf(cards.get(id));
+  const rowCount = Math.ceil(tiles.length/columns);
+  // Allocate real grid space. Native WebViews follow the resized viewports at 1:1 scale.
+  const tracks = (count,selected)=>Array.from({length:count},(_,i)=>{
+    const fraction = count===1 ? 1 : i===selected ? 1.04 : 1-.04/(count-1);
+    return 'minmax(0,'+fraction+'fr)';
+  }).join(' ');
+  main.style.gridTemplateColumns = tracks(columns,index%columns);
+  main.style.gridTemplateRows = tracks(rowCount,Math.floor(index/columns));
 }
 const otpStates = new Map();
 function updateOtp(id) {
@@ -453,8 +652,8 @@ function render() {
   const count = expanded ? 1 : size;
   const index = Math.max(0,Math.floor(rows.indexOf(active)/count));
   const visible = rows.slice(index*count,(index+1)*count);
-  columns = visible.length<=2 ? visible.length || 1 : count===6 && visible.length>=5 ? 3 : 2;
-  main.style.gridTemplateColumns='repeat('+columns+',minmax(0,1fr))';
+  columns = count===3 ? 1 : visible.length<=2 ? visible.length || 1 : count===6 && visible.length>=5 ? 3 : 2;
+  if (!visible.length) main.style.gridTemplateRows = main.style.gridTemplateColumns = '';
   $('#counter').textContent = (rows.length?index+1:0)+' / '+Math.ceil(rows.length/count);
   $('#prev').disabled = index===0;
   $('#next').disabled = (index+1)*count>=rows.length;
@@ -462,6 +661,7 @@ function render() {
   $('#next').onclick = ()=>select(rows[(index+1)*count]);
   $('#empty').hidden = !!rows.length;
   $('#empty').textContent = order.length?'Все профили открыты отдельно':'Создайте профиль в менеджере';
+  main.classList.toggle('vertical',count===3);
   for (const b of document.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed',+b.dataset.size===count);
   const nodes = visible.map(id=>cards.get(id)||createCard(id));
   if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) main.replaceChildren(...nodes);
@@ -474,14 +674,13 @@ function render() {
   updateSelection();
   // @end-full
   sidebar();
+  renderRail();
   highlight(active);
   layout();
 }
 $('#filter').oninput = sidebar;
 const filter = $('#filter');
-filter.placeholder = 'Поиск профиля · Ctrl+K';
-filter.title = 'Ctrl+K · ↑ ↓ выбрать · Enter открыть · Esc очистить';
-filter.setAttribute('aria-keyshortcuts','Control+k');
+filter.title = '↑ ↓ выбрать · Enter открыть · Esc очистить';
 filter.setAttribute('aria-controls','profiles');
 function markMatch(button) {
   $('#profiles .match')?.classList.remove('match');
@@ -516,15 +715,19 @@ filter.onkeydown = event=>{
   const next = event.key==='ArrowDown' ? match.parentElement.nextElementSibling : match.parentElement.previousElementSibling;
   if (next) markMatch(next.querySelector('.person'));
 };
-document.addEventListener('keydown',event=>{
-  if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing ||
-      event.code!=='KeyK' || $('dialog[open]') || event.target.matches('.rename')) return;
-  event.preventDefault();
+function focusSearch() {
   if (document.body.classList.contains('collapsed')) $('#sidebar').click();
   filter.focus();
   filter.select();
-});
-$('#sidebar').onclick = ()=>{document.body.classList.toggle('collapsed');save();layout();};
+}
+const sidebarButton = $('#sidebar');
+sidebarButton.setAttribute('aria-expanded',!document.body.classList.contains('collapsed'));
+sidebarButton.onclick = ()=>{
+  const collapsed = document.body.classList.toggle('collapsed');
+  sidebarButton.setAttribute('aria-expanded',!collapsed);
+  save();
+  layout();
+};
 for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
   size=+b.dataset.size;expanded=false;save();render();
 };
@@ -535,87 +738,290 @@ document.addEventListener('keydown',e=>{
   if (e.key==='Escape'&&!$('#selection').hidden) {resetPages();return;}
   // @end-full
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
-  if (e.ctrlKey&&e.key.toLowerCase()==='l') {e.preventDefault();cards.get(active)?.querySelector('.address').focus();}
-  if (e.key==='F2') cards.get(active)?.querySelector('.name').click();
 });
 const atlasUrl = 'https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first';
-const atlasDrawer = $('#atlasDrawer'), keyDialog = $('#keyDialog');
-const keyActions = {atlas:'Атлас Live',sidebar:'Список профилей',prev:'Предыдущая страница',next:'Следующая страница'};
-const keyOptions = ['', 'F6','F7','F8','F9','F10', ...Array.from({length:9},(_,i)=>'Ctrl+Shift+'+(i+1))];
-let shortcuts = {atlas:'F8',sidebar:'F9',prev:'',next:''};
-try {
-  const stored = JSON.parse(localStorage.getItem('boardShortcuts'));
-  for (const action of Object.keys(keyActions)) if (keyOptions.includes(stored?.[action])) shortcuts[action]=stored[action];
-} catch {}
-function syncKeys() {
-  send({type:'shortcuts',keys:Object.values(shortcuts).filter(Boolean),drawer:atlasDrawer.open});
-  $('#atlasTab').title = 'Открыть Атлас Live' + (shortcuts.atlas ? ' · '+shortcuts.atlas : '');
+const atlasDrawer = $('#atlasDrawer'), atlasTab = $('#atlasTab'), atlasTrigger = $('#atlasTrigger');
+const atlasGrip = $('#atlasGrip'), keyDialog = $('#keyDialog');
+let atlasHover, hoverPoint, hoverBlockedUntil = 0, atlasClosing = false;
+function cancelAtlasHover() {
+  clearTimeout(atlasHover);
+  atlasHover = null;
+  hoverPoint = null;
 }
 function openAtlas() {
   if ($('dialog[open]')) return;
+  cancelAtlasHover();
   closeDownloads();
+  closeAgentDetails(false);
   atlasDrawer.showModal();
   layout();
-  atlasDrawer.querySelector('iframe').src = atlasUrl;
+  const frame = atlasDrawer.querySelector('iframe');
+  if (!frame.hasAttribute('src')) frame.src = atlasUrl;
+  atlasDrawer.getBoundingClientRect();
+  atlasDrawer.classList.add('visible');
+  atlasTab.setAttribute('aria-expanded','true');
   syncKeys();
 }
-function boardShortcut(key) {
+async function hideAtlas() {
+  if (!atlasDrawer.open || atlasClosing) return;
+  atlasClosing = true;
+  atlasDrawer.classList.remove('visible');
+  await Promise.allSettled(atlasDrawer.getAnimations().map(animation=>animation.finished));
+  atlasDrawer.close();
+}
+atlasTrigger.onpointermove = event=>{
+  if (event.pointerType!=='mouse' || event.buttons || performance.now()<hoverBlockedUntil ||
+      !downloadPanel.hidden || $('dialog[open]') || dragged) return;
+  const {clientX:x,clientY:y} = event;
+  if (hoverPoint && Math.hypot(x-hoverPoint.x,y-hoverPoint.y)<7) return;
+  cancelAtlasHover();
+  hoverPoint = {x,y};
+  atlasHover = setTimeout(openAtlas,360);
+};
+atlasTrigger.onpointerleave = cancelAtlasHover;
+atlasTab.onclick = openAtlas;
+$('#reloadAtlas').onclick = ()=>{
+  const frame = atlasDrawer.querySelector('iframe');
+  frame.replaceWith(frame.cloneNode(false));
+};
+$('#closeAtlas').onclick = hideAtlas;
+atlasDrawer.oncancel = event=>{event.preventDefault();hideAtlas();};
+atlasDrawer.onclose = ()=>{
+  if (atlasDrawer.open) return;
+  atlasClosing = false;
+  hoverBlockedUntil = performance.now()+450;
+  cancelAtlasHover();
+  atlasDrawer.classList.remove('visible');
+  atlasTab.setAttribute('aria-expanded','false');
+  syncKeys();
+  layout();
+  atlasTab.focus({preventScroll:true});
+};
+let gestureStart, wheelX = 0, wheelAt = 0;
+atlasGrip.onpointerdown = event=>{
+  if (!event.isPrimary || event.button!==0 || event.target.closest('button')) return;
+  gestureStart = {id:event.pointerId,x:event.clientX,y:event.clientY};
+  atlasGrip.setPointerCapture(event.pointerId);
+};
+atlasGrip.onlostpointercapture = ()=>gestureStart=null;
+atlasGrip.onpointerup = event=>{
+  if (gestureStart?.id!==event.pointerId) return;
+  const dx = gestureStart.x-event.clientX, dy = Math.abs(gestureStart.y-event.clientY);
+  gestureStart = null;
+  if (dx>=56 && dx>dy*1.5) hideAtlas();
+};
+atlasGrip.addEventListener('wheel',event=>{
+  const scale = event.deltaMode===1 ? 16 : event.deltaMode===2 ? atlasGrip.clientWidth : 1;
+  const left = -event.deltaX*scale;
+  if (event.ctrlKey || event.shiftKey || left<=Math.abs(event.deltaY)*scale*1.5) {wheelX=0;return;}
+  event.preventDefault();
+  if (performance.now()-wheelAt>180) wheelX = 0;
+  wheelAt = performance.now();
+  wheelX += left;
+  if (wheelX>=56) {wheelX=0;hideAtlas();}
+},{passive:false});
+function stepProfile(offset) {
+  const index = rows.indexOf(active)+offset;
+  if (rows[index]) select(rows[index]);
+}
+const clickCard = selector=>cards.get(active)?.querySelector(selector)?.click();
+const keyActions = {
+  atlas:['Atlas Live',openAtlas,'F8',true],
+  sidebar:['Список профилей',()=>$('#sidebar').click(),'F9',true],
+  prev:['Предыдущая страница',()=>$('#prev').click(),'Ctrl+PageUp',true],
+  next:['Следующая страница',()=>$('#next').click(),'Ctrl+PageDown',true],
+  prevProfile:['Предыдущий профиль',()=>stepProfile(-1)],
+  nextProfile:['Следующий профиль',()=>stepProfile(1)],
+  flag:['Флажок профиля',()=>toggleBookmark(active)],
+  search:['Поиск профиля',focusSearch,'Ctrl+KeyK'],
+  address:['Строка адреса',()=>cards.get(active)?.querySelector('.address').focus(),'Ctrl+KeyL'],
+  rename:['Переименовать профиль',()=>clickCard('.name'),'F2'],
+  enlarge:['Развернуть или вернуть панель',()=>clickCard('.expand')],
+  stack:['Три панели столбиком',()=>document.querySelector('[data-size="3"]').click()],
+  downloads:['Загрузки',()=>downloadButton.click()],
+  back:['Назад по истории',()=>clickCard('[data-action=back]')],
+  forward:['Вперёд по истории',()=>clickCard('[data-action=forward]')],
+  reload:['Обновить страницу',()=>clickCard('[data-action=reload]')],
+  home:['Домашняя страница',()=>clickCard('[data-action=home]')]
+};
+const defaultKeys = Object.fromEntries(Object.entries(keyActions).map(([id,action])=>[id,action[2] || '']));
+let shortcuts = {...defaultKeys};
+const modifiers = ['Ctrl','Alt','Shift','Win'];
+function readChord(chord) {
+  if (typeof chord!=='string') return null;
+  const parts = chord.split('+'), raw = parts.pop();
+  const code = /^[0-9]$/.test(raw) ? 'Digit'+raw : raw;
+  if (!/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(code) || code==='Escape' ||
+      /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(code) ||
+      parts.some((part,index)=>!modifiers.includes(part)||parts.indexOf(part)!==index)) return null;
+  return {code,parts,key:[...modifiers.filter(part=>parts.includes(part)),code].join('+')};
+}
+try {
+  const stored = JSON.parse(localStorage.getItem('boardShortcuts'));
+  // Existing custom bindings take priority over defaults added in this release.
+  const assigned = new Set();
+  for (const action of Object.keys(keyActions)) {
+    const saved = stored?.[action];
+    const chord = readChord(saved);
+    if (saved==='') shortcuts[action] = '';
+    else if (chord && !assigned.has(chord.key)) {
+      shortcuts[action] = chord.key;
+      assigned.add(chord.key);
+    }
+  }
+  for (const action of Object.keys(keyActions))
+    if (stored?.[action]==null && assigned.has(shortcuts[action])) shortcuts[action] = '';
+} catch {}
+const keyNames = {
+  ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Space:'Пробел',Backquote:'`',
+  Minus:'−',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',Semicolon:';',Quote:"'",
+  Comma:',',Period:'.',Slash:'/',IntlBackslash:'\\ (ISO)'
+};
+function chordLabel(key) {
+  const chord = readChord(key);
+  if (!chord) return '';
+  const {parts,code} = chord;
+  return [...parts,keyNames[code] || code.replace(/^(Key|Digit)(?=.$)/,'').replace(/^Numpad/,'Num ')].join('+');
+}
+function virtualKey(code) {
+  if (/^(Key[A-Z]|Digit[0-9])$/.test(code)) return code.at(-1).charCodeAt(0);
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return 111+Number(code.slice(1));
+  if (/^Numpad[0-9]$/.test(code)) return 96+Number(code.at(-1));
+  return {Backspace:8,Tab:9,Enter:13,Pause:19,Space:32,PageUp:33,PageDown:34,End:35,Home:36,
+    ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Insert:45,Delete:46,NumpadMultiply:106,
+    NumpadAdd:107,NumpadSubtract:109,NumpadDecimal:110,NumpadDivide:111,Semicolon:186,Equal:187,
+    Comma:188,Minus:189,Period:190,Slash:191,Backquote:192,BracketLeft:219,Backslash:220,
+    BracketRight:221,Quote:222,IntlBackslash:226}[code];
+}
+function syncKeys() {
+  const keys = Object.entries(shortcuts).flatMap(([action,key])=>{
+    const chord = readChord(key);
+    if (!chord || (key===defaultKeys[action] && !keyActions[action][3])) return [];
+    const {code,parts} = chord, vk = virtualKey(code);
+    // Unmodified typing and editing keys are handled only in the board shell.
+    if (!vk || (!parts.some(part=>part==='Ctrl'||part==='Alt'||part==='Win') && !/^F[0-9]+$/.test(code)) ||
+        (parts.includes('Ctrl') && parts.includes('Alt'))) return [];
+    return [{key,label:chordLabel(key),vk,modifiers:parts.reduce((mask,part)=>
+      mask|{Alt:1,Ctrl:2,Shift:4,Win:8}[part],0)}];
+  });
+  send({type:'shortcuts',keys:keyDialog.open ? [] : keys,drawer:atlasDrawer.open});
+  const title = (id,label)=>label+(shortcuts[id] ? ' · '+chordLabel(shortcuts[id]) : '');
+  atlasTab.title = title('atlas','Открыть Atlas Live');
+  $('#prev').title = title('prev','Предыдущая страница');
+  $('#next').title = title('next','Следующая страница');
+  filter.placeholder = title('search','Поиск профиля');
+}
+function boardShortcut(key,event) {
   if (atlasDrawer.open) {
-    if (key==='Escape'||key===shortcuts.atlas) atlasDrawer.close();
+    if (key==='Escape' || key===shortcuts.atlas) {event?.preventDefault();hideAtlas();}
     return;
   }
   if ($('dialog[open]')) return;
-  const action = Object.keys(shortcuts).find(a=>shortcuts[a]===key);
-  if (action==='atlas') openAtlas();
-  else if (action) $('#'+action).click();
+  const action = Object.keys(shortcuts).find(id=>shortcuts[id] && shortcuts[id]===key);
+  if (!action) return;
+  if (event?.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])') &&
+      (event.target.matches('.rename') || (!event.ctrlKey && !event.altKey && !event.metaKey &&
+       !/^F[0-9]+$/.test(event.code)))) return;
+  event?.preventDefault();
+  keyActions[action][1]();
 }
-let atlasHover;
-// Closing a modal can fire pointerenter on the tab under a stationary cursor.
-$('#atlasTab').onpointermove = e=>{
-  if (downloadPanel.hidden && e.pointerType==='mouse' && !atlasHover) atlasHover=setTimeout(openAtlas,350);
-};
-$('#atlasTab').onpointerleave = ()=>{clearTimeout(atlasHover);atlasHover=null;};
-$('#atlasTab').onclick = openAtlas;
-$('#reloadAtlas').onclick = ()=>{
-  // Assigning the same URL with a fragment only navigates within the document.
-  const frame=atlasDrawer.querySelector('iframe');
-  frame.replaceWith(frame.cloneNode(false));
-};
-$('#closeAtlas').onclick = ()=>atlasDrawer.close();
-atlasDrawer.onclose = ()=>{
-  if (atlasDrawer.open) return;
-  atlasDrawer.querySelector('iframe').removeAttribute('src');
-  syncKeys(); layout(); $('#atlasTab').focus();
-};
-$('#boardKeys').onclick = ()=>{
-  const choices = $('#keyChoices');
-  choices.replaceChildren();
-  for (const [action,title] of Object.entries(keyActions)) {
-    const label=document.createElement('label'), select=document.createElement('select');
-    label.textContent=title;
-    select.setAttribute("aria-label",title);
-    select.replaceChildren(...keyOptions.map(key=>new Option(key || 'Без клавиши',key)));
-    select.value=shortcuts[action];
-    select.onchange=()=>{
-      const conflict=Object.keys(shortcuts).find(other=>other!==action && select.value && shortcuts[other]===select.value);
-      if (conflict) {select.value=shortcuts[action];select.setCustomValidity('Клавиша уже назначена');select.reportValidity();select.setCustomValidity('');return;}
-      shortcuts[action]=select.value;
-      try {localStorage.setItem('boardShortcuts',JSON.stringify(shortcuts));} catch {notice('Не удалось сохранить клавиши');}
-      syncKeys();
+function eventChord(event) {
+  if (event.isComposing || event.getModifierState('AltGraph')) return null;
+  const code = event.code || event.key;
+  return readChord([event.ctrlKey && 'Ctrl',event.altKey && 'Alt',event.shiftKey && 'Shift',
+    event.metaKey && 'Win',code].filter(Boolean).join('+'));
+}
+const keyFeedback = $('#keyFeedback');
+const keyHint = keyFeedback.textContent;
+let recording;
+function saveKeys() {
+  try {localStorage.setItem('boardShortcuts',JSON.stringify(shortcuts));}
+  catch {keyFeedback.textContent='Не удалось сохранить горячие клавиши.';}
+  syncKeys();
+}
+function stopRecording() {
+  recording?.setAttribute('aria-pressed','false');
+  recording = null;
+}
+function renderKeys() {
+  $('#keyChoices').replaceChildren(...Object.entries(keyActions).map(([action,[title]])=>{
+    const row = document.createElement('div'), label = document.createElement('span');
+    const record = document.createElement('button'), clear = document.createElement('button');
+    row.className = 'key-row';
+    label.textContent = title;
+    record.className = 'record-key';
+    record.setAttribute('aria-pressed','false');
+    record.setAttribute('aria-label',title);
+    record.textContent = chordLabel(shortcuts[action]) || 'Назначить';
+    record.onclick = ()=>{
+      if (recording===record) {stopRecording();keyFeedback.textContent=keyHint;return;}
+      stopRecording();
+      recording = record;
+      record.setAttribute('aria-pressed','true');
+      keyFeedback.textContent='Нажмите сочетание для действия «'+title+'». Esc отменяет запись.';
+      record.focus();
     };
-    label.append(select);choices.append(label);
-  }
-  keyDialog.showModal();layout();
+    record.onkeydown = event=>{
+      if (recording!==record) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key==='Escape') {stopRecording();keyFeedback.textContent=keyHint;return;}
+      if (event.repeat) return;
+      const chord = eventChord(event);
+      if (!chord) return;
+      const conflict = Object.keys(shortcuts).find(id=>id!==action && shortcuts[id]===chord.key);
+      if (conflict) {keyFeedback.textContent='Сочетание уже назначено: '+keyActions[conflict][0];return;}
+      shortcuts[action] = chord.key;
+      stopRecording();
+      record.textContent = chordLabel(chord.key);
+      clear.disabled = false;
+      keyFeedback.textContent = keyHint;
+      saveKeys();
+    };
+    record.onblur = ()=>{if (recording===record) {stopRecording();keyFeedback.textContent=keyHint;}};
+    clear.className = 'clear-key';
+    clear.append(icon('close'));
+    clear.title = 'Снять сочетание · '+title;
+    clear.setAttribute('aria-label',clear.title);
+    clear.disabled = !shortcuts[action];
+    clear.onclick = ()=>{
+      shortcuts[action] = '';
+      record.textContent = 'Назначить';
+      record.focus();
+      clear.disabled = true;
+      saveKeys();
+    };
+    row.append(label,record,clear);
+    return row;
+  }));
+}
+$('#boardKeys').onclick = ()=>{
+  keyFeedback.textContent = keyHint;
+  $('#safeRight').value = safeRight;
+  closeAgentDetails(false);
+  renderKeys();
+  keyDialog.showModal();
+  syncKeys();
+  layout();
 };
-$('#closeKeys').onclick=()=>keyDialog.close();
-keyDialog.onclose=()=>{layout();$('#boardKeys').focus();};
+$('#safeRight').onchange = event=>{
+  const input = event.target;
+  if (!Number.isInteger(input.valueAsNumber) || !input.validity.valid) {input.value=safeRight;return;}
+  safeRight = input.valueAsNumber;
+  fitToolbar();
+  save();
+};
+$('#resetKeys').onclick = ()=>{
+  shortcuts = {...defaultKeys};
+  renderKeys();
+  saveKeys();
+};
+$('#closeKeys').onclick = ()=>keyDialog.close();
+keyDialog.onclose = ()=>{stopRecording();syncKeys();layout();$('#boardKeys').focus();};
 document.addEventListener('keydown',event=>{
-  if(event.repeat || event.altKey || event.metaKey) return;
-  const key=event.ctrlKey && event.shiftKey ? 'Ctrl+Shift+'+event.code.replace('Digit','') :
-    !event.ctrlKey && !event.shiftKey ? event.key : '';
-  if (key && Object.values(shortcuts).includes(key) && !keyDialog.open) {
-    event.preventDefault();boardShortcut(key);
-  }
+  if (event.defaultPrevented || event.repeat) return;
+  const chord = eventChord(event);
+  if (chord || event.key==='Escape') boardShortcut(chord?.key || 'Escape',event);
 });
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
@@ -639,12 +1045,24 @@ bridge.addEventListener('message',({data})=>{
     return;
   }
   if (data.type==='shortcut') { boardShortcut(data.text); return; }
+  if (data.type==='window') {
+    windowControls.hidden = false;
+    const button = windowControls.querySelector('[data-window=maximize]');
+    const label = data.maximized ? 'Восстановить окно' : 'Развернуть окно';
+    button.title = label;
+    button.setAttribute('aria-label',label);
+    button.replaceChildren(icon(data.maximized ? 'restore' : 'expand'));
+    fitToolbar();
+    return;
+  }
   if (data.type==='notice') return notice(data.text);
   if (data.type==='downloads') return showDownloads(data);
   if (data.type==='focus') {closeDownloads();return highlight(data.id);}
   if (data.type==='page' && roster.has(data.id)) {
     pages.set(data.id,data);
     updateCard(data.id);
+    updateAgent(data.id);
+    if (detailId===data.id) showAgentDetails(data.id);
     // @full-only
     updateSelection();
     if (agentEnabled) relay.refresh();
@@ -680,6 +1098,8 @@ function updateSelection() {
   const count = selectedIds().length;
   $('#selection').hidden = !count;
   $('#prepare').textContent = 'В Codex · '+count;
+  $('#prepare').dataset.count = count;
+  $('#prepare').setAttribute('aria-label','Передать выбранные страницы в Codex · '+count);
 }
 function resetPages() {
   for (const pick of main.querySelectorAll('.pick')) pick.checked=false;
@@ -712,9 +1132,11 @@ function receivePages(data) {
 }
 function showCount(count) {
   const title=count ? 'Задачи Codex · '+count : 'Задачи Codex';
-  $('#agents').textContent=title;
+  $('#agents span').textContent=title;
   $('#agents').title=title;
-  $('#agents').dataset.short=count ? 'Задачи · '+count : 'Задачи';
+  $('#agents').setAttribute('aria-label',title);
+  $('#agents').dataset.count=count || '';
+  fitToolbar();
 }
 $('#limit').oninput = ()=>initialLimit=false;
 function jobsRequest(type, extra={}) {
@@ -887,8 +1309,10 @@ function applyMode({enabled,error}) {
     relay.hide();
     showCount(0);
   }
+  fitToolbar();
   layout();
 }
 // @end-full
+fitToolbar();
 send({type:'ready'});
 syncKeys();

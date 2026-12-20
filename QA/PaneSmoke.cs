@@ -106,6 +106,26 @@ namespace SwarmIt {
                     await firstView.ExecuteScriptAsync(
                         "localStorage.setItem('fixture', 'first'); document.querySelector('#draft').value='keep this draft';");
 
+                    await WaitForShell(window, "!document.querySelector('#windowControls').hidden");
+                    await firstView.ExecuteScriptAsync("document.body.style.minHeight='2600px';window.scrollTo(0,480)");
+                    var scroll = await firstView.ExecuteScriptAsync("window.scrollY");
+                    if (scroll=="0") throw new Exception("The resize test page did not scroll.");
+                    var start = first.Frame.Bounds;
+                    int navigations = 0;
+                    EventHandler<CoreWebView2NavigationStartingEventArgs> countNavigation = (s,e)=>navigations++;
+                    firstView.CoreWebView2.NavigationStarting+=countNavigation;
+                    await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article')[1].click();");
+                    await WaitFor(() => first.Frame.Width<start.Width*.96 && second.Frame.Width>first.Frame.Width,
+                        "The active WebView did not gain real space.");
+                    if (first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))
+                        throw new Exception("Animated native panels overlap.");
+                    await window.Shell.ExecuteScriptAsync("for(const i of [0,1,0])document.querySelectorAll('article')[i].click();");
+                    await WaitFor(() => first.Frame.Bounds==start, "The board did not settle after rapid panel switching.");
+                    firstView.CoreWebView2.NavigationStarting-=countNavigation;
+                    if (navigations!=0 || first.Main.View!=firstView ||
+                        await firstView.ExecuteScriptAsync("window.scrollY")!=scroll)
+                        throw new Exception("Resizing reloaded the view or lost the scroll position.");
+
                     await window.Shell.ExecuteScriptAsync("document.querySelectorAll('.expand')[1].click()");
                     await WaitFor(() => !first.Frame.Visible && second.Frame.Visible, "Expand did not hide first panel.");
                     exited[1] = new TaskCompletionSource<bool>();

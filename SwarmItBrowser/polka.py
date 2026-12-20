@@ -9,6 +9,7 @@ import identity
 import characters
 import proxy_book
 import taskbar
+from orchestrator import TaskQueue
 import usage
 import rooms
 import vault
@@ -289,6 +290,7 @@ class Profiles:
         self.chats = ChatState()
         self.layouts = Workspaces(self, field, Problem)
         self.book = proxy_book.ProxyBook(self, proxy_address, field, Problem)
+        self.tasks = TaskQueue()
         self.groups_process = None
         self.groups_lock = threading.Lock()
         with self.tx() as c:
@@ -856,6 +858,11 @@ class Profiles:
         if not isinstance(data, dict):
             raise ValueError()
         action = data.get("action")
+        if action in ("enqueue", "jobs", "retry", "clear"):
+            try:
+                return self.tasks.request(data)
+            except ValueError as exc:
+                raise Problem(str(exc) or "Проверьте задачи и число агентов.") from None
         if action == "roster":
             with self.tx(write=False) as c:
                 rows = c.execute("""SELECT id,name,revision,home,character,mascot,pid FROM profiles
@@ -1145,7 +1152,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         try:
             size = int(self.headers["Content-Length"])
-            if not 0 < size <= 4096:
+            if not 0 < size <= 262144:
                 return self.reply(413)
             payload = json.loads(self.rfile.read(size).decode("utf-8"))
             result = self.server.store.browser_request(payload)
@@ -1218,7 +1225,7 @@ def main():
                 workspace_open = groups is not None and groups.poll() is None
                 uses_relay = panel.store.book.relays.servers and any(
                     panel.store.alive(row["pid"]) for row in rows)
-                if not workspace_open and not uses_relay:
+                if not workspace_open and not uses_relay and not panel.store.tasks.running:
                     break
             panel.handle_request()
 

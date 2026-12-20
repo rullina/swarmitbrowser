@@ -74,6 +74,26 @@ async function run(browser) {
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['3','1']);
   await page.click('#next');
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['2','0']);
+  await page.click('#agents');
+  assert.equal((await last('layout')).views.length, 0);
+  await send({type:'jobs',jobs:[]});
+  await page.fill('#tasks','first\nsecond');
+  await page.click('#enqueue');
+  assert.deepEqual((await last('enqueue')).tasks,['first','second']);
+  await send({type:'jobs',jobs:[{id:'one',state:'done',task:'first',result:'ok'}]});
+  await page.click('#closeQueue');
+  await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views.length===2);
+  const fixture = await browser.newPage();
+  await fixture.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<main></main>'}));
+  await fixture.goto('https://fixture.example/');
+  const summary = fs.readFileSync(path.join(app,'desk','summary.js'),'utf8');
+  await fixture.setContent('<main><h1>Title</h1><a href="/private?value=hidden">Example</a><p>123456</p><form>omit</form><textarea>omit</textarea></main>');
+  const text = await fixture.evaluate(summary);
+  assert.match(text,/# Title/);
+  assert.match(text,/↗ Example/);
+  assert.doesNotMatch(text,/hidden|omit|123456/);
+  await fixture.setContent('<input type=password><p>Private</p>');
+  assert.equal(await fixture.evaluate(summary),null);
   assert.deepEqual(errors,[]);
   console.log('Board OK: six desktop sizes, move, expand, restore, profile actions, external dock');
 }

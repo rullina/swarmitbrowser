@@ -239,7 +239,12 @@ public class DeskCredential {
         return String.IsNullOrEmpty(login)?site:String.IsNullOrEmpty(site)?login:login+" · "+site;
     }
 }
+public class AgentTask {
+    public string id,task,state,result;
+}
 public class DeskResponse {
+    public AgentTask[] jobs;
+    public int limit;
     public DeskProfile[] profiles;
     public DeskCredential[] entries;
     public string[] extensions;
@@ -348,6 +353,9 @@ public class DeskAllowance {
 public class BoardCommand {
     public string type,id,text;
     public long account;
+    public string[] tasks;
+    public string context,job;
+    public int limit;
     public int epoch;
     public double ratio;
     public Box[] views;
@@ -436,6 +444,10 @@ class BrowserWindow:Form {
             return;
         }
         if(!ready)return;
+        if(new[]{"enqueue","jobs","retry","clear"}.Contains(command.type)){
+            Tasks(command);
+            return;
+        }
         if(command.type=="layout"){
             if(command.views==null||command.views.Length>6)return;
             var ratio=Math.Max(0.5,Math.Min(5,command.ratio));
@@ -466,6 +478,7 @@ class BrowserWindow:Form {
         if(!Present(page)||command.epoch!=tab.Epoch)return;
         var core=page.View.CoreWebView2;
         switch(command.type){
+            case "summary": ReadPage(tab,page);break;
             case "back": if(core.CanGoBack)core.GoBack();break;
             case "forward": if(core.CanGoForward)core.GoForward();break;
             case "home": NavigateHome(tab,page);break;
@@ -481,6 +494,28 @@ class BrowserWindow:Form {
             case "login": case "password": CopyCredential(tab,command.account,command.type);break;
             case "add": AddCredential(tab);break;
         }
+    }
+    async void Tasks(BoardCommand command){
+        try{
+            var response=await broker.Send(new{action=command.type,command.tasks,command.context,command.job,command.limit});
+            Send(new{type="jobs",response.jobs,response.limit});
+        }catch(DeskBrokerException ex){Send(new{type="jobsError",text=ex.Message});}
+        catch(Exception){Send(new{type="jobsError",text="Очередь недоступна."});}
+    }
+    async void ReadPage(DeskTab tab,DeskSurface page){
+        var source=CredentialSource(page);
+        int epoch=tab.Epoch;
+        try{
+            if(source!=null){
+                var script=File.ReadAllText(Path.Combine(Desk.UI,"summary.js"),Encoding.UTF8);
+                var result=Desk.Decode<string>(await page.View.ExecuteScriptAsync(script));
+                if(SameCredentials(tab,page,epoch,source)&&!String.IsNullOrEmpty(result)){
+                    Send(new{type="summary",text=result});
+                    return;
+                }
+            }
+        }catch(Exception){}
+        Notice("Текст недоступен. Выберите загруженную HTTPS-страницу вне формы входа.");
     }
     void SetBounds(DeskTab tab,Rectangle area){
         bool wasVisible=tab.Visible;

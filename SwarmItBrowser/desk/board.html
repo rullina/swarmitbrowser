@@ -13,6 +13,7 @@
   <button id="sidebar" title="Показать или скрыть профили" data-icon="rail"></button>
   <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
   <h1>Доска</h1>
+  <button id="agents">Задачи Codex</button>
   <div id="sizes" role="group" aria-label="Панелей на доске">
     <button data-size="1" data-icon="single" title="Один профиль">1</button>
     <button data-size="2" data-icon="split" title="Две панели">2</button>
@@ -33,6 +34,19 @@
 <footer aria-label="Отдельные окна" hidden></footer>
 <div id="empty">Открываем профили…</div>
 <output hidden></output>
+<dialog id="queue">
+  <div class="queue-head"><h2>Задачи Codex</h2><button id="closeQueue" data-icon="close" title="Закрыть"></button></div>
+  <p>Одна задача на строку. Агенты работают через локальный Codex CLI в режиме чтения.</p>
+  <textarea id="tasks" rows="4" placeholder="Например, составь список открытых вопросов" aria-label="Задачи"></textarea>
+  <label id="material" hidden>Текст для каждой задачи<textarea id="context" rows="5" maxlength="4000"></textarea></label>
+  <div class="queue-controls">
+    <label>Одновременно <input id="limit" type="number" min="1" max="8" value="3"></label>
+    <button id="clearJobs">Очистить завершённые</button>
+    <button id="enqueue">Запустить</button>
+  </div>
+  <div id="feedback" role="status"></div>
+  <div id="jobs"></div>
+</dialog>
 <template id="panel">
   <article>
     <div class="bar">
@@ -50,6 +64,7 @@
     </div>
     <div class="access">
       <span class="hint"></span>
+      <button data-action="summary" title="Прочитать текст страницы для Codex" aria-label="Прочитать текст страницы для Codex">Codex</button>
       <select aria-label="Аккаунт"></select>
       <button data-action="login" data-icon="copy">Логин</button>
       <button data-action="password" data-icon="key">Пароль</button>

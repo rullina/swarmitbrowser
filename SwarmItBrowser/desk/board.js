@@ -46,7 +46,7 @@ function save() {
   catch { notice('Не удалось сохранить раскладку'); }
 }
 function layout() {
-  const views = dragged ? [] : [...main.children].map(card => {
+  const views = dragged || $('#queue').open ? [] : [...main.children].map(card => {
     const {left,top,width,height} = card.querySelector('.view').getBoundingClientRect();
     return {id:card.dataset.id,left,top,width,height};
   });
@@ -236,6 +236,7 @@ function updateCard(id) {
   select.hidden = button('login').hidden = button('password').hidden = !accounts.length;
   button('password').disabled = !accounts[select.selectedIndex]?.password;
   button('add').hidden = !page.secure;
+  button('summary').disabled = !page.secure;
   button('add').replaceChildren(icon('plus'),accounts.length?'':'Логин и пароль');
   const url = page.url ? new URL(page.url) : null;
   let hint = '';
@@ -281,12 +282,15 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
   size=+b.dataset.size;expanded=false;save();render();
 };
 document.addEventListener('keydown',e=>{
+  if ($('#queue').open) return;
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
   if (e.ctrlKey&&e.key.toLowerCase()==='l') {e.preventDefault();cards.get(active)?.querySelector('.address').focus();}
   if (e.key==='F2') cards.get(active)?.querySelector('.name').click();
 });
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
+  if (data.type==='summary') return openQueue(data.text);
+  if (data.type==='jobs'||data.type==='jobsError') return showJobs(data);
   if (data.type==='notice') return notice(data.text);
   if (data.type==='focus') return highlight(data.id);
   if (data.type==='page' && roster.has(data.id)) {pages.set(data.id,data);updateCard(data.id);return;}
@@ -301,3 +305,72 @@ bridge.addEventListener('message',({data})=>{
   render();
 });
 send({type:'ready'});
+
+const queue = $('#queue');
+let pending = '', poll;
+function jobsRequest(type, extra={}) {
+  if (pending) return;
+  pending = type;
+  clearTimeout(poll);
+  $('#enqueue').disabled = true;
+  send({type,...extra});
+}
+function openQueue(context='') {
+  if (queue.open) return;
+  $('#context').value = context;
+  $('#material').hidden = !context;
+  queue.showModal();
+  layout();
+  $('#tasks').focus();
+  jobsRequest('jobs');
+}
+function showJobs(data) {
+  const operation = pending;
+  pending = '';
+  $('#enqueue').disabled = false;
+  $('#feedback').textContent = data.text || '';
+  if (data.type==='jobsError') return;
+  if (operation==='enqueue') $('#tasks').value = '';
+  const states = {queued:'В очереди', running:'В работе', done:'Готово', failed:'Ошибка'};
+  const list = data.jobs || [];
+  const active = list.filter(j=>['running','queued'].includes(j.state)).length;
+  $('#agents').textContent = active ? 'Задачи Codex · '+active : 'Задачи Codex';
+  if (!queue.open) return;
+  const opened = new Set([...queue.querySelectorAll('details[open]')].map(n=>n.id));
+  $('#jobs').replaceChildren(...list.slice().reverse().map(job=>{
+    const row = document.createElement('details');
+    row.id = job.id;
+    row.open = opened.has(job.id);
+    const title = document.createElement('summary');
+    title.textContent = states[job.state]+' · '+job.task;
+    const result = document.createElement('p');
+    result.textContent = job.result;
+    row.append(title,result);
+    if (job.state==='failed') {
+      const retry = document.createElement('button');
+      retry.textContent='Повторить';
+      retry.onclick=()=>jobsRequest('retry',{job:job.id});
+      row.append(retry);
+    }
+    return row;
+  }));
+  if (active) poll = setTimeout(()=>jobsRequest('jobs'),2000);
+}
+$('#agents').onclick = ()=>openQueue();
+$('#closeQueue').onclick = ()=>queue.close();
+queue.onclose = ()=>{
+  clearTimeout(poll);
+  $('#context').value='';
+  $('#agents').textContent='Задачи Codex';
+  layout();
+};
+$('#clearJobs').onclick = ()=>jobsRequest('clear');
+$('#enqueue').onclick = ()=>{
+  const tasks = $('#tasks').value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean);
+  if (!tasks.length || tasks.length>64 || tasks.some(t=>t.length>1024)) {
+    $('#feedback').textContent='Введите от 1 до 64 задач, до 1024 символов в строке.';
+    return;
+  }
+  if (!$('#limit').reportValidity()) return;
+  jobsRequest('enqueue',{tasks,limit:Number($('#limit').value),context:$('#context').value});
+};

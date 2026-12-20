@@ -79,3 +79,20 @@ output{position:fixed;top:7px;left:50%;transform:translateX(-50%);background:#22
   main{padding:6px;gap:7px}
   .bar{height:36px}
 }
+
+.access [data-action=summary]{order:5;margin-left:auto}
+#agents{background:#fff2c2;padding:0 12px}
+dialog{width:min(720px,92vw);max-height:88vh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 18px 68px #191b2361;color:inherit}
+dialog::backdrop{background:#25283260}
+dialog h2{margin:0;font-size:18px}
+dialog p{color:#4d5663;white-space:pre-wrap;overflow-wrap:anywhere}
+dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:10px;border:1px solid #c5cad1;border-radius:8px;resize:vertical}
+.queue-head,.queue-controls{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.queue-controls input{border:1px solid #c5cad1;padding:6px;max-width:56px}
+#enqueue{background:var(--accent);padding:4px 16px}
+#clearJobs{margin-left:auto}
+#feedback{color:#a53621}
+#jobs details{margin-top:12px;padding:10px;background:#f3f5f8;border-radius:8px;overflow-wrap:anywhere}
+#jobs summary{cursor:pointer;font-weight:600}
+@container(max-width:420px){.access select{max-width:27%}.access button svg{display:none}}
+@media(max-width:960px){header{gap:4px;padding:0 7px}header b{display:none}h1{padding-left:10px;margin-left:4px}#sizes button{padding:0 7px}}

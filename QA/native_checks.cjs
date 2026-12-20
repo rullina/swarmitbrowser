@@ -1,5 +1,6 @@
 const path=require('node:path');
 const {openLocal}=require('./local_page.cjs');
+const {checkOwnerView}=require('./owner_view_checks.cjs');
 const root=path.resolve(__dirname,'..');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -128,5 +129,6 @@ const fs=require('node:fs');
   for(let i=0;i<2;i++)await map.evaluate(script+'([{labels:["Серёга"],photo:"data:image/png;base64,ABCD"}])');
   assert.equal(await map.locator('#live-cards img').count(),1);
   console.log('Local Atlas DOM OK');
+  await checkOwnerView(browser);
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -28,3 +28,14 @@ const cases=[
 ];
 for(const [text,five,week] of cases)assert.deepEqual(readAllowance(text),{five,week},text);
 console.log('Parsed '+cases.length+' synthetic usage panels successfully.');
+const {webQuotaText}=require('./extension/parse.js');
+assert.deepEqual(webQuotaText('5h limit 12.5% used\nWeekly limit 0% left'),{
+  short:{remaining:87.5,durationSeconds:18000},week:{remaining:0,durationSeconds:604800}});
+assert.deepEqual(webQuotaText('3 часа · осталось 0,25 %\nСброс через 15 минут',1000000),
+  {short:{remaining:0.25,durationSeconds:10800,resetAt:1900}});
+assert.equal(webQuotaText('Недельный лимит\nОсталось 21 %').week.remaining,21);
+assert.deepEqual(webQuotaText('Codex\n5 hours 88% left'),{});
+assert.deepEqual(webQuotaText('Weekly 77%'),{});
+assert.deepEqual(webQuotaText('5h 77% remaining\n5h 20% remaining'),{});
+assert.equal(webQuotaText('Semanal 45% restante').week.remaining,45);
+assert.equal(webQuotaText('5 heures 9％ disponible').short.remaining,9);

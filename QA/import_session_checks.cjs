@@ -140,7 +140,8 @@ async function main() {
         return { github: credentials.filter(c => c.site === 'github.com').map(c => c.login),
           chat: credentials.filter(c => c.site === 'chatgpt.com').map(c => c.login), password };
       }, profile.id);
-      assert.deepEqual(data, { github: ['template-user'], chat: [users[i][0]], password: users[i][1] });
+      assert.equal(profile.github_workspace, template.id);
+      assert.deepEqual(data, { github: [], chat: [users[i][0]], password: users[i][1] });
       await checkProfile(page, root, profile, ...users[i], true);
     }
     await manager.close();

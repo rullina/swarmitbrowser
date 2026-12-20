@@ -154,10 +154,10 @@ def main():
         app_dir = Path(temp) / "SwarmIt Browser"
         shutil.copytree(package, app_dir)
         app = app_dir / (name + ".exe")
-        local = app_dir / "profiles"
-        assert not local.exists(), "The distributed package should start with no profile store."
+        assert not (app_dir / "profiles").exists(), "The distributed package should start with no profile store."
 
         app_data = Path(temp) / "Local AppData"
+        local = app_data / name / "profiles"
         legacy = app_data / "PolkaProfiles"
         fixture = Profiles(legacy, {"Chrome": "stub"})
         uid = fixture.save("create", {
@@ -190,7 +190,8 @@ def main():
             assert (legacy / cookie_store).read_bytes() == b"disposable test fixture"
 
         if not MULTI:
-            with running(app_dir / "Windows" / "SwarmDesk.exe", temp, env) as process:
+            with running(app_dir / "Windows" / "SwarmDesk.exe", temp,
+                         dict(env, SWARMIT_GROUPS_ROOT=str(local / "groups"))) as process:
                 check_groups(process, local / "groups")
                 assert not (legacy / "groups" / "interface").exists()
         check_bundled_extension(app_dir / "chromium-win64" / "chrome.exe", temp, env)

@@ -92,7 +92,7 @@ static class AtlasMatch {
     }
 }
 class Pane {
-    public string Id, Status="open", Job="";
+    public string Id, Status="open", Job="", Conversation;
     public AtlasHint Hint=new AtlasHint();
     DateTime lastReport=DateTime.MinValue;
     public WebView2 View, Settings;
@@ -232,11 +232,13 @@ class Room:Form {
 #if !BROWSER_ONLY
 public class DeskLimitWindow {
     public double? remaining;
-    public long? resetAt;
+    public long? resetAt, durationSeconds;
     public string label;
 }
 public class DeskLimits {
-    public long? updatedAt, staleAt;
+    public long? updatedAt, staleAt, lastSeen;
+    public string profileId, kind, source, status, message, error;
+    public bool connected, reliable;
     public DeskLimitWindow @short, week;
 }
 #endif
@@ -375,18 +377,33 @@ class DeskTab {
     public CoreWebView2Environment Environment;
     public DeskSurface Main, Popup;
     public bool Opening, OpeningPopup;
+    public Form Floating;
+    public string Lifecycle {
+        get {
+            if(Opening||Error!=null||(Main!=null&&Main.Notice!=null))return "recovering";
+            if(Profile.state=="generating")return "working";
+            if(Profile.running)return "external";
+            if(Main==null||Main.Loading)return "waiting";
+            try{if(Main.View.CoreWebView2!=null&&Main.View.CoreWebView2.IsSuspended)return "suspended";}
+            catch(NotImplementedException){}
+            catch(System.Runtime.InteropServices.COMException){return "recovering";}
+            if(Frame.ContainsFocus)return "active";
+            return Frame.Visible?"visible":"background";
+        }
+    }
 #if !BROWSER_ONLY
-    public DateTime NextLimitCheck=DateTime.MaxValue;
+    public DateTime NextLimitCheck=DateTime.MaxValue, LastLimitSent;
+    public string LastLimit;
+    public bool Checking;
+    public int Quiet;
+    public string Signal="open", Conversation;
 #endif
     public DeskSurface Current { get { return Popup??Main; } }
 }
 #if !BROWSER_ONLY
-public class DeskAllowance {
-    public int? five, week;
-    public bool HasReading {
-        get { return (five.HasValue||week.HasValue)&&Valid(five)&&Valid(week); }
-    }
-    static bool Valid(int? value){return !value.HasValue||(value.Value>=0&&value.Value<=100);}
+public class WebSample {
+    public string status, activity;
+    public DeskLimitWindow @short, week;
 }
 public class RelayResult {
     public string state,previous,message,text,error;
@@ -459,9 +476,6 @@ public class BoardCommand {
 }
 class BrowserWindow:Form {
     const string DefaultHome="https://chatgpt.com/";
-#if !BROWSER_ONLY
-    const string UsageUrl="https://chatgpt.com/codex/settings/usage";
-#endif
     const string BoardUrl="https://swarmit.example/board.html";
     readonly RecentDownloads downloads=new RecentDownloads();
     readonly DeskBroker broker;
@@ -473,14 +487,10 @@ class BrowserWindow:Form {
     internal readonly WebView2 Shell=new WebView2{Dock=DockStyle.Fill};
     readonly Timer timer=new Timer{Interval=2500};
     bool pollingRoster, saving, copying, stopping, ready;
-#if !BROWSER_ONLY
-    bool checkingLimits;
-#endif
     int rosterVersion;
 #if !BROWSER_ONLY
     int boardGeneration;
     bool agentEnabled,changingMode;
-    DateTime nextLimitProbe=DateTime.MinValue;
 #endif
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -521,10 +531,10 @@ class BrowserWindow:Form {
         this.sessionRoot=sessionRoot;
 #if !BROWSER_ONLY
         if(File.Exists(parsePath))
-            usageScript="(()=>{if(location.origin!=='https://chatgpt.com'||"+
-                "!/^\\/codex\\/settings\\/usage\\/?$/.test(location.pathname)||location.search||location.hash)return null;\n"+
+            usageScript="(()=>{if(location.origin!=='https://chatgpt.com')return null;\n"+
                 File.ReadAllText(parsePath,Encoding.UTF8)+
-                "\nreturn readAllowance(document.body?document.body.innerText.slice(0,100000):'');})()";
+                "\nconst sample=readWebQuota();sample.activity="+
+                Desk.ActivityScript()+";return sample;})()";
 #endif
         Text="SWARM IT  ·  Доска";
         ControlBox=false;
@@ -578,7 +588,7 @@ class BrowserWindow:Form {
             PollRoster();
             foreach(var tab in Profiles.Values)RefreshCredentials(tab);
 #if !BROWSER_ONLY
-            if(agentEnabled)ProbeLimits();
+            foreach(var tab in Profiles.Values)ReadLimits(tab);
 #endif
         };
         FormClosed+=(s,e)=>{stopping=true;timer.Dispose();};
@@ -650,6 +660,7 @@ class BrowserWindow:Form {
             if(command.views==null||command.views.Length>6)return;
             var ratio=Math.Max(0.5,Math.Min(5,command.ratio));
             foreach(var item in Profiles.Values){
+                if(item.Floating!=null)continue;
                 var box=command.views.FirstOrDefault(b=>b.id==item.Profile.id);
                 Rectangle area=Rectangle.Empty;
                 if(box!=null){
@@ -677,7 +688,13 @@ class BrowserWindow:Form {
         }
         DeskTab tab;
         if(command.id==null||!Profiles.TryGetValue(command.id,out tab))return;
-        if(command.type=="external"){OpenExternal(tab,command.epoch);return;}
+        if(command.type=="external"){
+            if(tab.Floating!=null){
+                if(tab.Floating.WindowState==FormWindowState.Minimized)tab.Floating.WindowState=FormWindowState.Normal;
+                tab.Floating.Activate();
+            }else OpenExternal(tab,command.epoch);
+            return;
+        }
         if(!tab.Visible)return;
         if(command.type=="addons"){
             var addons=tab.Extensions.Length==0?"Нет подключённых расширений":String.Join(Environment.NewLine,tab.Extensions);
@@ -695,6 +712,7 @@ class BrowserWindow:Form {
         switch(command.type){
             case "back": if(core.CanGoBack)core.GoBack();break;
             case "forward": if(core.CanGoForward)core.GoForward();break;
+            case "detach": Detach(tab);break;
             case "home": NavigateHome(tab,page);break;
             case "reload": core.Reload();break;
             case "close": ClosePopup(tab);break;
@@ -823,9 +841,47 @@ class BrowserWindow:Form {
         }
     }
 #endif
+    // Move the existing parent HWND. Never navigate or reopen the user-data folder.
+    internal void Detach(DeskTab tab){
+        if(!IsLive(tab)||!tab.Visible||!Present(tab.Current)||tab.Floating!=null)return;
+        var window=new Form{Text=tab.Profile.name+" · WebView2 · Закройте окно для возврата на доску",
+            Icon=Icon,ClientSize=new Size(1060,780),MinimumSize=new Size(460,320),StartPosition=FormStartPosition.CenterScreen};
+        window.FormClosing+=(s,e)=>{
+            if(!IsLive(tab)||e.CloseReason==CloseReason.FormOwnerClosing)return;
+            tab.Frame.Visible=false;
+            tab.Frame.Dock=DockStyle.None;
+            Controls.Add(tab.Frame);
+            tab.Floating=null;
+            tab.Visible=false;
+            InvalidateCredentials(tab);
+            rosterVersion++;
+            BeginInvoke((Action)(()=>{
+                PollRoster();
+                Send(new{type="reattach",tab.Profile.id});
+            }));
+        };
+        tab.Floating=window;
+        tab.Frame.Region=null;
+        window.Controls.Add(tab.Frame);
+        tab.Frame.Dock=DockStyle.Fill;
+        window.Show(this);
+        tab.Current.View.Focus();
+        rosterVersion++;
+        PollRoster();
+    }
+    static void MemoryTarget(DeskTab tab,bool visible){
+        // Low is a cache hint. A hidden pane may still be generating or waiting for a reply.
+        if(!Present(tab.Main))return;
+        try{tab.Main.View.CoreWebView2.MemoryUsageTargetLevel=visible?
+            CoreWebView2MemoryUsageTargetLevel.Normal:CoreWebView2MemoryUsageTargetLevel.Low;}
+        catch(NotImplementedException){}
+        catch(System.Runtime.InteropServices.COMException){}
+    }
     void SetBounds(DeskTab tab,Rectangle area){
+        if(tab.Floating!=null)return;
         bool wasVisible=tab.Visible;
         tab.Visible=area.Width>=120&&area.Height>=65;
+        if(wasVisible!=tab.Visible)MemoryTarget(tab,tab.Visible);
         if(!tab.Visible){
             tab.Frame.Visible=false;
             if(wasVisible)InvalidateCredentials(tab);
@@ -888,7 +944,8 @@ class BrowserWindow:Form {
                 if(tab.Profile==null||tab.Profile.mascot!=profile.mascot)
                     tab.Photo=Desk.Photo(new Entry{portrait=profile.mascot});
                 tab.Profile=profile;
-                roster.Add(new{profile.id,profile.name,profile.character,profile.revision,profile.running,profile.state,photo=tab.Photo
+                roster.Add(new{profile.id,profile.name,profile.character,profile.revision,running=profile.running||tab.Floating!=null,
+                    profile.state,lifecycle=tab.Lifecycle,photo=tab.Photo
 #if !BROWSER_ONLY
                     ,profile.limits
 #endif
@@ -897,6 +954,7 @@ class BrowserWindow:Form {
             foreach(var id in Profiles.Keys.Where(id=>!seen.Contains(id)).ToArray()){
                 var tab=Profiles[id];
                 Profiles.Remove(id);
+                if(tab.Floating!=null)tab.Floating.Close();
                 tab.Frame.Dispose();
             }
             Send(new{type="roster",profiles=roster,result.outstanding});
@@ -974,7 +1032,7 @@ class BrowserWindow:Form {
             web=null;
             tab.Main.View.Visible=true;
 #if !BROWSER_ONLY
-            tab.NextLimitCheck=DateTime.UtcNow.AddSeconds(12);
+            tab.NextLimitCheck=DateTime.UtcNow;
 #endif
             NavigateHome(tab,tab.Main);
         }catch(DeskBrokerException e){
@@ -1091,6 +1149,9 @@ class BrowserWindow:Form {
             page.Loading=false;
             page.Ready=e.IsSuccess;
             page.Notice=e.IsSuccess?null:"Страница не загрузилась. Проверьте адрес и прокси.";
+#if !BROWSER_ONLY
+            if(tab.Main==page){tab.NextLimitCheck=DateTime.UtcNow;ReadLimits(tab);}
+#endif
             if(IsCurrent(tab,page)){Publish(tab);RefreshCredentials(tab);}
         };
         core.HistoryChanged+=(s,e)=>{if(IsCurrent(tab,page))Publish(tab);};
@@ -1251,53 +1312,64 @@ class BrowserWindow:Form {
         }
     }
 #if !BROWSER_ONLY
-    static bool UsagePage(string url){return url==UsageUrl||url==UsageUrl+"/";}
-    async void ProbeLimits(){
+    async void ReadLimits(DeskTab tab){
         var now=DateTime.UtcNow;
-        if(stopping||checkingLimits||usageScript==null||now<nextLimitProbe)return;
-        var tab=Profiles.Values.Where(t=>t.Main!=null&&t.NextLimitCheck<=now)
-            .OrderBy(t=>t.NextLimitCheck).FirstOrDefault();
-        if(tab==null)return;
-        checkingLimits=true;
-        WebView2 probe=null;
-        bool saved=false;
+        if(!IsLive(tab)||tab.Checking||tab.Profile.running||!Present(tab.Main)||tab.Main.Loading)return;
+        bool force=tab.Profile.limits!=null&&tab.Profile.limits.status=="refreshing";
+        if(!force&&now<tab.NextLimitCheck)return;
+        var page=tab.Main;
+        var navigation=page.Navigation;
+        tab.Checking=true;
         try{
-            probe=AddView(tab.Frame);
-            var initialize=probe.EnsureCoreWebView2Async(tab.Environment);
-            if(await Task.WhenAny(initialize,Task.Delay(8000))!=initialize||!IsLive(tab))return;
-            await initialize;
-            if(!agentEnabled)return;
-            Desk.Restrict(probe,UsagePage);
-            var core=probe.CoreWebView2;
-            core.NewWindowRequested+=(s,e)=>e.Handled=true;
-            core.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
-            var loaded=new TaskCompletionSource<bool>();
-            core.NavigationCompleted+=(s,e)=>loaded.TrySetResult(e.IsSuccess);
-            core.Navigate(UsageUrl);
-            if(await Task.WhenAny(loaded.Task,Task.Delay(12000))!=loaded.Task||
-               !await loaded.Task||!IsLive(tab)||!UsagePage(core.Source))return;
-            DeskAllowance reading=null;
-            for(int attempt=0;attempt<8&&agentEnabled&&IsLive(tab)&&UsagePage(core.Source);attempt++){
-                var extract=core.ExecuteScriptAsync(usageScript);
-                if(await Task.WhenAny(extract,Task.Delay(3500))!=extract||!IsLive(tab)||!UsagePage(core.Source))return;
-                var sample=Desk.Decode<DeskAllowance>(await extract);
-                if(sample!=null&&sample.HasReading){
-                    reading=sample;
-                    if(reading.five.HasValue&&reading.week.HasValue)break;
+            var core=page.View.CoreWebView2;
+            var source=core.Source;
+            Uri url;
+            var sample=new WebSample{status="unavailable"};
+            if(PageUri(source,out url)&&url.Scheme=="https"&&url.IsDefaultPort){
+                if(url.Host=="auth.openai.com")sample.status="login";
+                if(url.Host=="chatgpt.com"&&page.Ready&&usageScript!=null){
+                    sample.status="error";
+                    try{
+                        var read=core.ExecuteScriptAsync(usageScript);
+                        if(await Task.WhenAny(read,Task.Delay(4000))==read){
+                            var result=await read;
+                            if(result!=null&&result.Length<1024)sample=Desk.Decode<WebSample>(result)??sample;
+                        }
+                    }catch(Exception){sample.status="error";}
                 }
-                await Task.Delay(900);
             }
-            if(agentEnabled&&reading!=null&&IsLive(tab)&&UsagePage(core.Source)){
-                await broker.Send(new{action="limits",profile_id=tab.Profile.id,reading.five,reading.week});
-                saved=true;
+            if(!IsLive(tab)||page!=tab.Main||navigation!=page.Navigation||source!=core.Source||page.Loading)return;
+            var conversation=url==null?null:url.GetLeftPart(UriPartial.Path);
+            if(tab.Conversation!=conversation){
+                tab.Signal="open";tab.Quiet=0;tab.Conversation=conversation;
             }
-        }catch(Exception){}
+            var state=sample.status=="login"?"login":sample.activity;
+            if(state=="generating"||state=="limit"||state=="login"||state=="idle"){
+                tab.Quiet=0;tab.Signal=state;
+            }else if(state=="answer"){
+                if(tab.Signal=="generating"){
+                    if(++tab.Quiet>=2)tab.Signal="done";
+                }else if(tab.Signal!="done"||tab.Frame.ContainsFocus)tab.Signal="idle";
+            }else{
+                tab.Quiet=0;
+                if(tab.Signal!="generating")tab.Signal="open";
+            }
+            var payload=new{action="web_limits",profile_id=tab.Profile.id,activity=tab.Signal,sample=new{
+                sample.status,
+                @short=WindowValues(sample.@short),week=WindowValues(sample.week)}};
+            var tag=Desk.Encode(payload);
+            if(!force&&tag==tab.LastLimit&&(now-tab.LastLimitSent).TotalSeconds<60)return;
+            await broker.Send(payload);
+            tab.LastLimit=tag;tab.LastLimitSent=now;
+        }catch(Exception){tab.LastLimit=null;}
         finally{
-            if(probe!=null)probe.Dispose();
-            tab.NextLimitCheck=DateTime.UtcNow.AddMinutes(saved?5:2);
-            nextLimitProbe=DateTime.UtcNow.AddSeconds(6);
-            checkingLimits=false;
+            tab.Checking=false;
+            tab.NextLimitCheck=DateTime.UtcNow.AddSeconds(tab.Signal=="generating"?2:tab.Frame.Visible?5:25);
         }
+    }
+    static object WindowValues(DeskLimitWindow value){
+        if(value==null)return null;
+        return new{value.remaining,value.durationSeconds,value.resetAt};
     }
 #endif
 }
@@ -1305,7 +1377,8 @@ class BrowserWindow:Form {
 static class Desk {
     public static bool Exiting;
     static readonly string AppDir=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
-    static readonly string Root=Path.Combine(AppDir,"profiles","groups");
+    static readonly string Root=Path.GetFullPath(Environment.GetEnvironmentVariable("SWARMIT_GROUPS_ROOT")
+        ??Path.Combine(AppDir,"profiles","groups"));
     public static readonly string UI=Path.Combine(AppDir,"desk");
 #if !BROWSER_ONLY
     public const string ShellUrl="https://swarmit.example/desk.html";
@@ -1327,6 +1400,9 @@ static class Desk {
 #endif
     public static string Encode(object x){return json.Serialize(x);}
     public static T Decode<T>(string text){return json.Deserialize<T>(text);}
+    internal static string ActivityScript(){
+        return "(()=>{\n"+Script("observe.js")+"\nreturn readWebViewActivity();})()";
+    }
     static string Script(string name){return File.ReadAllText(Path.Combine(UI,name),Encoding.UTF8);}
     internal static string Photo(Entry r) {
         if(!Regex.IsMatch(r.portrait??"","^[0-9]{2}-[a-z-]+$"))return "logo.svg";
@@ -1592,15 +1668,25 @@ static class Desk {
         p.Polling=true;
         try{
             if(p.Id=="atlas"){await ReadAtlas(p);return;}
-            if(!p.View.CoreWebView2.Source.StartsWith("https://chatgpt.com/",StringComparison.Ordinal)&&
-               !p.View.CoreWebView2.Source.StartsWith("https://auth.openai.com/",StringComparison.Ordinal))return;
-            var state=Decode<string>(await p.View.ExecuteScriptAsync(detect));
-            if(!new[]{"idle","limit","login","open","generating"}.Contains(state))return;
-            if(state=="generating"||state=="limit"||state=="login"){
+            var view=p.View;
+            var source=view.CoreWebView2.Source;
+            if(!source.StartsWith("https://chatgpt.com/",StringComparison.Ordinal)&&
+               !source.StartsWith("https://auth.openai.com/",StringComparison.Ordinal))return;
+            var state=Decode<string>(await view.ExecuteScriptAsync(detect));
+            if(view!=p.View||view.IsDisposed||view.CoreWebView2.Source!=source)return;
+            if(!new[]{"idle","answer","limit","login","open","generating"}.Contains(state))return;
+            var path=new Uri(source).GetLeftPart(UriPartial.Path);
+            bool same=p.Conversation==path;
+            p.Conversation=path;
+            if(!same||state!="answer"){
                 p.Unread=false;p.Quiet=0;p.FocusSince=DateTime.MaxValue;
-            }else if(p.Status=="generating"){
-                if(state!="idle"||++p.Quiet<2)return;
-                p.Unread=true;
+            }
+            if(state=="answer"){
+                if(same&&p.Status=="generating"){
+                    if(++p.Quiet<2)return;
+                    p.Unread=true;
+                }
+                state="idle";
             }
             if(p.Unread){
                 if(p.View.Visible&&p.View.ContainsFocus&&Form.ActiveForm==p.Owner&&!p.WantSettings){
@@ -1674,7 +1760,7 @@ static class Desk {
             }
 #if !BROWSER_ONLY
             try{
-                detect=Script("observe.js");atlas=Script("atlas.js");
+                detect=ActivityScript();atlas=Script("atlas.js");
                 roster=Decode<Entry[]>(File.ReadAllText(Path.Combine(Root,"profiles.json"),Encoding.UTF8))
                        .Where(x=>Regex.IsMatch(x.id??"","^[a-f0-9]{32}$")).ToDictionary(x=>x.id);
                 foreach(var e in roster.Values){images[e.id]=Photo(e);panels.Add(e.id,new Pane{Id=e.id});}

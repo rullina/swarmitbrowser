@@ -68,11 +68,12 @@ def launch(store, error, validate_proxy, *, browser_channel=None):
     if folder.is_symlink() or folder.resolve()!=store.root.resolve()/'groups':
         raise error('Проверьте папку групп.')
     folder.mkdir(exist_ok=True,mode=0o700)
+    env = {**os.environ, 'SWARMIT_GROUPS_ROOT':str(folder.resolve())}
     if browser_channel:
         if not store.browser_request({"action": "roster"})["profiles"]:
             raise error('Сначала создайте хотя бы один профиль.')
         url, key = browser_channel
-        env = {**os.environ, 'SWARMIT_DESK_URL': url, 'SWARMIT_DESK_KEY': key}
+        env.update(SWARMIT_DESK_URL=url, SWARMIT_DESK_KEY=key)
         return subprocess.Popen([str(app), '--browser'], cwd=str(app.parent), shell=False, env=env)
     profiles = snapshot(store,validate_proxy)
     if not profiles:
@@ -86,7 +87,7 @@ def launch(store, error, validate_proxy, *, browser_channel=None):
         temp.replace(folder/'profiles.json')
     finally:
         temp.unlink(missing_ok=True)
-    return subprocess.Popen([str(app)],cwd=str(app.parent),shell=False)
+    return subprocess.Popen([str(app)],cwd=str(app.parent),shell=False,env=env)
 
 
 if __name__ == '__main__':

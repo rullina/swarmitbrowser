@@ -638,12 +638,25 @@ class BrowserWindow:Form {
                 AdditionalBrowserArguments="--proxy-server="+route.proxy,
                 AreBrowserExtensionsEnabled=true
             };
-            tab.Environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(sessionRoot,tab.Profile.id),options);
+            var folder=Path.Combine(sessionRoot,tab.Profile.id);
+            try{
+                tab.Environment=await CoreWebView2Environment.CreateAsync(null,folder,options);
+                if(!IsLive(tab))return;
+                web=AddView(tab.Frame);
+                await web.EnsureCoreWebView2Async(tab.Environment);
+            }catch(System.Runtime.InteropServices.COMException ex){
+                Console.Error.WriteLine("WebView2 extensions startup: {0:X} {1}",ex.HResult,ex.StackTrace);
+                if(web!=null)web.Dispose();
+                if(!IsLive(tab))return;
+                options.AreBrowserExtensionsEnabled=false;
+                tab.Environment=await CoreWebView2Environment.CreateAsync(null,folder,options);
+                if(!IsLive(tab))return;
+                web=AddView(tab.Frame);
+                await web.EnsureCoreWebView2Async(tab.Environment);
+            }
             if(!IsLive(tab))return;
-            web=AddView(tab.Frame);
-            await web.EnsureCoreWebView2Async(tab.Environment);
-            if(!IsLive(tab))return;
-            await LoadExtensions(tab,web.CoreWebView2.Profile);
+            if(options.AreBrowserExtensionsEnabled)await LoadExtensions(tab,web.CoreWebView2.Profile);
+            else tab.Extensions=new[]{"Расширения недоступны · проверьте WebView2 Runtime"};
             if(!IsLive(tab))return;
             tab.Main=Watch(tab,web);
             web=null;
@@ -653,7 +666,7 @@ class BrowserWindow:Form {
         }catch(DeskBrokerException e){
             tab.Error=e.Message;
         }catch(Exception ex){
-            Console.Error.WriteLine("OpenTab: {0} ({1:X})",ex.GetType().Name,ex.HResult);
+            Console.Error.WriteLine("OpenTab: {0} ({1:X}) {2}",ex.GetType().Name,ex.HResult,ex.StackTrace);
             tab.Error="Профиль не открылся. Проверьте WebView2 и папку профиля.";
         }finally{
             if(web!=null)web.Dispose();
@@ -665,8 +678,7 @@ class BrowserWindow:Form {
         var names=new List<string>{"SWARM IT · Лимиты (встроено)"};
         // These private WebView2 profiles are managed by the board. Reconcile
         // before navigating so disabled or removed add-ons cannot run on a site.
-        var installed=await profile.GetBrowserExtensionsAsync();
-        foreach(var old in installed)await old.RemoveAsync();
+        var retained=new HashSet<string>();
         try{
             var result=await broker.Send(new{action="extensions",profile_id=tab.Profile.id});
             foreach(var path in result.extensions??new string[0]){
@@ -675,9 +687,19 @@ class BrowserWindow:Form {
                     var addon=await profile.AddBrowserExtensionAsync(path);
                     if(!addon.IsEnabled)await addon.EnableAsync(true);
                     names.Add(addon.Name);
-                }catch(Exception){names.Add("Не загружено · "+Path.GetFileName(path));}
+                    retained.Add(addon.Id);
+                }catch(Exception ex){
+                    Console.Error.WriteLine("Add extension: {0:X} {1}",ex.HResult,ex.StackTrace);
+                    names.Add("Не загружено · "+Path.GetFileName(path));
+                }
             }
-        }catch(Exception){names.Add("Расширения недоступны");}
+            foreach(var old in await profile.GetBrowserExtensionsAsync()){
+                if(!retained.Contains(old.Id))await old.RemoveAsync();
+            }
+        }catch(Exception ex){
+            Console.Error.WriteLine("Extensions: {0:X} {1}",ex.HResult,ex.StackTrace);
+            names.Add("Расширения недоступны");
+        }
         tab.Extensions=names.ToArray();
     }
     static WebView2 AddView(Control parent){

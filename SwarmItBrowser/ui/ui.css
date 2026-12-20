@@ -261,7 +261,7 @@ main { padding: 14px 22px 28px; min-width: 0; }
   grid-template-columns: 88px minmax(186px, 1.35fr) 90px minmax(95px, .85fr) minmax(112px, .95fr) 146px 256px;
   align-items: center;
   gap: 12px;
-  padding: 9px 12px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--line);
   transition: background .1s;
 }
@@ -465,6 +465,8 @@ textarea:focus { border-color: var(--black); }
   text-align: left;
 }
 .allowance:hover { background: var(--surface-hover); }
+.allowance:not(.full) small:not(.stale) { display:none; }
+.allowance:not(.full) { gap:2px; padding-block:2px; }
 .meter {
   display: grid; grid-template-columns: 30px minmax(48px, 1fr) 34px;
   align-items: center; gap: 6px;
@@ -565,6 +567,10 @@ dialog {
   max-height: 92vh;
   color: var(--ink);
 }
+#editor { width:min(660px,94vw); overflow:hidden; }
+#editor form { display:flex; flex-direction:column; max-height:calc(92vh - 2px); }
+#editor .body { overflow-y:auto; gap:11px; padding:14px 20px; }
+#editor .actions, #editor .dialog-title { flex:none; padding-block:10px; }
 dialog.compact-dialog { width: min(400px, 94vw); }
 dialog::backdrop { background: rgba(15, 20, 26, .42); backdrop-filter: blur(2px); }
 .dialog-title {

@@ -354,6 +354,45 @@ class AddedFeatures(unittest.TestCase):
         self.assertTrue(self.get(seed["id"])["archived"])
         self.assertFalse((self.manager.folder(res["id"]) / "Default" / "Cookies").exists())
 
+    def test_github_template_launch_and_tag_defaults(self):
+        self.manager.browsers["Chromium"] = "Fake Chromium"
+        proxy = "http://proxy.example:8080"
+        template = self.do(dict(action="create", name="GitHub seed", engine="Chromium",
+                                github_template=True, proxy=proxy))["id"]
+        self.assertEqual(self.get(template)["tags"], [])
+        self.assertTrue(self.get(template)["github_template"])
+        self.do(dict(self.get(template), action="update", tags=[" Бизнес ", "бизнес", "OSS"]))
+        self.assertEqual(self.get(template)["tags"], ["Бизнес", "OSS"])
+
+        self.do(dict(self.get(template), action="github"))
+        self.assertEqual(self.sim.calls[-1][-1], usage.GITHUB_PAGE)
+        self.assertIn("--user-data-dir=" + str(self.manager.folder(template)), self.sim.calls[-1])
+        self.assertIn("--proxy-server=" + proxy, self.sim.calls[-1])
+        create = dict(action="create", name="Single", engine="Chromium", account_template_id=template)
+        with self.assertRaises(Problem):
+            self.do(create)
+        self.sim.running.clear()
+
+        single = self.get(self.do(create)["id"])
+        self.assertEqual((single["proxy"], single["tags"], single["github_template"]), (proxy, ["Бизнес", "OSS"], 0))
+        batch = self.do(dict(action="bulk_import", engine="Chromium", base_name="SwarmIt",
+                             clone_count=2, account_template_id=template))
+        self.assertEqual([(self.get(uid)["proxy"], self.get(uid)["tags"]) for uid in batch["ids"]],
+                         [(proxy, ["Бизнес", "OSS"])] * 2)
+        self.do(dict(single, action="update", tags=[]))
+        self.assertEqual(self.get(single["id"])["tags"], [])
+        self.assertEqual(self.get(template)["tags"], ["Бизнес", "OSS"])
+        self.assertEqual(next(p for p in self.manager.export_backup()["profiles"] if p["name"] == "GitHub seed")["tags"],
+                         ["Бизнес", "OSS"])
+
+        legacy = self.do(dict(action="create", name="Legacy GitHub", engine="Chromium",
+                              proxy=proxy, home="https://github.com/"))["id"]
+        self.do(dict(self.get(legacy), action="archive"))
+        with self.assertRaises(Problem):
+            self.do(dict(self.get(legacy), action="github"))
+        self.do(dict(self.get(legacy), action="mark_github_template"))
+        self.assertTrue(self.get(legacy)["github_template"])
+
     def test_character_color_keeps_existing_profile_data(self):
         uid = self.create()
         folder = self.manager.folder(uid)
@@ -405,6 +444,7 @@ class AddedFeatures(unittest.TestCase):
         self.assertTrue(migrated["color"].startswith("#"))
         self.assertTrue(migrated["mascot"])
         self.assertEqual((migrated["name"],migrated["character"],migrated["badge"]), ("Old","Серёга","1С"))
+        self.assertEqual((migrated["tags"], migrated["github_template"]), ([], 0))
 
     def test_totp_bulk_import_cooldown_and_backup(self):
         import vault

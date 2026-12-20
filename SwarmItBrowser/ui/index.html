@@ -21,6 +21,7 @@
     <button data-page="all" class="active" title="Все профили" aria-label="Все профили"><i data-i="user"></i></button>
     <button data-page="live" title="Открытые профили" aria-label="Открытые"><i data-i="pulse"></i><em class="rail-dot" id="liveBadge" hidden>0</em></button>
     <button data-page="proxies" title="Прокси" aria-label="Прокси"><i data-i="globe"></i></button>
+    <button data-page="templates" title="Шаблоны" aria-label="Шаблоны"><i data-i="layers"></i></button>
     <button data-page="archive" title="Архив" aria-label="Архив"><i data-i="archive"></i></button>
   </nav>
   <div class="rail-foot">
@@ -36,7 +37,8 @@
       <button class="tab active" data-tab="all">Все <span id="total">0</span></button>
       <button class="tab" data-tab="live">Открытые <span id="live">0</span></button>
       <button class="tab" data-tab="proxies">Прокси <span id="pc">0</span></button>
-        <button class="tab" data-tab="archive">Архив <span id="archived">0</span></button>
+      <button class="tab" data-tab="templates">Шаблоны <span id="templateCount">0</span></button>
+      <button class="tab" data-tab="archive">Архив <span id="archived">0</span></button>
       </div>
     </div>
     <div class="topbar-right">
@@ -102,7 +104,10 @@
       <div class="welcome-art" id="welcomeArt"></div>
       <h2>SwarmIt Browser готов к рою</h2>
       <p>Создайте первый профиль. Открытые окна можно собрать в сетку и подписать роли.</p>
-      <button class="btn-black" id="first"><i data-i="plus"></i><span>Создать профиль</span></button>
+      <div class="empty-actions">
+        <button class="btn-black" id="first"><i data-i="plus"></i><span>Создать профиль</span></button>
+        <button class="chip-btn" id="firstTemplate"><i data-i="github"></i>Создать шаблон GitHub</button>
+      </div>
     </div>
 
     <section class="table-wrap" id="list" hidden>
@@ -125,6 +130,7 @@
       <h2 id="emptyTitle"></h2>
       <p id="emptyText"></p>
       <button class="chip-btn" id="reset">Показать все профили</button>
+      <button class="btn-black" id="emptyCreateTemplate" hidden><i data-i="plus"></i>Создать шаблон GitHub</button>
     </div>
   </main>
 </div>
@@ -137,7 +143,7 @@
       <button type="button" class="icon" data-close aria-label="Закрыть"><i data-i="x"></i></button>
     </div>
     <div class="body">
-      <div class="identity-picker">
+      <div class="identity-picker" id="identityPicker">
         <button type="button" class="pick-preview" id="pickPreview" aria-label="Выбрать портрет" aria-controls="faceGallery" aria-expanded="false"></button>
         <div class="pick-controls">
           <div class="pair tight">
@@ -167,8 +173,8 @@
         <div class="hint" id="auth"></div>
       </fieldset>
 
-      <div class="pair half">
-        <label>Подписка до (тег)<input id="subDate" maxlength="32" placeholder="22 дек или 2026-12-22" list="subSuggest">
+      <div class="pair half" id="profileSubFields">
+        <label>Подписка до<input id="subDate" maxlength="32" placeholder="22 дек или 2026-12-22" list="subSuggest">
           <datalist id="subSuggest"></datalist>
         </label>
         <label>Календарь<input type="date" id="subCalendar" aria-label="Выбрать дату подписки"></label>
@@ -179,15 +185,15 @@
         <label>Заметка<input id="note" maxlength="160" placeholder="Модель / аккаунт"></label>
       </div>
 
-      <label>Стартовая страница<input type="url" id="home" placeholder="https://chatgpt.com/" maxlength="2048" spellcheck="false"></label>
+      <label>Теги<input id="profileTags" maxlength="388" placeholder="Необязательно" list="tagSuggestions" aria-describedby="profileTagsHint"><span class="hint" id="profileTagsHint">Через запятую</span></label>
+      <datalist id="tagSuggestions"><option value="Бизнес"></option></datalist>
+
+      <label id="homeField">Стартовая страница<input type="url" id="home" placeholder="https://chatgpt.com/" maxlength="2048" spellcheck="false"></label>
 
       <div id="profileTemplateOption" hidden>
         <button class="btn-ghost" type="button" id="profileAccountTemplate">Выбрать шаблон с аккаунтом</button>
         <input type="hidden" id="profileAccountTemplateId">
       </div>
-      <label class="check" id="githubTemplateOption" hidden>
-        <input type="checkbox" id="githubTemplate"> Шаблон GitHub · сразу в архив
-      </label>
 
       <div id="initCredBox">
         <details>
@@ -455,6 +461,7 @@
         <label>Сайт для логинов<input id="bulkSite" maxlength="200" value="chatgpt.com" placeholder="chatgpt.com"></label>
         <label>Подписка по умолчанию<input id="bulkSubDefault" maxlength="32" placeholder="22 дек или 2027-01-20"></label>
       </div>
+      <label>Теги профилей<input id="bulkTags" maxlength="388" placeholder="Необязательно" list="tagSuggestions"></label>
       <label class="starter-pack"><input type="checkbox" id="starterPack"> Создать набор персонажей без логинов</label>
       <select id="packSize" aria-label="Размер набора" hidden><option value="15">15 профилей · до Энтони</option><option value="16">16 профилей · с Джарвисом</option></select>
       <label id="bulkSource">Список аккаунтов (по одному на строку: <code>email:password</code>, <code>email:password:2FA_ключ</code> или <code>email:password|22 дек</code>)
@@ -496,7 +503,7 @@
   </div>
   <div class="body">
     <label>Профиль-шаблон<select id="accountTemplateChoice"></select></label>
-    <p class="hint">Копируются закладки и данные входа из локального сейфа. Данные из завоза или формы имеют приоритет для того же сайта.</p>
+    <p class="hint">Копируются теги, закладки и данные входа из локального сейфа. В каждом новом профиле вход выполняется отдельно.</p>
   </div>
   <div class="actions">
     <button type="button" data-close>Отмена</button>

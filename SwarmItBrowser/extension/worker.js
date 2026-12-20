@@ -1,5 +1,5 @@
 "use strict";
-importScripts("local.js", "identity.js", "faces.js");
+importScripts("local.js", "identity.js", "faces.js", "login_routes.js");
 
 const BASE = "http://127.0.0.1:38746";
 
@@ -74,6 +74,20 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const local = sender.url?.startsWith(chrome.runtime.getURL(""));
   const top = sender.frameId === 0 && Number.isInteger(sender.tab?.id);
   const chat = top && /^https:\/\/(?:chatgpt\.com|auth\.openai\.com)\//.test(sender.url || "");
+  if (message.type === "polka_login_totp") {
+    if (!chat || sender.documentLifecycle && sender.documentLifecycle !== "active") return;
+    let page;
+    try { page = new URL(sender.url); } catch { return; }
+    const paths = POLKA_LOGIN_ROUTES[page.hostname] || [];
+    if (page.protocol !== "https:" || page.port || page.username || page.password ||
+        !paths.some(path => page.pathname === path || page.pathname.startsWith(path + "/"))) return;
+    // Ignore client-provided URLs and convey only the browser-verified origin and path.
+    postLocal("/login_totp", {url: page.origin + page.pathname}).then(async response => {
+      if (!response.ok) throw Error();
+      respond(await response.json());
+    }).catch(() => respond({status: "unavailable"}));
+    return true;
+  }
   if (message.type === "polka_profile") {
     if (!local && !chat && !(top && /^https:\/\/github\.com\//.test(sender.url || ""))) return;
     postLocal("/profile", {}).then(async r => {

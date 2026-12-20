@@ -30,6 +30,7 @@ const act=async (url,o)=>{
  if(payload.action==='list')resp={proxies,receiver:true,browsers:['Chrome','Edge'],profiles:[...list].reverse().map(x=>({...x})),location:'local'};
  else if(payload.action==='create'||payload.action==='copy'){
    assert(payload.proxy.includes('://'));assert(payload.name);assert(payload.engine);
+   assert(!Object.hasOwn(payload,'character'));
    if (payload.action==='copy')assert.equal(payload.id,1);
    list.push({...payload,id:++serial,number:serial,revision:1,usage:{}});resp={id:serial};
  }else if(payload.action==='usage_save'){
@@ -51,6 +52,7 @@ const testScript=String.raw`
 (async()=>{
  await refresh(true);assert(!nodes.welcome.hidden);
  nodes.first.onclick();assert(nodes.editor.open);
+ assert.equal(nodes.character,undefined);
  nodes.name.value='Уют';nodes.engine.value='Chrome';nodes.endpoint.value='socks5://192.0.2.7:1080';nodes.collection.value='Дом';
  nodes.endpoint.oninput();assert.equal(nodes.scheme.value,'socks5');
  await nodes.form.onsubmit({preventDefault(){}});

@@ -12,10 +12,12 @@ import re
 import secrets
 import sqlite3
 import time
+from urllib.parse import urlsplit
 
 import identity
 from app_paths import APP_DIR
 import characters
+import vault
 from chat_state import PRIORITY
 
 PORT = 38746
@@ -24,7 +26,27 @@ GITHUB_PAGE = "https://github.com/login"
 TEMPLATE = APP_DIR / "extension"
 EXT_ASSETS = ("watch.js", "worker.js", "parse.js", "badge.js",
               "chat_status.js", "popup.html", "panel.js", "sidepanel.html",
-              "newtab.html", "newtab.js", "ext.css")
+              "newtab.html", "newtab.js", "ext.css", "login_totp.js")
+
+
+LOGIN_ROUTES = {
+    "chatgpt.com": ("/auth/login",),
+    "auth.openai.com": (
+        "/log-in", "/login", "/u/login", "/mfa", "/mfa-challenge",
+        "/mfa-verify", "/mfa-otp-challenge", "/u/mfa", "/u/mfa-otp-challenge",
+    ),
+}
+CHATGPT_VAULT_SITES = ("chatgpt.com", "chat.openai.com", "auth.openai.com", "openai.com")
+
+
+def login_page(url):
+    if not isinstance(url, str) or not url:
+        return False
+    parts = urlsplit(url)
+    return parts.scheme == "https" and any(
+        parts.path == start or parts.path.startswith(start + "/")
+        for start in LOGIN_ROUTES.get(parts.netloc, ())
+    )
 
 
 def extension_origin(target: Path) -> str:
@@ -113,6 +135,7 @@ def write_extension_files(target: Path, row, code: str) -> None:
     manifest = json.loads((TEMPLATE / "manifest.json").read_text("utf8"))
     manifest["name"] = f"SwarmIt Browser · {prefix}{m['emoji']} {row['name'][:30].replace('_', ' ')}"
     files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2)
+    files["login_routes.js"] = "const POLKA_LOGIN_ROUTES = " + json.dumps(LOGIN_ROUTES) + ";\n"
     files["local.js"] = "const LOCAL_BINDING = " + json.dumps(code) + ";\n"
 
     files["identity.js"] = "const POLKA_PROFILE = " + json.dumps(_identity(row), ensure_ascii=False) + ";\n"
@@ -261,7 +284,24 @@ def handle_chat_status(store, data, origin):
     return {"ok": True}
 
 
-ROUTES = {"/snapshot": accept, "/profile": handle_profile, "/chat_status": handle_chat_status}
+def handle_login_totp(store, data, origin):
+    if not isinstance(data, dict) or set(data) != {"binding", "url"} or not login_page(data["url"]):
+        raise ValueError()
+    with store.tx(write=False) as c:
+        profile = _binding_profile(c, data["binding"], origin)
+        rows = c.execute("""SELECT totp_enc FROM credentials
+                            WHERE uid=? AND site_key IN (?,?,?,?) AND length(totp_enc)>0
+                            LIMIT 2""", (profile["id"], *CHATGPT_VAULT_SITES)).fetchall()
+        if not rows:
+            return {"status": "missing"}
+        if len(rows) != 1:
+            return {"status": "ambiguous"}
+        code, remaining = vault.generate_totp(vault.decrypt_secret(rows[0]["totp_enc"]))
+        return {"status": "ready", "code": code, "remaining": remaining}
+
+
+ROUTES = {"/snapshot": accept, "/profile": handle_profile, "/chat_status": handle_chat_status,
+          "/login_totp": handle_login_totp}
 
 
 class ReceiverHandler(BaseHTTPRequestHandler):

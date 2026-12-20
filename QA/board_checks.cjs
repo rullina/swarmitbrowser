@@ -13,7 +13,7 @@ async function run(browser) {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     const name = url.pathname.slice(1);
-    if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','board.css','logo.svg'].includes(name))
+    if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','logo.svg'].includes(name))
       return route.abort();
     return route.fulfill({path:path.join(app,'desk',name)});
   });

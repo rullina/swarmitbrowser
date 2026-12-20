@@ -280,10 +280,10 @@ class DeskBroker {
            !Regex.IsMatch(key??"",@"\A[A-Za-z0-9_-]{32,128}\z"))return null;
         return new DeskBroker(url,key);
     }
-    public Task<DeskResponse> Send(object payload){
-        return Task.Run(()=>SendLocal(payload));
+    public Task<DeskResponse> Send(object payload,int timeout=4000){
+        return Task.Run(()=>SendLocal(payload,timeout));
     }
-    DeskResponse SendLocal(object payload){
+    DeskResponse SendLocal(object payload,int timeout){
         var serializer=new JavaScriptSerializer{MaxJsonLength=2000000,RecursionLimit=16};
         var request=(HttpWebRequest)WebRequest.Create(url);
         request.Proxy=null;
@@ -293,8 +293,8 @@ class DeskBroker {
         request.Method="POST";
         request.ContentType="application/json; charset=utf-8";
         request.Headers["X-SwarmIt-Desk"]=key;
-        request.Timeout=4000;
-        request.ReadWriteTimeout=4000;
+        request.Timeout=timeout;
+        request.ReadWriteTimeout=timeout;
         var bytes=Encoding.UTF8.GetBytes(serializer.Serialize(payload));
         request.ContentLength=bytes.Length;
         try{
@@ -357,7 +357,12 @@ public class DeskAllowance {
     }
     static bool Valid(int? value){return !value.HasValue||(value.Value>=0&&value.Value<=100);}
 }
+public class RelayResult {
+    public string state,previous,message,text,error;
+}
 public class BoardCommand {
+    public string op,previous;
+    public Dictionary<string,string> team;
     public string type,id,text;
     public long account;
     public string[] tasks;
@@ -455,6 +460,10 @@ class BrowserWindow:Form {
             return;
         }
         if(!ready)return;
+        if(command.type=="relay"){
+            Relay(command);
+            return;
+        }
         if(command.type=="summary"){
             ReadPages(command);
             return;
@@ -508,6 +517,34 @@ class BrowserWindow:Form {
             case "login": case "password": CopyCredential(tab,command.account,command.type);break;
             case "add": AddCredential(tab);break;
         }
+    }
+    async void Relay(BoardCommand command){
+        var result=new RelayResult{error="Диалог изменился. Проверьте адрес и повторите действие."};
+        try{
+            if(command.op=="plan"){
+                var suggestion=await broker.Send(new{action="relay_plan",command.text,command.team},100000);
+                result=new RelayResult{state="plan",text=suggestion.value};
+            }
+            DeskTab tab;
+            if(command.id!=null&&Profiles.TryGetValue(command.id,out tab)&&tab.Visible&&!tab.Profile.running&&
+               tab.Popup==null&&tab.Epoch==command.epoch&&new[]{"read","watch","draft","probe","submit"}.Contains(command.op)&&
+               (command.text??"").Length<=12000&&(command.previous??"").Length<=256){
+                var page=tab.Current;
+                var url=CredentialSource(page);
+                if(url!=null&&new Uri(url).Host=="chatgpt.com"&&
+                   Regex.IsMatch(new Uri(url).AbsolutePath,@"^/(?:g/[\w-]+/)?c/[\w.-]+/?$")){
+                    var script=File.ReadAllText(Path.Combine(Desk.UI,"relay-page.js"),Encoding.UTF8);
+                    var args=Desk.Encode(new{url,command.op,command.text,command.previous});
+                    var raw=await page.View.ExecuteScriptAsync("("+script+")("+args+")");
+                    if(SameCredentials(tab,page,command.epoch,url)&&raw!=null&&raw.Length<=100000){
+                        var reply=Desk.Decode<RelayResult>(raw);
+                        if(reply!=null&&(reply.text??"").Length<=12000)result=reply;
+                    }
+                }
+            }
+        }catch(DeskBrokerException e){result.error=e.Message;}
+        catch(Exception){result.error="Проверьте чат. Автоматического повтора не будет.";}
+        if(ready&&!stopping)Send(new{type="relay",command.request,result});
     }
     async void Tasks(BoardCommand command){
         try{

@@ -9,7 +9,7 @@ import identity
 import characters
 import proxy_book
 import taskbar
-from orchestrator import TaskQueue
+from orchestrator import TaskQueue, suggest_routes
 import usage
 import rooms
 import vault
@@ -858,6 +858,11 @@ class Profiles:
         if not isinstance(data, dict):
             raise ValueError()
         action = data.get("action")
+        if action == "relay_plan":
+            try:
+                return {"value": suggest_routes(data.get("text"), data.get("team"))}
+            except RuntimeError as exc:
+                raise Problem(str(exc)) from None
         if action in ("enqueue", "jobs", "retry", "clear", "cancel"):
             try:
                 return self.tasks.request(data)

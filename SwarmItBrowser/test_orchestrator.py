@@ -114,3 +114,22 @@ class BoardJobs(unittest.TestCase):
             settings["c"*32]["path"] = "../outside"
             (default / "Secure Preferences").write_text(json.dumps({"extensions":{"settings":settings}}))
             self.assertEqual(profile_extensions(folder), [str((default / "Extensions" / ("a"*32) / "1.0_0").resolve())])
+
+
+class RelayPlanning(unittest.TestCase):
+    def test_suggestion_is_opt_in_and_uses_only_text_and_directory(self):
+        from orchestrator import suggest_routes
+        def fake(args, **opts):
+            self.assertIn("gpt-6.2-sol", args)
+            self.assertIn("read-only", args)
+            self.assertNotIn("Задание", " ".join(args))
+            self.assertIn("Задание", opts["input"].decode())
+            Path(opts["cwd"], "answer.txt").write_text("test plan", encoding="utf-8")
+            return type("Exit", (), {"returncode": 0})
+
+        with patch("shutil.which", return_value="codex"), patch("subprocess.run", side_effect=fake) as run:
+            for invalid in [{}, {str(i): str(i) for i in range(6)}, {"one": None}]:
+                with self.assertRaises(ValueError):
+                    suggest_routes("Задание", invalid)
+            self.assertEqual(suggest_routes("Задание", {"one": "Рабочий"}), "test plan")
+            self.assertEqual(run.call_count, 1)

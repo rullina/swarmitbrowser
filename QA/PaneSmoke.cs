@@ -116,6 +116,8 @@ namespace SwarmIt {
                     await WaitForShell(window, "document.querySelectorAll('#jobs details').length===2 && "+
                         "document.querySelector('#jobs').textContent.includes('Second fixture')");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('#closeQueue').click()");
+                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Could not reopen panels.");
+                    await CheckRelay(window,first,second,pages.FullName);
                 } finally {
                     window.Close();
                 }
@@ -124,6 +126,40 @@ namespace SwarmIt {
             if (await Task.WhenAny(shutdown, Task.Delay(15000)) != shutdown)
                 throw new TimeoutException("The tab browser still holds the fixture profiles.");
             Console.WriteLine("PASS: side-by-side WebView2, profile extension, expand/restore, isolated state, retained draft, rename and HTTPS credential widget");
+        }
+
+        // A local virtual host on both isolated test profiles, never a live chat session.
+        static async Task CheckRelay(BrowserWindow window,DeskTab first,DeskTab second,string root) {
+            var dir=Directory.CreateDirectory(Path.Combine(root,"c"));
+            var markup="<!doctype html><main><div data-message-author-role='user' data-message-id='old'>q</div>"+
+                "<div data-message-author-role='assistant' data-message-id='answer'>Fixture task</div></main>"+
+                "<textarea id='prompt-textarea'></textarea><button data-testid='send-button'>Send</button>"+
+                "<script>document.querySelector('button').onclick=()=>{const field=document.querySelector('textarea');"+
+                "const add=(role,text)=>{let node=document.createElement('div');node.dataset.messageAuthorRole=role;"+
+                "node.dataset.messageId='new-'+role;node.innerText=text;document.querySelector('main').append(node)};"+
+                "add('user',field.value);field.value='';add('assistant','Fixture result')};</script>";
+            File.WriteAllText(Path.Combine(dir.FullName,"fixture.html"),markup);
+            foreach(var tab in new[]{first,second}){
+                var core=tab.Main.View.CoreWebView2;
+                core.SetVirtualHostNameToFolderMapping("chatgpt.com",root,CoreWebView2HostResourceAccessKind.Deny);
+                core.Navigate("https://chatgpt.com/c/fixture.html");
+            }
+            await WaitForShell(window,"Array.from(document.querySelectorAll('.address')).every(n=>n.value.endsWith('/c/fixture.html')) && "+
+                "document.querySelectorAll('.pick:enabled').length===2");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#bridgeToggle').click();"+
+                "document.querySelector('#lead').selectedIndex=1;document.querySelector('#lead').dispatchEvent(new Event('change'));"+
+                "document.querySelector('#relayMode').value='task';document.querySelector('#relayMode').dispatchEvent(new Event('change'));"+
+                "document.querySelector('#relayRead').click()");
+            await WaitForShell(window,"document.querySelector('#relayText').value==='Fixture task'");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#relaySend').click()");
+            await WaitForShell(window,"document.querySelector('#relayText').value.includes('Fixture result')");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#relayInsert').click()");
+            await WaitForShell(window,"document.querySelector('#relayStatus').textContent.includes('Черновик')");
+            if(await first.Main.View.ExecuteScriptAsync("document.querySelector('textarea').value.includes('Fixture result')")!="true")
+                throw new Exception("Reply did not return to orchestrator.");
+            if(await second.Main.View.ExecuteScriptAsync("document.querySelector('textarea').value")!="\"\"")
+                throw new Exception("Unexpected content left in executor draft.");
+            Console.WriteLine("PASS: WebView2 relay completed one local round trip");
         }
 
         static async Task Check(Room first, Room second) {

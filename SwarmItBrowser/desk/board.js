@@ -309,6 +309,7 @@ function render() {
   if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) main.replaceChildren(...nodes);
   for (const card of cards.values()) if (!card.isConnected) card.querySelector('.pick').checked=false;
   visible.forEach(updateCard);
+  relay.refresh();
   updateSelection();
   sidebar();
   highlight(active);
@@ -366,7 +367,7 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
   size=+b.dataset.size;expanded=false;save();render();
 };
 document.addEventListener('keydown',e=>{
-  if ($('#queue').open) return;
+  if ($('#queue').open || e.target.closest('#relayPanel')) return;
   if (e.key==='Escape'&&!$('#selection').hidden) {resetPages();return;}
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
   if (e.ctrlKey&&e.key.toLowerCase()==='l') {e.preventDefault();cards.get(active)?.querySelector('.address').focus();}
@@ -374,11 +375,12 @@ document.addEventListener('keydown',e=>{
 });
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
+  if (data.type==='relay') return relay.receive(data);
   if (data.type==='summary') return receivePages(data);
   if (data.type==='jobs'||data.type==='jobsError') return showJobs(data);
   if (data.type==='notice') return notice(data.text);
   if (data.type==='focus') return highlight(data.id);
-  if (data.type==='page' && roster.has(data.id)) {pages.set(data.id,data);updateCard(data.id);updateSelection();return;}
+  if (data.type==='page' && roster.has(data.id)) {pages.set(data.id,data);updateCard(data.id);updateSelection();relay.refresh();return;}
   if (data.type!=='roster') return;
   if (Number.isInteger(data.outstanding)) showCount(data.outstanding);
   const snapshot = JSON.stringify(data.profiles);
@@ -580,4 +582,5 @@ $('#enqueue').onclick = ()=>{
   if (!$('#limit').reportValidity()) return;
   jobsRequest('enqueue',{tasks:lines,limit:Number($('#limit').value),sources:sources.length?sources:null});
 };
+const relay = setupRelay({$,main,pages,roster,send,layout});
 send({type:'ready'});

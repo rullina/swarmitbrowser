@@ -1,0 +1,162 @@
+// Offline WebView transport. Route every request locally, including the simulated chat origin.
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+const desk = path.resolve(__dirname,'../SwarmItBrowser/desk');
+const pageScript = fs.readFileSync(path.join(desk,'relay-page.js'),'utf8');
+const sha = 'a'.repeat(40);
+const address = 'https://github.com/example/project/blob/'+sha+'/.swarmit/handoff.json';
+const fixture = `<!doctype html><main>
+  <div data-message-author-role="user" data-message-id="first">old question</div>
+  <div data-message-author-role="assistant" data-message-id="old">old answer</div>
+  </main><div contenteditable="true" id="prompt-textarea"></div>
+  <button data-testid="send-button">Send</button>
+  <script>
+    window.sent=[];
+    document.querySelector('button').onclick=()=>{
+      const input=document.querySelector('#prompt-textarea');
+      const text=input.innerText;
+      sent.push(text);
+      input.innerText='';
+      function add(role,content) {
+        const item=document.createElement('div');
+        item.dataset.messageAuthorRole=role;
+        item.dataset.messageId=role+sent.length;
+        item.innerText=content;
+        document.querySelector('main').append(item);
+      }
+      add('user',text);
+      const stop=document.createElement('button');
+      stop.dataset.testid='stop-button';
+      stop.innerText='Stop';
+      document.body.append(stop);
+      setTimeout(()=>{
+        stop.remove();
+        add('assistant',window.answer);
+      },150);
+    };
+  </script>`;
+async function run(browser) {
+  const board = await browser.newPage({viewport:{width:1280,height:720}});
+  const errors = [];
+  board.on('pageerror',e=>errors.push(e.message));
+  const chats = new Map();
+  const portraits=path.join(desk,'../ui/avatars/64px');
+  const photos=fs.readdirSync(portraits).sort();
+  const profiles = ['Серёга','Папич','Тайлер'].map((name,i)=>({name,id:String(i),character:name,running:false,
+    photo:'data:image/png;base64,'+fs.readFileSync(path.join(portraits,photos[[0,2,5][i]])).toString('base64')}));
+  for(const p of profiles) {
+    const chat = await browser.newPage();
+    await chat.route('**/*',r=>r.fulfill({contentType:'text/html',body:fixture}));
+    await chat.goto('https://chatgpt.com/c/'+p.id);
+    await chat.evaluate(name=>window.answer='Ответ '+name,p.name);
+    chats.set(p.id,chat);
+  }
+  const packet = JSON.stringify({protocol:'swarmit/1',tasks:[
+    {id:'A',to:'1',text:'Проверить сборку'},{id:'B',to:'2',text:'Проверить поиск'}
+  ]});
+  const sent = id=>chats.get(id).evaluate(()=>sent);
+  const invoke=(id,request)=>chats.get(id).evaluate('('+pageScript+')('+JSON.stringify({url:chats.get(id).url(),...request})+')');
+  let plans=0;
+  await board.exposeFunction('transport',async request=>{
+    if(request.op==='plan') {plans++;return {state:'plan',text:packet};}
+    return invoke(request.id,request);
+  });
+  await board.addInitScript(()=>{
+    window.chrome.webview={
+      addEventListener(type,fn){window.reply=data=>fn({data});},
+      async postMessage(request){
+        if(request.type!=='relay')return;
+        const result=await window.transport(request);
+        window.reply({type:'relay',request:request.request,result});
+      }
+    };
+  });
+  await board.route('**/*',r=>{
+    const name=new URL(r.request().url()).pathname.slice(1);
+    if(!['board.html','board.js','board.css','relay.js','logo.svg'].includes(name))return r.abort();
+    return r.fulfill({path:path.join(desk,name)});
+  });
+  await board.goto('https://swarmit.example/board.html');
+  await board.evaluate(profiles=>{
+    window.reply({type:'roster',profiles});
+    for(const p of profiles) window.reply({type:'page',id:p.id,url:'https://chatgpt.com/c/'+p.id,secure:true,epoch:1});
+  },profiles);
+  board.setDefaultTimeout(12000);
+  await board.click('#bridgeToggle');
+  await board.selectOption('#lead','0');
+  await board.click('#relayPrompt');
+  assert.match(await board.inputValue('#relayText'),/Серёга/);
+  await board.selectOption('#relayPolicy','local');
+  await board.fill('#relayText',packet.replace('"2"','"1"'));
+  await board.click('#relayPlan');
+  assert.ok(await board.isHidden('#relaySend'));
+  await board.fill('#relayText',packet.replace('"2"','"7"'));
+  await board.click('#relayPlan');
+  assert.ok(await board.isHidden('#relaySend'));
+  assert.equal(plans,0);
+  await board.selectOption('#relayPolicy','hybrid');
+  await board.fill('#relayText','Распределить работу');
+  await board.click('#relayPlan');
+  await board.waitForSelector('#relaySend');
+  assert.equal(plans,1);
+  await board.click('#relayPlan');
+  assert.equal(plans,1);
+  await board.selectOption('#relayPolicy','model');
+  await board.click('#relayPlan');
+  await board.waitForSelector('#relaySend');
+  assert.equal(plans,2);
+  await board.selectOption('#relayPolicy','hybrid');
+  await board.click('#relayPlan');
+  assert.equal(plans,2);
+  assert.ok(await board.locator('#relayPanel').evaluate(n=>n.scrollWidth<=n.clientWidth));
+  await board.screenshot({path:path.join(__dirname,'output/relay.png'),clip:{x:0,y:0,width:1280,height:305}});
+  const second=chats.get('2');
+  await second.fill('#prompt-textarea','existing draft');
+  await board.click('#relaySend');
+  await board.waitForSelector('#relayStatus.problem');
+  assert.match(await board.innerText('#relayStatus'),/Тайлер/);
+  assert.equal(await second.innerText('#prompt-textarea'),'existing draft');
+  assert.deepEqual(await sent('1'),[]);
+  await second.fill('#prompt-textarea','');
+  await board.click('#relayPlan');
+  await board.click('#relaySend');
+  await board.waitForSelector('#relayReset');
+  const report = JSON.parse(await board.inputValue('#relayText'));
+  assert.deepEqual(report.results.map(r=>[r.id,r.answer]),[['A','Ответ Папич'],['B','Ответ Тайлер']]);
+  assert.equal((await sent('1')).length,1);
+  assert.doesNotMatch((await sent('1'))[0],/Проверить поиск/);
+  assert.match((await sent('2'))[0],/Ты — Тайлер/);
+  await board.click('#relayInsert');
+  await board.waitForFunction(()=>document.querySelector('#relayStatus').innerText.includes('Черновик'));
+  assert.deepEqual(await sent('0'),[]);
+  assert.match(await chats.get('0').innerText('#prompt-textarea'),/Ответ Тайлер/);
+  await board.click('#relayReset');
+  await board.selectOption('#relayMode','handoff');
+  await board.selectOption('#peer','2');
+  await board.selectOption('#relayStage','draft');
+  await board.click('#relayPrompt');
+  assert.match(await board.inputValue('#relayText'),/"stage":"draft"/);
+  await board.selectOption('#relayStage','final');
+  await board.fill('#relayLink',address.replace(sha,'main'));
+  assert.ok(await board.isHidden('#relaySend'));
+  await board.fill('#relayLink',address);
+  await second.evaluate(sha=>window.answer='Задача сверена.\nSWARMIT_ACCEPT v1 '+sha,sha);
+  await board.click('#relaySend');
+  await board.waitForSelector('#relayAccept');
+  assert.equal(await board.inputValue('#lead'),'0');
+  await board.click('#relayAccept');
+  assert.equal(await board.inputValue('#lead'),'2');
+  assert.equal(await board.evaluate(()=>localStorage.getItem('relayLead')),'2');
+  await second.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<dialog open>Login</dialog>'));
+  assert.match((await invoke('2',{op:'read'})).error,/окно/);
+  assert.ok((await invoke('1',{op:'watch',previous:'first',text:'other question'})).error);
+  assert.ok((await invoke('1',{op:'read',url:'https://chatgpt.com/c/wrong'})).error);
+  assert.deepEqual(errors,[]);
+  console.log('Relay OK: strict routing, assisted preview, blocked draft, parallel round trip, role succession');
+}
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.SWARMIT_TEST_BROWSER||chromium.executablePath()});
+  try { await run(browser); } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

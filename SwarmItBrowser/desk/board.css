@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{font:13px "Segoe UI",system-ui,sans-serif;color:#20232b;--muted:#66707e;--line:#e4e6eb;--accent:#ffcf32}
-body{margin:0;height:100vh;overflow:hidden;background:#eff1f4;display:grid;grid-template:52px minmax(0,1fr) auto/206px minmax(0,1fr)}
+body{margin:0;height:100vh;overflow:hidden;background:#eff1f4;display:grid;grid-template:auto minmax(0,1fr) auto/206px minmax(0,1fr)}
 button,input,select{font:inherit;color:inherit;min-width:0;border:0;border-radius:7px;background:transparent}
 button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:28px;padding:0 6px;font-weight:550;white-space:nowrap}
 button:hover:enabled{background:#e8ebef}
@@ -9,7 +9,8 @@ button:disabled{opacity:.33;cursor:default}
 button:focus-visible,input:focus,select:focus{outline:2px solid #ba8600;outline-offset:-2px}
 svg{width:16px;height:16px;flex:none}
 header,nav,.bar,.access,#sizes{display:flex;align-items:center}
-header{grid-column:1/-1;background:white;border-bottom:1px solid var(--line);padding:0 14px;gap:8px}
+#top{grid-column:1/-1;min-width:0;background:white}
+header{height:52px;background:white;border-bottom:1px solid var(--line);padding:0 14px;gap:8px}
 header img{margin-left:3px}
 header b{font-size:15px;letter-spacing:-.4px}
 h1{font-size:15px;margin:0 auto 0 16px;padding-left:22px;border-left:1px solid var(--line);font-weight:600}
@@ -80,7 +81,7 @@ output{position:fixed;top:7px;left:50%;transform:translateX(-50%);background:#22
   .bar img{width:20px;height:20px}
 }
 @media(max-height:680px){
-  body{grid-template-rows:44px minmax(0,1fr) auto}
+  header{height:44px}
   main{padding:6px;gap:7px}
   .bar{height:36px}
 }
@@ -126,3 +127,27 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
   .access button:not([data-action=add]) svg{display:none}
 }
 @media(max-width:960px){header{gap:4px;padding:0 7px}header b{display:none}h1{padding-left:10px;margin-left:4px}#sizes button{padding:0 7px}}
+
+#bridgeToggle{background:#eaf1fc;color:#214c87;padding:0 12px}
+#bridgeToggle[aria-expanded=true]{background:#213857;color:white}
+#relayPanel{display:grid;grid-template-columns:minmax(200px,19%) minmax(0,1fr) 185px;gap:16px;padding:10px 16px;border-bottom:1px solid #d3dce7}
+#relaySetup,.relayActions,#relayDraft{display:flex;flex-direction:column;gap:6px;min-width:0}
+#relaySetup label{display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:4px}
+#relaySetup label select{width:56%}
+#relayPanel select,#relayLink{background:#f1f3f6;height:28px;padding:0 7px;text-overflow:ellipsis}
+#relayText{font:inherit;resize:none;border:1px solid #c9d2dc;border-radius:7px;padding:6px 9px;min-width:0}
+#relayStatus{font-size:12px;color:#415a76;overflow-wrap:anywhere}
+#relayStatus.problem{color:#a33720}
+.relayActions button{background:#eef1f6}
+.relayActions #relaySend,.relayActions #relayAccept{background:#ffcf32}
+.relayActions button:hover:enabled,#bridgeToggle:hover{background:#d2e2f7;color:#1c344d}
+@media(max-width:1000px){
+  header b,h1{display:none}
+  #sidebar{margin-right:auto}
+  #relayPanel{grid-template-columns:200px minmax(0,1fr) 160px;padding:8px;gap:8px}
+  #bridgeToggle,#agents{padding:0 6px}
+}
+#relayPreview{display:flex;gap:6px;flex-wrap:wrap;max-height:66px;overflow:auto}
+#relayPreview span{font-size:12px;background:#edf3fb;padding:3px 7px;border-radius:5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#relayPreview .blocked{color:#9b351d;background:#ffede9}
+#relayPanel .relayActions button{min-height:26px}

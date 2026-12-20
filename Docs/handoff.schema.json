@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SWARM IT handoff v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema","stage","role","generation","goal","constraints","decisions","tasks","pendingReview","lastEvent","next"],
+  "properties": {
+    "schema": {"const":"swarmit-handoff/1"},
+    "stage": {"enum":["draft","final"]},
+    "role": {"const":"orchestrator"},
+    "generation": {"type":"integer","minimum":1},
+    "goal": {"$ref":"#/$defs/text"},
+    "constraints": {"$ref":"#/$defs/list"},
+    "decisions": {"$ref":"#/$defs/list"},
+    "pendingReview": {"$ref":"#/$defs/list"},
+    "lastEvent": {"$ref":"#/$defs/text"},
+    "next": {"$ref":"#/$defs/text"},
+    "tasks": {
+      "type":"array",
+      "items":{
+        "type":"object",
+        "additionalProperties":false,
+        "required":["id","owner","status","pr","sha","checks","next"],
+        "properties":{
+          "id":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,40}$"},
+          "owner":{"$ref":"#/$defs/text"},
+          "status":{"enum":["queued","running","review","changes","done","blocked"]},
+          "pr":{"type":"string","pattern":"^https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(pull|issues)/[1-9][0-9]*$"},
+          "sha":{"type":"string","pattern":"^[a-f0-9]{40}$"},
+          "checks":{"$ref":"#/$defs/list"},
+          "next":{"$ref":"#/$defs/text"}
+        }
+      }
+    }
+  },
+  "$defs":{
+    "text":{"type":"string","minLength":1,"pattern":"\\S"},
+    "list":{"type":"array","items":{"$ref":"#/$defs/text"}}
+  }
+}

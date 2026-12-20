@@ -78,6 +78,7 @@ async function run(browser) {
     if(!['board.html','board.js','board.css','relay.js','logo.svg'].includes(name))return r.abort();
     return r.fulfill({path:path.join(desk,name)});
   });
+  fs.mkdirSync(path.join(__dirname,'output'),{recursive:true});
   await board.goto('https://swarmit.example/board.html');
   await board.evaluate(profiles=>{
     window.reply({type:'roster',profiles});
@@ -120,6 +121,7 @@ async function run(browser) {
   assert.equal(await second.innerText('#prompt-textarea'),'existing draft');
   assert.deepEqual(await sent('1'),[]);
   await second.fill('#prompt-textarea','');
+  await board.check('#relayAutoDraft');
   await board.click('#relayPlan');
   await board.click('#relaySend');
   await board.waitForSelector('#relayReset');
@@ -128,7 +130,6 @@ async function run(browser) {
   assert.equal((await sent('1')).length,1);
   assert.doesNotMatch((await sent('1'))[0],/Проверить поиск/);
   assert.match((await sent('2'))[0],/Ты — Тайлер/);
-  await board.click('#relayInsert');
   await board.waitForFunction(()=>document.querySelector('#relayStatus').innerText.includes('Черновик'));
   assert.deepEqual(await sent('0'),[]);
   assert.match(await chats.get('0').innerText('#prompt-textarea'),/Ответ Тайлер/);
@@ -142,6 +143,11 @@ async function run(browser) {
   await board.fill('#relayLink',address.replace(sha,'main'));
   assert.ok(await board.isHidden('#relaySend'));
   await board.fill('#relayLink',address);
+  await second.evaluate(()=>window.answer='BLOCKED');
+  await board.click('#relaySend');
+  await board.waitForSelector('#relayStatus.problem');
+  assert.ok(await board.isHidden('#relayAccept'));
+  assert.equal(await board.inputValue('#lead'),'0');
   await second.evaluate(sha=>window.answer='Задача сверена.\nSWARMIT_ACCEPT v1 '+sha,sha);
   await board.click('#relaySend');
   await board.waitForSelector('#relayAccept');

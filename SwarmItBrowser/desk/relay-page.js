@@ -20,10 +20,14 @@ function relayPage({url,op,text,previous}) {
   const key = user?.dataset.messageId || '';
   const clean = s=>(s||'').replace(/\s+/g,' ').trim();
   const value = ()=>input.isContentEditable ? input.innerText : input.value;
+  const form=input.closest('form')||input.parentElement;
+  if (['submit','draft','probe'].includes(op) && form &&
+      [...form.querySelectorAll('[data-testid="remove-file-button"],[data-testid="attachment"],input[type=file]')].some(
+        n=>n.type==='file'?n.files?.length:visible(n)))
+    return error('Уберите вложения перед отправкой.');
   if (op==='draft' || op==='probe') {
     if (!text?.trim() || text.length>12000) return error('Проверьте длину сообщения.');
-    if (value().trim() || input.querySelector('img,video,[contenteditable=false]') ||
-        any('[data-testid*="attachment" i],[data-testid="remove-file-button"]'))
+    if (value().trim() || input.querySelector('img,video,[contenteditable=false]'))
       return error('Сохраните или очистите текущий черновик и вложения.');
     if (op==='probe') return {state:'ready'};
     input.focus();
@@ -58,7 +62,9 @@ function relayPage({url,op,text,previous}) {
     return op==='watch'?{state:'waiting'}:error('Завершённый ответ не найден.');
   }
   const body = last.querySelector('.markdown') || last;
-  const answer = body.innerText.trim();
+  const code = body.querySelector('pre code');
+  const answer = (op==='read' && code && code.innerText.trim().startsWith('{"protocol"')
+    ? code.innerText : body.innerText).trim();
   if (!answer) return {state:'waiting'};
   if (answer.length>12000) return error('Ответ длиннее 12 000 знаков. Попросите краткую сводку или ссылку на GitHub.');
   return {state:'answer',message:last.dataset.messageId,text:answer};

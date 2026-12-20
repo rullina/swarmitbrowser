@@ -151,3 +151,8 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 #relayPreview span{font-size:12px;background:#edf3fb;padding:3px 7px;border-radius:5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #relayPreview .blocked{color:#9b351d;background:#ffede9}
 #relayPanel .relayActions button{min-height:26px}
+
+#relayInfo{display:flex;gap:12px;align-items:start}
+#relayInfo label{display:flex;align-items:center;gap:4px;white-space:nowrap;color:#415a76;font-size:12px}
+#relayAutoDraft{margin:0;accent-color:#246446}
+@media(max-width:1100px){#relayInfo{flex-wrap:wrap;gap:4px}}

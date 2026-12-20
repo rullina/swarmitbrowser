@@ -57,7 +57,10 @@
     <input id="relayLink" aria-label="Ссылка на GitHub" placeholder="GitHub · ссылка на задачу или PR (необязательно)" spellcheck="false">
     <textarea id="relayText" rows="3" maxlength="11000" placeholder="Напишите поручение или возьмите ответ из чата" aria-label="Сообщение между чатами"></textarea>
     <div id="relayPreview" hidden></div>
-    <div id="relayStatus" role="status"></div>
+    <div id="relayInfo">
+      <label><input type="checkbox" id="relayAutoDraft"> Сводку в черновик</label>
+      <div id="relayStatus" role="status"></div>
+    </div>
   </div>
   <div class="relayActions">
     <button id="relayPrompt">Подготовить промпт</button>

@@ -14,17 +14,34 @@ namespace SwarmIt {
             Console.WriteLine("WebView2 " + environment.BrowserVersionString);
             var exited = new TaskCompletionSource<bool>();
             environment.BrowserProcessExited += (s, e) => exited.TrySetResult(true);
+            var moves = MoveDraft(first, second, environment);
+            // Keep pumping WinForms events until WebView2 releases its files, even on failure.
+            await Task.WhenAny(moves);
+            await Task.WhenAny(exited.Task, Task.Delay(15000));
+            await moves;
+            if (!exited.Task.IsCompleted) throw new TimeoutException("Fixture browser is still running");
+            Console.WriteLine("PASS: two moves, one navigation, draft intact");
+        }
+
+        static async Task MoveDraft(Room first, Room second, CoreWebView2Environment environment) {
             var pane = new Pane { Id = "test", Env = environment, Owner = first,
                                   Place = new Rectangle(10, 60, 550, 320) };
             using (var view = await Desk.NewView(pane)) {
                 pane.View = view;
                 pane.Display(first, pane.Place);
-                var loaded = new TaskCompletionSource<bool>();
+                var loaded = new TaskCompletionSource<string>();
                 int navigations = 0;
                 view.CoreWebView2.NavigationStarting += (s, e) => navigations++;
-                view.CoreWebView2.NavigationCompleted += (s, e) => loaded.TrySetResult(e.IsSuccess);
-                view.CoreWebView2.NavigateToString("<!doctype html><textarea id='draft'></textarea>");
-                if (!await loaded.Task) throw new Exception("Offline page failed to load");
+                view.CoreWebView2.NavigationCompleted += (s, e) =>
+                    loaded.TrySetResult(e.IsSuccess ? null : e.WebErrorStatus.ToString());
+                // Use an HTTPS virtual host under the same restrictions as a real chat.
+                var pages = Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "pages"));
+                File.WriteAllText(Path.Combine(pages.FullName, "index.html"), "<!doctype html><textarea id='draft'></textarea>");
+                view.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                    "draft.example", pages.FullName, CoreWebView2HostResourceAccessKind.Deny);
+                view.CoreWebView2.Navigate("https://draft.example/index.html");
+                var error = await loaded.Task;
+                if (error != null) throw new Exception("Offline page failed to load: " + error);
                 await view.ExecuteScriptAsync("document.querySelector('#draft').value='test 123456';");
                 foreach (var room in new[] { second, first }) {
                     pane.Hide();
@@ -40,9 +57,6 @@ namespace SwarmIt {
                         throw new Exception("Moving the panel lost the draft or navigated again");
                 }
             }
-            if (await Task.WhenAny(exited.Task, Task.Delay(15000)) != exited.Task)
-                throw new TimeoutException("Fixture browser is still running");
-            Console.WriteLine("PASS: two moves, one navigation, draft intact");
         }
 
         [STAThread]

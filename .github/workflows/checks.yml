@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 10
     env:
       PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -50,9 +51,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Windows build and DPAPI
+      - name: Windows build and native integration tests
         working-directory: SwarmItBrowser
-        run: python -m unittest -v test_host test_windows.WindowsIntegration.test_native_dpapi
+        run: python -m unittest discover -v
       - name: Ensure WebView2 Runtime on the runner
         shell: pwsh
         run: |
@@ -68,3 +69,19 @@ jobs:
           }
       - name: Move a local draft between two WebView2 windows
         run: python QA/webview_smoke.py
+      - name: Build Windows app and desktop demos
+        run: |
+          python QA/compare_build.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python QA/demo_build.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./SwarmItBrowser/Windows/Build.cmd
+      - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request'
+        with:
+          name: SwarmIt-Windows-x64
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            SwarmItBrowser/
+            Preview/*.html

@@ -109,6 +109,15 @@ const fs=require('node:fs');
     const prior=initial.views.find(a=>a.id===v.id);
     assert(Math.abs(v.width-prior.width)<1&&Math.abs(v.left-prior.left)<1);
   }
+  await p.evaluate(()=>window.send({type:'sync',version:100,group:0,styles:['auto','auto'],
+    profiles:[{id:'0',name:'Тест',photo:'logo.svg',place:1,group:0,open:true,started:true}]}));
+  await settled();
+  const single=await p.locator('article').boundingBox();
+  assert.equal(single.width,single.height);
+  assert(Math.abs(single.x*2+single.width-p.viewportSize().width)<1);
+  await p.click('[title="Развернуть"]');
+  await settled();
+  assert((await p.locator('article').boundingBox()).width>single.width);
   assert.deepEqual(errors,[]);
   console.log('Mock host OK · 6 panels and folded column, 2560×1440 at 100/125/150% · copy · atlas · move · first role · multi-settings');
   const map=await browser.newPage();

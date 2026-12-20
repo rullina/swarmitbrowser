@@ -22,7 +22,7 @@
     const focus=style==='focus'&&size>1;
     const count=focus?(size>4?3:2):
       style==='four'?2:style==='column'?(size<=3?1:2):
-      style==='three'||style==='six'?3:size===4?2:Math.min(3,size);
+      style==='three'||style==='six'?3:Math.min(3,size);
     const groups=Array.from({length:count},()=>[]);
     for(let i=1;i<=size;i++){
       const c=focus?(i===1?0:1+(i-2)%(count-1)):(i-1)%count;

@@ -309,6 +309,7 @@
     const expanded=zoom&&byId(zoom);
     stage.className=(mode==='chrome'?'chrome ':'')+(!atlas&&!expanded&&style==='focus'&&slots.length>1?'feature':'');
     stage.classList.toggle('balanced',!atlas&&!expanded&&style==='balanced');
+    stage.classList.toggle('single',!atlas&&!expanded&&style==='auto'&&slots.length===1);
     stage.style.setProperty('--cols',atlas||expanded?1:Math.max(1,slots.length));
     const scrolls=new Map([...stage.querySelectorAll('article .thread')].map(t=>[t.closest('article').dataset.id,t.scrollTop]));
     if(atlas)stage.replaceChildren(native?el('div','atlas-view'):mapDemo());

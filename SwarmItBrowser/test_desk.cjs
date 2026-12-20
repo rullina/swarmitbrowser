@@ -9,6 +9,7 @@ const team=Array.from({length:6},(_,id)=>({group:0,id,open:true}));
 assign(team);
 assert.deepEqual(columns(team,'six'),[[1,4],[2,5],[3,6]]);
 assert.deepEqual(columns(team.slice(0,4),'four'),[[1,3],[2,4]]);
+assert.deepEqual(columns(team.slice(0,4),'auto'),[[1,4],[2],[3]]);
 assert.deepEqual(columns(team.slice(0,3),'column'),[[1,2,3]]);
 for(const style of ['auto','three','four','six','balanced','focus','column']){
   const base=columns(team,style);

@@ -101,6 +101,8 @@ h2{font-size:17px;margin:0 0 13px}h3{font-size:14px;margin:7px 0}
 .stack>article,.stack>.vacant{flex:1 1 0}
 .stack>article.folded,.stack:has(>article:not(.folded))>.vacant{flex:0 0 32px;background:#fbfcfd}
 #stage.balanced{grid-template-columns:var(--tracks,repeat(3,minmax(0,1fr)))}
+#stage.single{container-type:size}
+#stage.single>.stack{width:min(100%,100cqh);justify-self:center}
 .tab svg{height:15px;width:15px}
 .folded .tab{cursor:pointer;border:none;min-height:30px}
 .reopen{flex:1}

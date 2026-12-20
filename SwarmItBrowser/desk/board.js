@@ -262,7 +262,7 @@ function showAgentDetails(id) {
     reset.className = 'reset';
     readings.append(reset);
   }
-  const stamp = node('p',state==='missing' ? 'Данные о лимитах отсутствуют' :
+  const stamp = node('p',state==='missing' ? (p.limits?.message || 'Данные о лимитах отсутствуют') :
     (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
   stamp.className = 'quota-stamp';
   agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p))),readings,stamp);
@@ -605,6 +605,7 @@ function updateCard(id) {
   button('back').disabled = !page.back;
   button('forward').disabled = !page.forward;
   button('close').hidden = !page.popup;
+  button('detach').disabled = !page.url || page.loading;
   const extensions = find('.addons');
   extensions.classList.toggle('installed',!!addons.length);
   extensions.classList.toggle('failed',addons.some(a=>a.startsWith('Не загружено')||a.startsWith('Расширения недоступны')));
@@ -1056,6 +1057,12 @@ bridge.addEventListener('message',({data})=>{
     return;
   }
   if (data.type==='notice') return notice(data.text);
+  if (data.type==='reattach') {
+    lastLayout = null;
+    if (rows.includes(data.id)) select(data.id);
+    layout();
+    return;
+  }
   if (data.type==='downloads') return showDownloads(data);
   if (data.type==='focus') {closeDownloads();return highlight(data.id);}
   if (data.type==='page' && roster.has(data.id)) {

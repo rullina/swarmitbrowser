@@ -38,6 +38,9 @@ class FixtureBroker(BaseHTTPRequestHandler):
         action = data["action"]
         if action == "roster":
             result = {"profiles": self.server.profiles}
+        elif action == "web_limits" and not self.server.multi:
+            assert data["sample"]["status"] == "unavailable"
+            result = {}
         elif action == "agent_mode" and not self.server.multi:
             result = {"enabled": data["enabled"]}
         elif action == "relay_check" and not self.server.multi:

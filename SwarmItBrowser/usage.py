@@ -15,6 +15,10 @@ import time
 from urllib.parse import urlsplit
 
 import identity
+import extension_health
+# @full-only
+import monitor
+# @end-full
 from app_paths import APP_DIR
 import characters
 import vault
@@ -24,7 +28,7 @@ PORT = 38746
 # @full-only
 USAGE_PAGE = "https://chatgpt.com/codex/settings/usage"
 # @end-full
-GITHUB_PAGE = "https://github.com/login"
+GITHUB_PAGE = "https://github.com/"
 TEMPLATE = APP_DIR / "extension"
 EXT_ASSETS = (
               # @full-only
@@ -287,6 +291,7 @@ def apply(store, payload, error):
         store.chats.forget(uid)
         with store.contact_lock:
             store.last_contact.pop(uid, None)
+            store.extension_health.pop(uid, None)
     return {}
 
 
@@ -311,10 +316,39 @@ def handle_profile(store, data, origin):
     if not isinstance(data, dict) or set(data) != {"binding"}:
         raise ValueError()
     with store.tx(write=False) as c:
-        row = _binding_profile(c, data["binding"], origin)
-        reading = c.execute("SELECT five,week,stamp FROM readings WHERE uid=?", (row["id"],)).fetchone()
+        row = _binding_profile(c, data["binding"], origin, github_login=True)
+        reading = {}
+        # @full-only
+        item = monitor.view(monitor.snapshots(c), row["id"], {}, True, True)
+        reading = dict(five=item.get("short",{}).get("remaining"), week=item.get("week",{}).get("remaining"),
+                       stamp=item["updatedAt"], status=item["message"])
+        # @end-full
         store.contact(row["id"])
-        return {**_identity(row), **dict(reading)}
+        return {**_identity(row), **reading}
+
+
+def handle_health(store, data, origin):
+    if not isinstance(data, dict):
+        raise ValueError()
+    with store.tx(write=False) as c:
+        row = _binding_profile(c, data.get("binding"), origin, github_login=True)
+        extension_health.report(store, row["id"], data)
+    return {"ok": True}
+
+
+# @full-only
+def handle_web_limits(store, data, origin):
+    if not isinstance(data, dict) or set(data) != {"binding", "sample"}:
+        raise ValueError()
+    with store.tx() as c:
+        uid = _binding_profile(c, data["binding"], origin)["id"]
+        monitor.observe(c, uid, "extension", data["sample"])
+        store.contact(uid)
+        with store.contact_lock:
+            store.extension_health[uid]["contentAt"] = int(time.time())
+            store.refresh_requests.pop(uid, None)
+    return {"ok": True}
+# @end-full
 
 
 def handle_chat_status(store, data, origin):
@@ -328,6 +362,13 @@ def handle_chat_status(store, data, origin):
         if state != "closed":
             store.contact(row["id"])
         store.chats.update(row["id"], tab, state)
+        # @full-only
+        if state != "closed":
+            with store.contact_lock:
+                store.extension_health[row["id"]]["contentAt"] = int(time.time())
+                if store.refresh_requests.get(row["id"],0) > time.monotonic():
+                    return {"ok": True, "readNow": True}
+        # @end-full
     return {"ok": True}
 
 
@@ -408,8 +449,9 @@ def handle_site_credentials(store, data, origin):
         return site_credentials(c, profile["id"], scope)
 
 
-ROUTES = {"/profile": handle_profile,
+ROUTES = {"/profile": handle_profile, "/health": handle_health,
           # @full-only
+          "/web_limits": handle_web_limits,
           "/snapshot": accept, "/chat_status": handle_chat_status,
           # @end-full
           "/login_totp": handle_login_totp, "/site_credentials": handle_site_credentials}
@@ -441,7 +483,7 @@ class ReceiverHandler(BaseHTTPRequestHandler):
                 if not c.execute("""SELECT 1 FROM readings r JOIN profiles p ON r.uid=p.id
                                     WHERE r.origin=? AND r.binding IS NOT NULL AND
                                     (p.archived=0 OR (p.github_template=1 AND ?))""",
-                                 (origin, self.path == "/site_credentials")).fetchone():
+                                 (origin, self.path in ("/site_credentials", "/health", "/profile"))).fetchone():
                     return self.send_error(403)
         except sqlite3.Error:
             return self.send_error(503)

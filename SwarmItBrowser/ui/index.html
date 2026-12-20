@@ -218,6 +218,10 @@
       <datalist id="tagSuggestions"><option value="Бизнес"></option></datalist>
 
       <label id="homeField">Стартовая страница<input type="url" id="home" placeholder="https://example.com/" maxlength="2048" spellcheck="false"></label>
+      <label id="workspaceField" hidden>Открывать GitHub из менеджера
+        <select id="githubWorkspace"></select>
+        <span class="hint">Общее окно использует сеанс, сейф и прокси выбранного шаблона. Ссылки внутри чата остаются в его профиле.</span>
+      </label>
 
       <div id="profileTemplateOption" hidden>
         <button class="btn-ghost" type="button" id="profileAccountTemplate">Выбрать шаблон с аккаунтом</button>
@@ -226,7 +230,7 @@
 
       <div id="copyInfo" hidden class="copy-box">
         <label class="check"><input type="checkbox" id="bookmarks">Перенести закладки</label>
-        <p class="hint">Новый профиль получит отдельное расширение и пустой сейф. В GitHub и ChatGPT нужно войти заново.</p>
+        <p class="hint">Профиль получит пустой сейф и отдельный сеанс ChatGPT. Связь с окном GitHub сохранится, если она была настроена.</p>
       </div>
       <div id="error" role="alert" hidden></div>
     </div>
@@ -346,21 +350,22 @@
   <div class="body">
     <!-- @full-only -->
     <div id="summary"></div>
+    <p id="codexReading" class="hint"></p>
+    <p class="hint">Откройте боковую панель ChatGPT с остатком лимита. Обновление читает открытую страницу без отправки сообщений.</p>
     <!-- @end-full -->
     <div id="addonHealth" class="hint" role="status"></div>
     <!-- @full-only -->
     <div class="btn-row">
-      <button id="dashboard" class="btn-black"><i data-i="open"></i>Открыть страницу лимитов</button>
+      <button id="refreshLimits" class="btn-black">Обновить из ChatGPT</button>
+      <button id="dashboard"><i data-i="open"></i>Лимиты Codex</button>
     </div>
     <!-- @end-full -->
     <p class="hint" id="chatgptHelp"></p>
+    <details><summary>Диагностика SWARM IT</summary><div id="diagnostics"></div></details>
     <details id="setupDetails">
       <summary>Расширение в отдельном окне браузера</summary>
       <p>В комплектном Chrome for Testing и в Chromium расширение подключается автоматически. Для отдельного профиля в обычном Chrome или Edge его можно подключить здесь.</p>
-      <!-- @full-only -->
-      <label class="check"><input type="checkbox" id="reloadOpt">Обновлять открытую страницу лимитов раз в 10 минут</label>
-      <!-- @end-full -->
-      <button id="prepare" type="button">Подготовить расширение</button>
+      <button id="prepare" type="button">Подготовить или восстановить расширение</button>
       <button id="openExtFolder" type="button"><i data-i="folder"></i>Открыть папку расширения</button>
       <div id="pathBox" hidden><input id="addonPath" aria-label="Папка расширения" readonly><button id="copyPath" type="button">Копировать</button></div>
       <ol>
@@ -420,7 +425,7 @@
     <p><code>/</code> поиск · <code>G</code> сетки · <code>J</code> выбор профиля · <code>I</code> завоз · <code>N</code> новый профиль. Команды работают вне форм.</p>
     <h4>Расширение и вход</h4>
     <!-- @full-only -->
-    <p>На доске SWARM IT лимиты Codex обновляются после входа в ChatGPT. В отдельном Chromium расширение подключается при запуске профиля и получает лимиты с открытой страницы Codex.</p>
+    <p>Доска и расширение читают явные остатки в интерфейсе ChatGPT. Лимиты Codex со страницы использования отображаются отдельно.</p>
     <!-- @end-full -->
     <p>На доске под адресом HTTPS-сайта можно добавить логин и пароль. Нажмите «Логин» или «Пароль», чтобы скопировать поле выбранной записи. Записями сейфа можно управлять через кнопку с ключом в строке профиля.</p>
     <h4>Папка данных</h4>
@@ -532,7 +537,7 @@
   </div>
   <div class="body">
     <label>Профиль-шаблон<select id="accountTemplateChoice"></select></label>
-    <p class="hint">Копируются теги, закладки и данные входа из локального сейфа. В каждом новом профиле вход выполняется отдельно.</p>
+    <p class="hint">Шаблон GitHub передаёт закладки, теги и ссылку на своё окно. Сейф остаётся в шаблоне. При выборе обычного профиля копируются также записи его сейфа.</p>
   </div>
   <div class="actions">
     <button type="button" data-close>Отмена</button>

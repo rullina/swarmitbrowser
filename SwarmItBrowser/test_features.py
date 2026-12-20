@@ -144,7 +144,7 @@ class AddedFeatures(unittest.TestCase):
     def test_website_buttons_and_live_edit_block(self):
         p=self.create()
         self.do(dict(self.get(p),action='github'))
-        self.assertEqual(self.sim.calls[0][-1], 'https://github.com/login')
+        self.assertEqual(self.sim.calls[0][-1], 'https://github.com/')
         self.do(dict(self.get(p),action='dashboard'))
         self.assertEqual(self.sim.calls[1][-1],usage.USAGE_PAGE)
         self.assertEqual(self.sim.calls[0][1],self.sim.calls[1][1])
@@ -253,7 +253,7 @@ class AddedFeatures(unittest.TestCase):
         profile=usage.handle_profile(self.manager, {"binding":token}, self.origin(uid))
         self.assertEqual(profile["name"],"Main")
         self.assertTrue({"login","password","creds","note","binding"}.isdisjoint(profile))
-        self.assertEqual(set(usage.ROUTES),{"/profile","/chat_status","/snapshot","/login_totp","/site_credentials"})
+        self.assertEqual(set(usage.ROUTES),{"/profile","/health","/web_limits","/chat_status","/snapshot","/login_totp","/site_credentials"})
         self.assertEqual(self.do(dict(action="cred_list",id=uid))["credentials"][0]["login"], "demo")
 
     def test_login_code_is_limited_to_bound_chatgpt_sign_in(self):
@@ -337,7 +337,8 @@ class AddedFeatures(unittest.TestCase):
         for uid, chat_login in zip([single, *result["ids"]], ["template-chat", "new-chat-one", "new-chat-two"]):
             self.assertEqual(self.get(uid)["home"], "https://chatgpt.com/")
             creds = self.do(dict(action="cred_list", id=uid))["credentials"]
-            self.assertEqual({c["login"] for c in creds}, {"seed-user", chat_login})
+            self.assertEqual({c["login"] for c in creds}, set() if uid == single else {chat_login})
+            self.assertEqual(self.get(uid)["github_workspace"], template)
             self.assertFalse((self.manager.folder(uid) / "Default" / "Cookies").exists())
         self.assertTrue(self.get(template)["archived"])
         self.do(dict(self.get(single), action="launch"))
@@ -588,7 +589,7 @@ class AddedFeatures(unittest.TestCase):
         uid = self.do(dict(action="create", engine="Chromium", proxy="http://proxy.test:80",
                            github_template=True, init_login="fixture", init_password="fixture-password"))["id"]
         self.do(dict(self.get(uid), action="github"))
-        self.assertEqual(self.sim.calls[-1][-1], "https://github.com/login")
+        self.assertEqual(self.sim.calls[-1][-1], "https://github.com/")
         self.assertTrue(any(arg.startswith("--load-extension=") for arg in self.sim.calls[-1]))
         with self.manager.tx() as db:
             key = db.execute("SELECT binding FROM readings WHERE uid=?", (uid,)).fetchone()[0]

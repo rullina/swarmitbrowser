@@ -25,6 +25,7 @@ function paint(p) {
   $("sub").textContent = bits.join(" · ") || "SwarmIt Browser";
   // @full-only
   if (!$("fiveVal")) return;
+  $("webState").textContent = p.status || "Источник недоступен";
   $("fiveVal").textContent = p.five == null ? "—" : p.five + "%";
   $("fiveBar").value = p.five ?? 0;
   $("weekVal").textContent = p.week == null ? "—" : p.week + "%";
@@ -32,7 +33,7 @@ function paint(p) {
   // @end-full
 }
 
-$("openGithub").onclick = () => chrome.tabs.create({ url: "https://github.com/login" });
+$("openGithub").onclick = () => chrome.tabs.create({ url: "https://github.com/" });
 // @full-only
 $("openUsage").onclick = () => chrome.tabs.create({ url: "https://chatgpt.com/codex/settings/usage" });
 $("openChat").onclick = () => chrome.tabs.create({ url: "https://chatgpt.com/" });

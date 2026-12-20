@@ -8,7 +8,7 @@ SOURCE = ROOT / "SwarmItBrowser"
 BROWSER = ROOT / "QA/output/browser-source"
 # Only product files go into staging. In particular, never copy a developer's profiles.
 FILES = (
-    "app_paths.py", "browser_runtime.py", "characters.py", "chat_state.py", "identity.py",
+    "app_paths.py", "browser_runtime.py", "characters.py", "chat_state.py", "identity.py", "extension_health.py",
     "polka.py", "proxy_book.py", "proxy_relay.py", "rooms.py", "taskbar.py", "usage.py",
     "vault.py", "win_windows.py", "workspaces.py",
     "ui/*.html", "ui/*.css", "ui/*.js", "ui/*.svg", "ui/*.ico", "ui/*.png", "ui/avatars/*/*.png",

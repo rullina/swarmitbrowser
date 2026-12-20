@@ -138,6 +138,17 @@ namespace SwarmIt {
                     await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Board did not return.");
                     var intact = await firstView.ExecuteScriptAsync("document.querySelector('#draft').value === 'keep this draft'");
                     if (first.Main.View != firstView || intact != "true") throw new Exception("Tab switching lost the live draft.");
+                    firstView.CoreWebView2.NavigationStarting+=countNavigation;
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=detach]').click()");
+                    await WaitFor(() => first.Floating!=null && first.Floating.Visible, "Live view did not detach.");
+                    await WaitForShell(window, "document.querySelectorAll('article').length===1");
+                    if (first.Frame.Parent!=first.Floating) throw new Exception("Wrong floating parent.");
+                    first.Floating.Close();
+                    await WaitFor(() => first.Frame.Visible && first.Frame.Parent==window, "View did not return.");
+                    firstView.CoreWebView2.NavigationStarting-=countNavigation;
+                    if (first.Main.View!=firstView || navigations!=0 ||
+                        await firstView.ExecuteScriptAsync("document.querySelector('#draft').value")!="\"keep this draft\"")
+                        throw new Exception("Detaching the WebView lost its document.");
 
                     await window.Shell.ExecuteScriptAsync(
                         "document.querySelector('.name').click(); const input=document.querySelector('.rename');" +

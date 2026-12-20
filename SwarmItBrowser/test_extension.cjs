@@ -66,22 +66,26 @@ vm.runInNewContext(script('watch.js'),ctx);
 function checkChat() {
  const events={},timers=new Map(), states=[];
  let poll, focus=false, stop=true, alert='', serial=0;
- const visible={closest(){return null;},getBoundingClientRect(){return {width:20,height:30}}};
+ const visible={closest(){return null;},matches(){return false;},getBoundingClientRect(){return {width:20,height:30}}};
+ const answer={...visible,querySelector:sel=>sel.includes('copy-turn-action')?visible:null,
+  getAttribute:key=>key==='data-message-author-role'?'assistant':'fixture'};
  const win={addEventListener(n,f){events[n]=f;}};
  win.top=win;
- const doc={hidden:true,hasFocus:()=>focus,querySelector:()=>visible,documentElement:{},
+ const doc={hidden:true,hasFocus:()=>focus,querySelector:()=>null,documentElement:{},
   querySelectorAll(selector){
+    if(selector.includes('#prompt-textarea')) return [visible];
+    if(selector==='[data-message-author-role]') return stop?[]:[answer];
     if(selector.includes('stop-button')) return stop?[visible]:[];
     if(selector.includes('role="alert"')) return alert?[{...visible,innerText:alert}]:[];
     return [];
   },addEventListener(n,f){events[n]=f;}};
- const loc={hostname:'chatgpt.com',pathname:'/c/demo'};
+ const loc={origin:'https://chatgpt.com',hostname:'chatgpt.com',pathname:'/c/demo'};
  const run=delay=>{
    const key=[...timers.keys()].find(k=>timers.get(k).delay===delay);
    assert(key,'missing timer '+delay);
    const item=timers.get(key);timers.delete(key);item.fn();
  };
- vm.runInNewContext(script('chat_status.js'),{
+ vm.runInNewContext(fs.readFileSync('desk/observe.js','utf8')+'\n'+script('chat_status.js'),{
   window:win,document:doc,location:loc,MutationObserver:class{observe(){}},
   getComputedStyle:()=>({visibility:'visible'}),Date:{now:()=>clock},
   chrome:{runtime:{async sendMessage(m){states.push(m.state);return {ok:true};}}},
@@ -97,7 +101,7 @@ function checkChat() {
  run(1200);assert.equal(states.at(-1),'idle');
  stop=true;poll();stop=false;alert='Вы достигли лимита';poll();assert.equal(states.at(-1),'limit');
  alert='';poll();assert.equal(states.at(-1),'idle');
- loc.hostname='auth.openai.com';poll();assert.equal(states.at(-1),'login');
+ loc.origin='https://auth.openai.com';poll();assert.equal(states.at(-1),'login');
 }
 (async()=>{
  page.innerText='Private sample\n5 hour limit\n74% remaining\nWeekly limit\n90% used';

@@ -65,12 +65,13 @@ assert(isWriting({target:{getAttribute:()=> 'textbox'}}));
 assert(!isWriting({target:{tagName:'DIV'}}));
 const location={origin:'https://chatgpt.com',pathname:'/'},window={};
 window.top=window;
-const input={getBoundingClientRect:()=>({width:200}),closest:()=>false};
-const document={querySelector:()=>input,querySelectorAll:()=>[]};
-const ctx={location,window,document};
-assert.equal(vm.runInNewContext(script('observe'),ctx),'idle');
+const input={getBoundingClientRect:()=>({width:200,height:30}),closest:()=>false};
+const document={querySelectorAll:sel=>sel.includes('#prompt-textarea')?[input]:[],addEventListener(){}};
+const ctx={location,window,document,getComputedStyle:()=>({visibility:'visible'})};
+const observe=script('observe')+'\nreadWebViewActivity()';
+assert.equal(vm.runInNewContext(observe,ctx),'idle');
 location.origin='https://auth.openai.com';
-assert.equal(vm.runInNewContext(script('observe'),ctx),'login');
+assert.equal(vm.runInNewContext(observe,ctx),'login');
 
 let photo,waiting=false;
 const clock={dataset:{error:'false'},textContent:'Журнал · 10:30'};

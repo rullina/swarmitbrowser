@@ -69,7 +69,7 @@ class MultiChecks(unittest.TestCase):
             manifest = json.loads((addon / "manifest.json").read_text(encoding="utf-8"))
             scripts = {js for entry in manifest["content_scripts"] for js in entry["js"]}
             self.assertIn("site_credentials.js", scripts)
-            self.assertTrue({"watch.js", "parse.js", "chat_status.js", "prompts.js"}.isdisjoint(
+            self.assertTrue({"watch.js", "parse.js", "chat_status.js", "observe.js", "prompts.js"}.isdisjoint(
                 p.name for p in addon.iterdir()))
             for name in scripts | set(polka.usage.EXT_ASSETS):
                 self.assertTrue((addon / name).is_file(), name)

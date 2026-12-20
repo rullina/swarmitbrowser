@@ -92,7 +92,7 @@ static class AtlasMatch {
     }
 }
 class Pane {
-    public string Id, Status="open", Job="";
+    public string Id, Status="open", Job="", Conversation;
     public AtlasHint Hint=new AtlasHint();
     DateTime lastReport=DateTime.MinValue;
     public WebView2 View, Settings;
@@ -534,7 +534,7 @@ class BrowserWindow:Form {
             usageScript="(()=>{if(location.origin!=='https://chatgpt.com')return null;\n"+
                 File.ReadAllText(parsePath,Encoding.UTF8)+
                 "\nconst sample=readWebQuota();sample.activity="+
-                File.ReadAllText(Path.Combine(Desk.UI,"observe.js"),Encoding.UTF8)+";return sample;})()";
+                Desk.ActivityScript()+";return sample;})()";
 #endif
         Text="SWARM IT  ·  Доска";
         ControlBox=false;
@@ -1344,9 +1344,9 @@ class BrowserWindow:Form {
                 tab.Signal="open";tab.Quiet=0;tab.Conversation=conversation;
             }
             var state=sample.status=="login"?"login":sample.activity;
-            if(state=="generating"||state=="limit"||state=="login"){
+            if(state=="generating"||state=="limit"||state=="login"||state=="idle"){
                 tab.Quiet=0;tab.Signal=state;
-            }else if(state=="idle"){
+            }else if(state=="answer"){
                 if(tab.Signal=="generating"){
                     if(++tab.Quiet>=2)tab.Signal="done";
                 }else if(tab.Signal!="done"||tab.Frame.ContainsFocus)tab.Signal="idle";
@@ -1400,6 +1400,9 @@ static class Desk {
 #endif
     public static string Encode(object x){return json.Serialize(x);}
     public static T Decode<T>(string text){return json.Deserialize<T>(text);}
+    internal static string ActivityScript(){
+        return "(()=>{\n"+Script("observe.js")+"\nreturn readWebViewActivity();})()";
+    }
     static string Script(string name){return File.ReadAllText(Path.Combine(UI,name),Encoding.UTF8);}
     internal static string Photo(Entry r) {
         if(!Regex.IsMatch(r.portrait??"","^[0-9]{2}-[a-z-]+$"))return "logo.svg";
@@ -1665,15 +1668,25 @@ static class Desk {
         p.Polling=true;
         try{
             if(p.Id=="atlas"){await ReadAtlas(p);return;}
-            if(!p.View.CoreWebView2.Source.StartsWith("https://chatgpt.com/",StringComparison.Ordinal)&&
-               !p.View.CoreWebView2.Source.StartsWith("https://auth.openai.com/",StringComparison.Ordinal))return;
-            var state=Decode<string>(await p.View.ExecuteScriptAsync(detect));
-            if(!new[]{"idle","limit","login","open","generating"}.Contains(state))return;
-            if(state=="generating"||state=="limit"||state=="login"){
+            var view=p.View;
+            var source=view.CoreWebView2.Source;
+            if(!source.StartsWith("https://chatgpt.com/",StringComparison.Ordinal)&&
+               !source.StartsWith("https://auth.openai.com/",StringComparison.Ordinal))return;
+            var state=Decode<string>(await view.ExecuteScriptAsync(detect));
+            if(view!=p.View||view.IsDisposed||view.CoreWebView2.Source!=source)return;
+            if(!new[]{"idle","answer","limit","login","open","generating"}.Contains(state))return;
+            var path=new Uri(source).GetLeftPart(UriPartial.Path);
+            bool same=p.Conversation==path;
+            p.Conversation=path;
+            if(!same||state!="answer"){
                 p.Unread=false;p.Quiet=0;p.FocusSince=DateTime.MaxValue;
-            }else if(p.Status=="generating"){
-                if(state!="idle"||++p.Quiet<2)return;
-                p.Unread=true;
+            }
+            if(state=="answer"){
+                if(same&&p.Status=="generating"){
+                    if(++p.Quiet<2)return;
+                    p.Unread=true;
+                }
+                state="idle";
             }
             if(p.Unread){
                 if(p.View.Visible&&p.View.ContainsFocus&&Form.ActiveForm==p.Owner&&!p.WantSettings){
@@ -1747,7 +1760,7 @@ static class Desk {
             }
 #if !BROWSER_ONLY
             try{
-                detect=Script("observe.js");atlas=Script("atlas.js");
+                detect=ActivityScript();atlas=Script("atlas.js");
                 roster=Decode<Entry[]>(File.ReadAllText(Path.Combine(Root,"profiles.json"),Encoding.UTF8))
                        .Where(x=>Regex.IsMatch(x.id??"","^[a-f0-9]{32}$")).ToDictionary(x=>x.id);
                 foreach(var e in roster.Values){images[e.id]=Photo(e);panels.Add(e.id,new Pane{Id=e.id});}

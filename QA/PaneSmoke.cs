@@ -220,7 +220,9 @@ namespace SwarmIt {
         // A local virtual host on both isolated test profiles, never a live chat session.
         static async Task CheckRelay(BrowserWindow window,DeskTab first,DeskTab second,string root) {
             var dir=Directory.CreateDirectory(Path.Combine(root,"c"));
-            var markup="<!doctype html><aside><button aria-label='Usage' aria-description='5-hour usage: 11% left. Weekly usage: 82% left'></button></aside>"+
+            var markup="<!doctype html><meta charset='utf-8'><aside style='width:52px'><nav>"+
+                "<button aria-label='Использование' aria-description='5-часовой лимит — осталось 11%. Недельный лимит — осталось 82%'></button></nav>"+
+                "<div inert style='opacity:0'><button aria-label='Использование' aria-description='5-часовой лимит — осталось 99%'></button></div></aside>"+
                 "<main><div data-message-author-role='user' data-message-id='old'>q</div>"+
                 "<div data-message-author-role='assistant' data-message-id='answer'>Fixture task</div></main>"+
                 "<textarea id='prompt-textarea'></textarea><button data-testid='send-button'>Send</button>"+
@@ -259,6 +261,29 @@ namespace SwarmIt {
             if(await second.Main.View.ExecuteScriptAsync("document.querySelector('textarea').value")!="\"\"")
                 throw new Exception("Unexpected content left in executor draft.");
             Console.WriteLine("PASS: WebView2 relay completed one local round trip");
+            await CheckActivity(second);
+        }
+
+        static async Task CheckActivity(DeskTab tab) {
+            var view=tab.Main.View;
+            await view.ExecuteScriptAsync(
+                "document.querySelector('main').innerHTML=`<div data-turn-key='test'><div data-completed-response-item='step'>progress</div></div>"+
+                "<div data-codex-composer-root data-composer-placement='thread'><div data-composer-body>"+
+                "<button data-composer-primary-action aria-label='Stop'>x</button></div></div>`");
+            tab.NextLimitCheck=DateTime.UtcNow;
+            await WaitFor(()=>tab.Signal=="generating"&&!tab.Checking,"WebView2 missed Stop.");
+            await view.ExecuteScriptAsync("document.querySelector('[data-composer-primary-action]').ariaLabel='Отправить'");
+            await WaitFor(()=>tab.Signal=="idle"&&!tab.Checking,"A progress item was treated as an answer.");
+            await view.ExecuteScriptAsync("document.querySelector('[data-composer-primary-action]').ariaLabel='Stop'");
+            tab.NextLimitCheck=DateTime.UtcNow;
+            await WaitFor(()=>tab.Signal=="generating"&&!tab.Checking,"WebView2 missed the next Stop.");
+            await view.ExecuteScriptAsync(
+                "document.querySelector('[data-composer-primary-action]').ariaLabel='Отправить';"+
+                "document.querySelector('[data-turn-key]').innerHTML=`<div data-turn-response='answer'>"+
+                "<div data-final-response='true' data-completed-response-item='reply'>fixture</div></div>`");
+            await WaitFor(()=>tab.Signal=="done"&&!tab.Checking,"WebView2 did not confirm a final reply.");
+            if(tab.Quiet<2)throw new Exception("WebView2 missed the confirmation poll.");
+            Console.WriteLine("PASS: collapsed rail and confirmed reply on a local WebView2 page");
         }
 
         static async Task Check(Room first, Room second) {

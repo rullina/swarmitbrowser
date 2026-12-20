@@ -41,14 +41,21 @@
   }
   if (typeof MutationObserver!=='undefined') {
     const observer=new MutationObserver(records=>{
-      if (records.some(r=>!(r.target.parentElement?.closest('main,article,[data-message-author-role]')) || dashboard())) schedule();
+      if (records.some(r=>{
+        // Collapsing the rail may only change layout, without changing either
+        // aria-description. Don't follow style changes in the conversation.
+        if (r.attributeName==='style' || r.attributeName==='class')
+          return r.target.closest(WEB_SIDEBAR);
+        return dashboard() || !r.target.parentElement?.closest('main,article,[data-message-author-role]');
+      })) schedule();
     });
     observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,
       attributes:true,attributeFilter:['aria-label','aria-description','aria-expanded','aria-controls',
-        'inert','hidden','aria-hidden','aria-valuenow']});
+        'inert','hidden','aria-hidden','aria-valuenow','class','style']});
     chrome.runtime.onMessage.addListener(message=>{
       if (message?.type==='swarm_read_quota') observe(true);
     });
+    window.addEventListener('resize',schedule);
     window.addEventListener('pageshow',schedule);
     window.addEventListener('popstate',schedule);
   }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SwarmIt · Лимиты",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Статусы чатов, позывной, данные входа для текущего сайта и код 2FA ChatGPT.",
   "permissions": [
     "storage",
@@ -56,6 +56,7 @@
       ],
       "run_at": "document_idle",
       "js": [
+        "observe.js",
         "chat_status.js"
       ]
     },

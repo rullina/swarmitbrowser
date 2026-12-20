@@ -195,7 +195,8 @@ def write_extension_files(target: Path, row, code: str) -> None:
         ui = TEMPLATE.parent / "ui"
         shutil.copyfile(ui / "faces.js", staging / "faces.js")
         # @full-only
-        shutil.copyfile(TEMPLATE.parent / "desk" / "prompts.js", staging / "prompts.js")
+        for script in ("prompts.js", "observe.js"):
+            shutil.copyfile(TEMPLATE.parent / "desk" / script, staging / script)
         # @end-full
         face = m["id"]
         if face in characters.FILES:

@@ -74,6 +74,8 @@ function webQuotaText(raw, now = Date.now()) {
   return out;
 }
 
+const WEB_SIDEBAR = '#app-shell-sidebar,aside,nav,[role="navigation"],[data-testid*="sidebar" i],#stage-slideover-sidebar';
+
 function readWebQuota() {
   if (location.origin!=='https://chatgpt.com' || /^\/(?:codex(?:\/|$)|settings\/usage)/.test(location.pathname))
     return {status:'unavailable'};
@@ -84,13 +86,13 @@ function readWebQuota() {
     return box.width>0 && box.height>0 && getComputedStyle(node).visibility==='visible';
   };
   if (/^\/auth\/(?:login|logout)/.test(location.pathname) ||
-      visible(document.querySelector('[data-testid="login-button"],a[href="/auth/login"]'))) return {status:'login'};
-  const selector = '#app-shell-sidebar,aside,nav,[role="navigation"],[data-testid*="sidebar" i],#stage-slideover-sidebar';
+      [...document.querySelectorAll('[data-testid="login-button"],a[href="/auth/login"]')].some(visible)) return {status:'login'};
+  const selector = WEB_SIDEBAR;
   const exclude = 'main,article,[role="main"],[data-message-author-role],[contenteditable],a[href*="/c/"]';
   // The collapsed rail can hold a second, stale Usage trigger. Follow only
   // a visible button and its own labelled popup, including React portals.
   const triggers = document.querySelectorAll('button[aria-description],[role="button"][aria-description],button[aria-controls][aria-haspopup="menu"]');
-  const found = [];
+  const usage = [], fallback = [];
   for (const button of triggers) {
     if (!visible(button) || !button.closest(selector) || button.closest(exclude)) continue;
     const desc=button.getAttribute('aria-description')||'';
@@ -107,8 +109,12 @@ function readWebQuota() {
         if (open.short || open.week) values=open;
       }
     }
-    if (values.short||values.week) found.push(values);
+    if (values.short||values.week) {
+      const target = /^(usage|использование)$/i.test(label.trim()) ? usage : fallback;
+      target.push(values);
+    }
   }
+  const found = usage.length ? usage : fallback;
   if (found.length) {
     if (found.some(item=>JSON.stringify(item)!==JSON.stringify(found[0]))) return {status:'error'};
     return {status:'current',...found[0]};

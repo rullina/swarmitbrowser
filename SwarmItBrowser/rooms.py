@@ -66,6 +66,9 @@ def launch(store, error, validate_proxy):
     profiles = snapshot(store,validate_proxy)
     if not profiles:
         raise error('Сначала создайте хотя бы один профиль.')
+    with store.tx(write=False) as c:
+        for profile in profiles:
+            profile['proxy'] = store.book.route(c, profile['proxy'])
     app = ensure_host(APP_DIR / 'Windows', error)
     folder = store.root / 'groups'
     if folder.is_symlink() or folder.resolve()!=store.root.resolve()/'groups':
@@ -87,7 +90,12 @@ if __name__ == '__main__':
         if not snapshot(store,proxy_address):
             subprocess.Popen([sys.executable,str(APP_DIR/'polka.py')],cwd=str(APP_DIR))
         else:
-            launch(store,Problem,proxy_address)
+            process = launch(store,Problem,proxy_address)
+            if store.book.relays.servers:
+                try:
+                    process.wait()
+                finally:
+                    store.book.relays.close()
     except (Problem,OSError,sqlite3.Error) as exc:
         show_error(str(exc))
         sys.exit(1)

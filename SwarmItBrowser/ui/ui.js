@@ -526,6 +526,7 @@ function renderRow(p) {
   }
 
   if (p.archived) {
+    act('Создать копию из архива', 'copy', () => edit('copy', p));
     act('Восстановить', 'restore', () => action('restore', p));
     act('Удалить навсегда', 'trash', async () => {
       if (!confirm(`Удалить профиль «${p.name}» и все его данные навсегда?`)) return;
@@ -663,9 +664,7 @@ function pickRandomInEditor() {
   paintPicker();
 }
 function authHint() {
-  el('auth').textContent = el('scheme').value === 'socks5'
-    ? 'Например, proxy.example.com:1080 (без пароля).'
-    : 'Например, proxy.example.com:8080. Логин и пароль прокси спросит сам браузер.';
+  el('auth').textContent = 'Укажите хост и порт. Логин и пароль добавляются во вкладке «Прокси».';
 }
 function parseAddress() {
   const raw = el('endpoint').value.trim();
@@ -684,6 +683,7 @@ function edit(mode, p = null) {
   el('save').textContent = { create: 'Создать', copy: 'Создать копию', update: 'Сохранить' }[mode];
   el('copyInfo').hidden = !dup;
   el('initCredBox').hidden = mode !== 'create';
+  el('githubTemplateOption').hidden = mode !== 'create';
   if (dup) {
     el('bookmarks').checked = false;
   }
@@ -771,6 +771,14 @@ el('subCalendar').onchange = () => {
   if (el('subCalendar').value) el('subDate').value = el('subCalendar').value;
 };
 
+el('githubTemplate').onchange = () => {
+  const checked = el('githubTemplate').checked;
+  el('initCredBox').hidden = checked;
+  if (checked) {
+    el('name').value = 'GitHub · шаблон';
+    el('home').value = 'https://github.com/';
+  }
+};
 el('form').onsubmit = async e => {
   e.preventDefault();
   if (pending) return;
@@ -785,9 +793,12 @@ el('form').onsubmit = async e => {
     data.bookmarks = el('bookmarks').checked;
   }
   if (operation === 'create') {
-    data.init_site = el('initSite').value.trim() || 'chatgpt.com';
-    data.init_login = el('initLogin').value.trim();
-    data.init_password = el('initPassword').value;
+    data.github_template = el('githubTemplate').checked;
+    if (!data.github_template) {
+      data.init_site = el('initSite').value.trim() || 'chatgpt.com';
+      data.init_login = el('initLogin').value.trim();
+      data.init_password = el('initPassword').value;
+    }
   }
   el('save').disabled = true;
   pending = true;
@@ -795,14 +806,14 @@ el('form').onsubmit = async e => {
   try {
     const res = await request(operation, data);
     el('editor').close();
-    page = 'all';
+    page = data.github_template ? 'archive' : 'all';
     groupFilter = 'all';
     el('search').value = '';
     if (operation === 'copy') {
       message(res.copied ? 'Копия создана с закладками' : 'Создан чистый профиль');
     } else {
       message(res.synced===false ? 'Профиль сохранён. Обновите расширение вручную.' :
-        operation === 'create' ? 'Профиль создан!' : 'Изменения сохранены');
+        data.github_template ? 'Шаблон GitHub сохранён в архиве' : operation === 'create' ? 'Профиль создан!' : 'Изменения сохранены');
     }
     await refresh(true);
   } catch (err) {
@@ -871,6 +882,11 @@ function editProxy(q = null) {
   const [kind, address] = (q?.address || 'http://').split('://');
   el('proxyInput').value = address;
   el('proxyKind').value = kind;
+  el('proxyLogin').value = '';
+  el('proxyPassword').value = '';
+  el('proxyClear').checked = false;
+  el('proxyClearOption').hidden = !q?.has_auth;
+  el('proxySavedAuth').hidden = !q?.has_auth;
   el('usedBy').hidden = !q?.uses;
   el('usedBy').textContent = `Связано профилей: ${q?.uses || 0}. Изменение адреса применится ко всем.`;
   el('proxyError').hidden = true;
@@ -888,7 +904,12 @@ el('proxyForm').onsubmit = async e => {
     const data = editEntry ? reference(editEntry) : {};
     data.label = el('proxyLabel').value;
     data.address = el('proxyKind').value + '://' + el('proxyInput').value.trim();
+    data.proxy_login = el('proxyLogin').value.trim();
+    data.proxy_password = el('proxyPassword').value;
+    data.proxy_clear = el('proxyClear').checked;
+
     await request(editEntry ? 'proxy_update' : 'proxy_new', data);
+    el('proxyLogin').value = el('proxyPassword').value = '';
     el('proxyEditor').close();
     el('search').value = '';
     message('Прокси сохранён');

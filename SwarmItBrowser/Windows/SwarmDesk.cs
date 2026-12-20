@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace SwarmIt {
 public class Entry {
-    public string id, name, character, proxy, portrait, label;
+    public string id, name, character, proxy, portrait, label, color, color_bg;
 }
 public class Seat {
     public string id, role, service, node;
@@ -227,7 +227,7 @@ static class Desk {
             var info=roster[p.id];
             var live=panels[p.id];
             return new {p.id,p.group,p.place,p.open,p.started,p.role,p.node,p.service,info.name,info.character,
-                    photo=images[p.id],state=live.Status,job=live.Job};
+                    photo=images[p.id],info.color,info.color_bg,state=live.Status,job=live.Job};
         }).ToArray();
         room.Send(new{type="sync",group=room.Index,version=revision,styles=plan.styles,custom=plan.custom,profiles=rows});
     }
@@ -445,11 +445,14 @@ static class Desk {
                 plan=Clean(File.Exists(FileName)?Decode<Layout>(File.ReadAllText(FileName,Encoding.UTF8)):new Layout());
                 app=new ApplicationContext();
                 rooms=new[]{new Room(0),new Room(1)};
-                rooms[0].Shown+=(s,e)=>rooms[0].BeginInvoke((Action)Boot);
-                rooms[1].Show();rooms[0].Show();
-                Application.Run(app);
+                using(var icon=new Icon(Path.Combine(AppDir,"ui","taskbar.ico"))){
+                    foreach(var room in rooms)room.Icon=icon;
+                    rooms[0].Shown+=(s,e)=>rooms[0].BeginInvoke((Action)Boot);
+                    rooms[1].Show();rooms[0].Show();
+                    Application.Run(app);
+                }
             }catch(Exception ex){
-                MessageBox.Show("Откройте группы через Start-Groups.cmd. Проверьте .NET Framework 4.8, WebView2 Runtime и данные групп.\n"+ex.Message,"SwarmIt");
+                MessageBox.Show("Откройте группы кнопкой «Группы» в менеджере SwarmIt. Проверьте .NET Framework 4.8, WebView2 Runtime и данные групп.\n"+ex.Message,"SwarmIt");
             }
         }
     }

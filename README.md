@@ -8,10 +8,12 @@
 
 ## Запуск
 
-1. Установите [Python 3.10+](https://www.python.org/downloads/windows/) и один из поддерживаемых браузеров. Зависимостей pip нет.
-2. Скачайте **SwarmIt-Windows-x64** в разделе **Artifacts** успешного [запуска SwarmIt desktop](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml) для `main`. GitHub хранит сборку с демо семь дней. Также можно скачать [ZIP с исходниками](https://github.com/rullina/swarmitbrowser/archive/refs/heads/main.zip). Распакуйте архив в папку с правом записи.
-3. Запустите [SwarmItBrowser/Start.cmd](SwarmItBrowser/Start.cmd). Создайте профиль и укажите адрес своего прокси без пароля. Проверьте запуск одного окна.
-4. Для режима групп запустите [Start-Groups.cmd](SwarmItBrowser/Start-Groups.cmd) или нажмите «Группы» в менеджере. Понадобятся .NET Framework 4.8 и [WebView2 Runtime x64](https://developer.microsoft.com/microsoft-edge/webview2/). Если EXE отсутствует или исходники обновились, программа локально соберёт `Windows\SwarmDesk.exe`. Если сайт блокирует встроенный вход, используйте отдельное окно Chrome.
+1. Установите один из поддерживаемых браузеров. Для групп также нужны .NET Framework 4.8 и [WebView2 Runtime x64](https://developer.microsoft.com/microsoft-edge/webview2/).
+2. Скачайте **SwarmIt-Windows-x64** в разделе **Artifacts** успешного [запуска SwarmIt desktop](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml). GitHub хранит сборку с демо семь дней. Распакуйте архив целиком.
+3. Дважды нажмите **SwarmItBrowser.exe**. Python уже входит в сборку. Для групп нажмите **Группы** в менеджере.
+4. Для запуска из исходников установите Python 3.10+ и запустите `SwarmItBrowser/Start.cmd`. Исходники при необходимости соберут `Windows\SwarmDesk.exe` при открытии групп.
+
+Цвет штатного персонажа закреплён за первой буквой его позывного и применяется в менеджере, заголовках групп и при следующем запуске окна Chrome. Смена портрета сохраняет цвет. Папки профилей и данные входа хранятся отдельно от программы в `%LOCALAPPDATA%\PolkaProfiles`.
 
 Перед обновлением закройте менеджер, группы и профили. Сделайте резервную копию `%LOCALAPPDATA%\PolkaProfiles` вне репозитория. Храните там же экспорты, локальные данные браузеров и архивы сейфа.
 

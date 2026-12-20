@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import rooms
+from app_paths import APP_DIR
 
 
 class HostBuild(unittest.TestCase):
@@ -15,7 +16,10 @@ class HostBuild(unittest.TestCase):
         temporary = TemporaryDirectory(prefix='сборка & тест ')
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name) / 'Windows'
-        shutil.copytree(rooms.ROOT / 'Windows', self.folder, ignore=shutil.ignore_patterns('*.exe'))
+        shutil.copytree(APP_DIR / 'Windows', self.folder, ignore=shutil.ignore_patterns('*.exe'))
+        icons = self.folder.parent / 'ui'
+        icons.mkdir()
+        shutil.copyfile(APP_DIR / 'ui' / 'taskbar.ico', icons / 'taskbar.ico')
         self.app = self.folder / 'SwarmDesk.exe'
 
     def build(self):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+from app_paths import APP_DIR
 from browser_runtime import AUTO_ENGINES, portable_cft, process_exists, start_process, stop_profile_process
 from chat_state import ChatState
 import identity
@@ -28,12 +29,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-UI = Path(__file__).resolve().parent / "ui"
+UI = APP_DIR / "ui"
 ASSETS = {"/": ("index.html", "text/html"), "/ui.js": ("ui.js", "text/javascript"),
           "/ui.css": ("ui.css", "text/css"), "/logo.svg": ("logo.svg", "image/svg+xml"),
           "/mascots.js": ("mascots.js", "text/javascript")}
 for script in ("status.js", "layouts.js", "refresh.js", "vault.js"):
     ASSETS["/" + script] = (script, "text/javascript")
+ASSETS["/taskbar.ico"] = ("taskbar.ico", "image/x-icon")
 ASSETS["/faces-1.png"] = ("faces-1.png", "image/png")
 ASSETS["/faces.js"] = ("faces.js", "text/javascript")
 ASSETS["/layouts.css"] = ("layouts.css", "text/css")
@@ -70,7 +72,7 @@ def installed() -> dict[str, str]:
                     result[name] = str(Path(folder) / tail)
                     break
         cft = portable_cft(os.environ)
-        packaged = Path(__file__).resolve().parent / "chrome-win64" / "chrome.exe"
+        packaged = APP_DIR / "chrome-win64" / "chrome.exe"
         if not cft and packaged.is_file():
             cft = str(packaged)
         if cft and cft not in result.values():
@@ -337,7 +339,7 @@ class Profiles:
                 cs = live_chats.get(p["id"])
                 item["chat_status"] = cs if cs else None
                 m = identity.mascot_info(item.get("mascot", ""))
-                col = identity.color_info(item.get("color", ""))
+                col = identity.character_color(p["character"], p["color"])
                 item["mascot"] = m["id"]
                 item["mascot_name"] = m["name"]
                 item["emoji"] = m["emoji"]
@@ -356,7 +358,7 @@ class Profiles:
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
                     proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
                     compact=bool(prefs.get("compact", 1)),
-                    mascots=identity.MASCOTS, palette=identity.PALETTE)
+                    mascots=identity.MASCOTS, palette=identity.PALETTE, character_colors=identity.CHARACTER_COLORS)
 
     def _valid_color(self, raw: str) -> str:
         raw = (raw or "").strip()
@@ -465,7 +467,9 @@ class Profiles:
             addon_dir = None
             if not already_running:
                 try:
-                    identity.apply_chrome_identity(folder, p["number"] or 0, p["name"], p["color"], p["mascot"], p["character"][:1])
+                    color = identity.character_color(p["character"], p["color"])
+                    identity.apply_chrome_identity(folder, p["number"] or 0, p["name"], color["hex"],
+                                                   p["mascot"], p["character"][:1])
                 except OSError:
                     raise Problem("Не удалось обновить настройки Chrome. Проверьте блокировку, Preferences и Local State.") from None
                 if self.receiver and p["engine"] in AUTO_ENGINES:
@@ -832,7 +836,8 @@ class Profiles:
                           (new_c, new_m, row["id"]))
             usage.sync_extension_if_exists(self, row["id"])
             m = identity.mascot_info(new_m)
-            return {"color": new_c, "mascot": new_m, "mascot_name": m["name"], "emoji": m["emoji"]}
+            return {"color": identity.character_color(row["character"], new_c)["hex"],
+                    "mascot": new_m, "mascot_name": m["name"], "emoji": m["emoji"]}
         if action == "stop":
             with self.tx() as c:
                 row = self.resolve(c, data, allow_running=True)
@@ -993,6 +998,9 @@ def show_error(msg):
 
 
 if __name__ == "__main__":
+    if os.name == "nt" and getattr(sys, "frozen", False):
+        # Let external Chrome and WebView2 processes load their own DLLs.
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
     try:
         main()
     except Problem as exc:

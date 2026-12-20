@@ -640,12 +640,20 @@ function suggest(p) {
 }
 function paintPicker() {
   const mId = el('mascot').value || 'axolotl';
-  const cHex = el('color').value || '#1fa376';
-  const pal = (state.palette || []).find(c => c.hex.toLowerCase() === cHex.toLowerCase());
+  const initial = el('character').value.trim().slice(0,1).toUpperCase();
+  const fixed = state.character_colors?.[initial];
+  const color = el('color');
+  const badge = el('characterColor');
+  color.hidden = color.disabled = !!fixed;
+  badge.hidden = !fixed;
+  badge.style.background = fixed?.bg || '';
+  badge.style.color = fixed?.fg || '';
+  const cHex = fixed?.hex || color.value || '#1fa376';
+  const pal = fixed || (state.palette || []).find(c => c.hex === cHex);
   el('pickPreview').style.background = pal?.bg || '#f3f4f6';
   el('pickPreview').style.borderColor = cHex;
   el('pickPreview').innerHTML = mascotSvg(mId, cHex, 52);
-  el('badgePreview').textContent=el('character').value.trim().slice(0,1).toUpperCase();
+  el('badgePreview').textContent=initial;
 }
 function pickRandomInEditor() {
   const mascots = state.mascots || [];
@@ -689,7 +697,9 @@ function edit(mode, p = null) {
   el('character').value=mode==='update' ? p.character || '' : next?.name || '';
   if (mode === 'update' && p) {
     el('mascot').value = p.mascot;
-    el('color').value = p.color;
+    const colors = el('color');
+    if (p.color && !(state.palette || []).some(c => c.hex === p.color)) colors.add(new Option(p.color, p.color));
+    colors.value = p.color;
     paintPicker();
   } else {
     if (next) {
@@ -747,7 +757,9 @@ el('pickPreview').onclick=()=>{
     b.title=m.name;
     b.setAttribute('aria-label',m.name);
     b.setAttribute('aria-pressed',String(m.id===el('mascot').value));
-    b.innerHTML=mascotSvg(m.id,'',32);
+    const color=state.character_colors?.[m.nickname[0]];
+    b.style.background=color?.bg || '';
+    b.innerHTML=mascotSvg(m.id,color?.hex || '',32);
     b.onclick=()=>{choosePortrait(m.id);el('pickPreview').focus();};
     return b;
   }));
@@ -765,7 +777,7 @@ el('form').onsubmit = async e => {
   parseAddress();
   const data = editing ? reference(editing) : {};
   for (const id of ['name', 'engine', 'collection', 'home', 'note', 'mascot', 'color', 'character']) {
-    data[id] = el(id).value.trim();
+    if (id !== 'color' || !el(id).disabled) data[id] = el(id).value.trim();
   }
   data.sub_date = el('subDate').value.trim();
   data.proxy = el('scheme').value + '://' + el('endpoint').value.trim();

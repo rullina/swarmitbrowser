@@ -266,6 +266,27 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(self.do(dict(action="cred_restore",id=first,archive=archive))["count"],1)
         self.assertEqual(self.do(dict(action="cred_list",id=first))["credentials"][0]["login"],"sample")
 
+    def test_character_color_keeps_existing_profile_data(self):
+        uid = self.create()
+        folder = self.manager.folder(uid)
+        cookies = folder / "Default" / "Network" / "Cookies"
+        cookies.parent.mkdir(parents=True)
+        cookies.write_bytes(b"test session")
+        state = folder / "Local State"
+        state.write_text(json.dumps({"os_crypt": {"test_marker": "keep"}}), encoding="utf-8")
+        with self.manager.tx() as c:
+            c.execute("UPDATE profiles SET color='#abcdef' WHERE id=?", (uid,))
+
+        reopened = Profiles(self.root, self.manager.browsers, self.sim, self.sim.running.__contains__)
+        p = reopened.listing()["profiles"][0]
+        self.assertEqual((p["id"], p["character"], p["color"]), (uid, "Серёга", "#8153c6"))
+        reopened.perform(dict(p, action="randomize"))
+        revised = reopened.listing()["profiles"][0]
+        self.assertEqual(revised["color"], p["color"])
+        reopened.perform(dict(revised, action="launch"))
+        self.assertEqual(cookies.read_bytes(), b"test session")
+        self.assertEqual(json.loads(state.read_text("utf-8"))["os_crypt"], {"test_marker": "keep"})
+
     def test_randomize_stop_and_delete(self):
         uid = self.create("Demo")
         before = self.get(uid)

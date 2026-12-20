@@ -10,18 +10,23 @@ import subprocess
 import sys
 import sqlite3
 
+from app_paths import APP_DIR
 from characters import FILES, PORTRAITS
-
-ROOT = Path(__file__).resolve().parent
+from identity import character_color
 
 
 def ensure_host(folder: Path, error) -> Path:
     """Build the Windows host from a source checkout, including after git pull."""
     app = folder / 'SwarmDesk.exe'
+    if getattr(sys, 'frozen', False):
+        if not app.is_file():
+            raise error('Распакуйте архив SwarmIt целиком. Не хватает Windows\\SwarmDesk.exe.')
+        return app
     inputs = [folder / name for name in (
         'Build.cmd', 'SwarmDesk.cs', 'SwarmDesk.exe.manifest',
         'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll',
     )]
+    inputs.append(folder.parent / 'ui' / 'taskbar.ico')
     if not all(p.is_file() for p in [*inputs, folder / 'WebView2Loader.dll', folder / 'SwarmDesk.exe.config']):
         raise error('Распакуйте папку Windows целиком.')
     if app.is_file() and app.stat().st_mtime_ns >= max(p.stat().st_mtime_ns for p in inputs):
@@ -43,14 +48,15 @@ def snapshot(store, validate_proxy):
     result = []
     labels = {key: label for _, label, key in PORTRAITS}
     with store.tx(write=False) as c:
-        for r in c.execute("""SELECT id,name,number,character,mascot,proxy FROM profiles
+        for r in c.execute("""SELECT id,name,number,character,mascot,proxy,color FROM profiles
                               WHERE archived=0 ORDER BY number"""):
             if not re.fullmatch('[0-9a-f]{32}',r['id']):
                 continue
             face = r['mascot']
+            color = character_color(r['character'], r['color'])
             result.append(dict(id=r['id'], name=r['name'], character=r['character'],
                                portrait=face if face in FILES else '', label=labels.get(face,''),
-                               proxy=validate_proxy(r['proxy'])))
+                               proxy=validate_proxy(r['proxy']), color=color['hex'], color_bg=color['bg']))
     return result
 
 
@@ -60,7 +66,7 @@ def launch(store, error, validate_proxy):
     profiles = snapshot(store,validate_proxy)
     if not profiles:
         raise error('Сначала создайте хотя бы один профиль.')
-    app = ensure_host(ROOT / 'Windows', error)
+    app = ensure_host(APP_DIR / 'Windows', error)
     folder = store.root / 'groups'
     if folder.is_symlink() or folder.resolve()!=store.root.resolve()/'groups':
         raise error('Проверьте папку групп.')
@@ -79,7 +85,7 @@ if __name__ == '__main__':
     try:
         store=Profiles(data_root(), installed())
         if not snapshot(store,proxy_address):
-            subprocess.Popen([sys.executable,str(ROOT/'polka.py')],cwd=str(ROOT))
+            subprocess.Popen([sys.executable,str(APP_DIR/'polka.py')],cwd=str(APP_DIR))
         else:
             launch(store,Problem,proxy_address)
     except (Problem,OSError,sqlite3.Error) as exc:

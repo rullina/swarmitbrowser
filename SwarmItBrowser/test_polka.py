@@ -288,8 +288,10 @@ class ProfileTests(unittest.TestCase):
         rows=rooms.snapshot(self.manager,proxy_address)
         self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]['id'],first['id'])
-        self.assertEqual(set(rows[0]),{'id','name','character','portrait','label','proxy'})
+        self.assertEqual(set(rows[0]),{'id','name','character','portrait','label','proxy','color','color_bg'})
         self.assertEqual(rows[0]['character'],first['character'])
+        self.assertEqual(rows[0]['color'],first['color'])
+        self.assertEqual(rows[0]['color_bg'],first['color_bg'])
         self.assertNotIn(self.valid['note'], json.dumps(rows,ensure_ascii=False))
         self.assertNotIn(self.valid['home'], json.dumps(rows,ensure_ascii=False))
 

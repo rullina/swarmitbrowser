@@ -403,6 +403,12 @@ function renderList() {
 
   const welcome = !active.length && page === 'all';
   el('welcome').hidden = !welcome;
+  const hasProxy = !!state.proxies?.length;
+  el('firstProxy').hidden = hasProxy;
+  el('firstTemplate').hidden = !hasProxy || state.profiles.some(p => p.github_template);
+  el('first').hidden = !hasProxy;
+  el('welcomeTitle').textContent = !hasProxy ? 'Добавьте первый прокси' :
+    el('firstTemplate').hidden ? 'Создайте профиль для доски' : 'Создайте шаблон GitHub';
   el('toolbar').hidden = welcome;
   el('list').hidden = !rows.length;
   el('nothing').hidden = rows.length > 0 || welcome;
@@ -619,6 +625,9 @@ async function action(type, p) {
   try {
     const result = await request(type, reference(p));
     if (type === 'stop' && !result.stopped) throw Error('Закройте окно профиля вручную и проверьте запросы Chrome.');
+    if (type === 'github' && p.creds_count && !['Chromium','Chrome for Testing'].includes(p.engine)) {
+      await openCreds(p);
+    }
     if (type === 'mark_github_template') navigate('templates');
     const msgs = {
       github: 'Открываем GitHub в профиле ' + p.name,
@@ -736,6 +745,7 @@ function parseAddress() {
 }
 
 function edit(mode, p = null, sourceTemplate = null) {
+  if (mode === 'template' && !state.proxies.length) return editProxy(null, true);
   if (pending) return;
   creatingTemplate = mode === 'template';
   if (creatingTemplate) mode = 'create';
@@ -792,14 +802,15 @@ function edit(mode, p = null, sourceTemplate = null) {
   el('subDate').value = p?.sub_date || '';
   el('subCalendar').value = /^\d{4}-\d{2}-\d{2}$/.test(p?.sub_date || '') ? p.sub_date : '';
 
-  const [kind, address] = (p?.proxy || 'http://').split('://');
+  const initialProxy = p?.proxy || (creatingTemplate ? state.proxies[0]?.address : '') || '';
+  const [kind, address] = (initialProxy || 'http://').split('://');
   el('scheme').value = kind;
   el('endpoint').value = address;
   el('preset').replaceChildren(
     new Option('Ввести адрес вручную', ''),
     ...(state.proxies || []).map(q => new Option(`${flagFor(q.label)} ${q.label} · ${q.address}`, q.address))
   );
-  el('preset').value = p?.proxy || '';
+  el('preset').value = initialProxy;
   if (sourceTemplate) applyProfileTemplate(sourceTemplate);
   authHint();
   el('editor').showModal();
@@ -945,7 +956,9 @@ function renderBook() {
     root.append(line);
   }
 }
-function editProxy(q = null) {
+let templateAfterProxy = false;
+function editProxy(q = null, continueToTemplate = false) {
+  templateAfterProxy = continueToTemplate;
   editEntry = q;
   el('proxyTitle').textContent = q ? 'Настройки прокси' : 'Новый прокси';
   el('proxyLabel').value = q?.label || '';
@@ -984,6 +997,7 @@ el('proxyForm').onsubmit = async e => {
     el('search').value = '';
     message('Прокси сохранён');
     await refresh(true);
+    if (templateAfterProxy) edit('template');
   } catch (err) {
     el('proxyError').hidden = false;
     el('proxyError').textContent = err.message;
@@ -1131,10 +1145,7 @@ el('usageForm').onsubmit = async e => {
 };
 // @end-full
 
-let defaultHome = '';
-// @full-only
-defaultHome = 'https://chatgpt.com/auth/login';
-// @end-full
+const defaultHome = 'https://chatgpt.com/';
 const githubHome = 'https://github.com/';
 let templateTarget = '';
 function setTemplateButton(target, profile) {
@@ -1412,6 +1423,7 @@ el('nextJuicer').onclick = () => launchJuicer();
 el('bulkImportBtn').onclick = () => openBulkImport();
 el('brandBtn').onclick = el('wordmarkBtn').onclick = () => navigate('all');
 el('add').onclick = () => page === 'proxies' ? editProxy() : edit(page === 'templates' ? 'template' : 'create');
+el('firstProxy').onclick = () => editProxy(null, true);
 el('first').onclick = () => edit('create');
 el('firstTemplate').onclick = el('emptyCreateTemplate').onclick = () => edit('template');
 el('reset').onclick = () => navigate(page === 'templates' ? 'templates' : 'all');

@@ -164,6 +164,9 @@ class Room:Form {
         BackColor=Color.FromArgb(244,245,246);
         MinimumSize=new Size(930,640);
         Controls.Add(Shell);
+        Activated+=(s,e)=>BindKeys();
+        Deactivate+=(s,e)=>ReleaseKeys();
+        FormClosing+=(s,e)=>ReleaseKeys();
         StartPosition=FormStartPosition.CenterScreen;
         WindowState=FormWindowState.Maximized;
         FormClosing+=(s,e)=>{if(!Desk.Exiting&&e.CloseReason==CloseReason.UserClosing){
@@ -238,6 +241,7 @@ public class DeskCredential {
     public long id;
     public string login, site;
     public object has_password;
+    public bool has_totp;
     public bool CanCopyPassword { get { return true.Equals(has_password)||1.Equals(has_password); } }
     public override string ToString(){
         return String.IsNullOrEmpty(login)?site:String.IsNullOrEmpty(site)?login:login+" · "+site;
@@ -267,6 +271,7 @@ public class DeskResponse {
     public DeskCredential[] entries;
     public string[] extensions;
     public string proxy, name, value, error;
+    public long expires;
     public int revision;
 }
 class DeskBrokerException:Exception {
@@ -382,6 +387,8 @@ public class BoardCommand {
 #endif
     public string type,id,text;
     public long account;
+    public string[] keys;
+    public bool drawer;
 #if !BROWSER_ONLY
     public string[] tasks;
     public string job;
@@ -395,8 +402,8 @@ public class BoardCommand {
     public Box[] views;
 }
 class BrowserWindow:Form {
-#if !BROWSER_ONLY
     const string DefaultHome="https://chatgpt.com/";
+#if !BROWSER_ONLY
     const string UsageUrl="https://chatgpt.com/codex/settings/usage";
 #endif
     const string BoardUrl="https://swarmit.example/board.html";
@@ -416,6 +423,41 @@ class BrowserWindow:Form {
 #if !BROWSER_ONLY
     DateTime nextLimitProbe=DateTime.MinValue;
 #endif
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool RegisterHotKey(IntPtr handle,int id,uint modifiers,uint key);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool UnregisterHotKey(IntPtr handle,int id);
+    readonly Dictionary<int,string> activeKeys=new Dictionary<int,string>();
+    string[] boardKeys=new string[0];
+    bool drawerOpen;
+    void ReleaseKeys(){
+        foreach(var id in activeKeys.Keys)UnregisterHotKey(Handle,id);
+        activeKeys.Clear();
+    }
+    void BindKeys(){
+        ReleaseKeys();
+        if(ActiveForm!=this||!ready)return;
+        int id=0;
+        foreach(var key in boardKeys.Concat(drawerOpen?new[]{"Escape"}:new string[0]).Distinct()){
+            uint vk, modifiers=0x4000; // MOD_NOREPEAT
+            if(key=="Escape")vk=27;
+            else if(key!=null&&Regex.IsMatch(key,@"^F(6|7|8|9|10)$"))vk=(uint)(111+Int32.Parse(key.Substring(1)));
+            else if(key!=null&&Regex.IsMatch(key,@"^Ctrl\+Shift\+[1-9]$")){vk=key[key.Length-1];modifiers|=6;}
+            else continue;
+            id++;
+            if(RegisterHotKey(Handle,id,modifiers,vk))activeKeys.Add(id,key);
+            else Notice("Клавиша "+key+" занята. Выберите другую в настройках доски.");
+        }
+    }
+    protected override void WndProc(ref Message message){
+        string key;
+        if(message.Msg==0x0312&&activeKeys.TryGetValue(message.WParam.ToInt32(),out key)){
+            Send(new{type="shortcut",text=key});
+            return;
+        }
+        base.WndProc(ref message);
+    }
 
     public BrowserWindow(DeskBroker broker,string sessionRoot,string parsePath){
         this.broker=broker;
@@ -492,6 +534,12 @@ class BrowserWindow:Form {
             return;
         }
         if(!ready)return;
+        if(command.type=="shortcuts"){
+            boardKeys=(command.keys??new string[0]).Take(4).ToArray();
+            drawerOpen=command.drawer;
+            BindKeys();
+            return;
+        }
 #if !BROWSER_ONLY
         if(command.type=="relay"){
             Relay(command);
@@ -549,6 +597,8 @@ class BrowserWindow:Form {
                 core.Navigate(uri.AbsoluteUri);
                 break;
             case "login": case "password": CopyCredential(tab,command.account,command.type);break;
+            case "showTotp": ReadTotp(tab,command.account);break;
+            case "totp": CopyCredential(tab,command.account,"totp");break;
             case "add": AddCredential(tab);break;
         }
     }
@@ -663,7 +713,7 @@ class BrowserWindow:Form {
             back=core!=null&&core.CanGoBack,forward=core!=null&&core.CanGoForward,
             extensions=tab.Extensions,popup=tab.Popup!=null,loading=tab.Opening||(page!=null&&page.Loading),
             error=page==null?tab.Error:page.Notice,secure=CredentialSource(page)!=null,
-            entries=tab.Entries.Select(a=>new{a.id,a.login,password=a.CanCopyPassword}).ToArray()});
+            entries=tab.Entries.Select(a=>new{a.id,a.login,password=a.CanCopyPassword,totp=a.has_totp}).ToArray()});
     }
     async void PollRoster(){
         if(!ready||stopping||pollingRoster||saving)return;
@@ -718,11 +768,7 @@ class BrowserWindow:Form {
     }
     void NavigateHome(DeskTab tab,DeskSurface surface){
         var value=tab.Profile.home;
-#if BROWSER_ONLY
-        if(String.IsNullOrWhiteSpace(value)){surface.View.CoreWebView2.Navigate("about:blank");return;}
-#else
         if(String.IsNullOrWhiteSpace(value))value=DefaultHome;
-#endif
         Uri uri;
         if(PageUri(value,out uri)){surface.View.CoreWebView2.Navigate(uri.AbsoluteUri);return;}
         surface.Notice="У профиля указан недоступный домашний адрес.";
@@ -934,6 +980,18 @@ class BrowserWindow:Form {
             Notice("Сейф недоступен. Проверьте связь с менеджером.");
         }finally{if(tab.Lookup==epoch)tab.Lookup=-1;}
     }
+    async void ReadTotp(DeskTab tab,long account){
+        var page=tab.Current;
+        var source=CredentialSource(page);
+        if(source==null||!tab.Entries.Any(e=>e.id==account&&e.has_totp))return;
+        int epoch=tab.Epoch;
+        try{
+            var result=await broker.Send(new{action="credentials",profile_id=tab.Profile.id,
+                url=new Uri(source).GetLeftPart(UriPartial.Path),id=account,field="totp"});
+            if(SameCredentials(tab,page,epoch,source))
+                Send(new{type="totp",tab.Profile.id,epoch,account,result.value,result.expires});
+        }catch(Exception){ /* The board retries while this login is visible. */ }
+    }
     async void CopyCredential(DeskTab tab,long account,string field){
         var page=tab.Current;
         var source=CredentialSource(page);
@@ -947,8 +1005,9 @@ class BrowserWindow:Form {
             });
             if(!SameCredentials(tab,page,epoch,source)||ActiveForm!=this||WindowState==FormWindowState.Minimized||
                !tab.Entries.Any(e=>e.id==account)||String.IsNullOrEmpty(result.value))return;
+            if(field=="totp"&&result.expires<=DateTimeOffset.UtcNow.ToUnixTimeSeconds())return;
             Clipboard.SetText(result.value,TextDataFormat.UnicodeText);
-            Notice(tab.Profile.name+(field=="login"?" · Логин скопирован":" · Пароль скопирован"));
+            Notice(tab.Profile.name+(field=="totp"?" · Код 2FA скопирован":field=="login"?" · Логин скопирован":" · Пароль скопирован"));
         }catch(DeskBrokerException e){if(SameCredentials(tab,page,epoch,source))Notice(e.Message);}
         catch(Exception){if(SameCredentials(tab,page,epoch,source))Notice("Не удалось скопировать данные.");}
         finally{copying=false;}

@@ -160,3 +160,17 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 #relayAutoDraft{margin:0;accent-color:#246446}
 @media(max-width:1100px){#relayInfo{flex-wrap:wrap;gap:4px}}
 /* @end-full */
+
+#atlasTab{align-self:stretch;border-bottom:3px solid var(--accent);border-radius:0}
+#atlasDrawer,#keyDialog{padding:0;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit}
+#atlasDrawer{margin:8px auto;width:96vw;height:94vh;max-width:98vw;max-height:96vh}
+#atlasDrawer[open]{display:flex;flex-direction:column}
+#atlasDrawer iframe{flex:1;min-height:0;width:100%;border:0}
+#atlasDrawer::backdrop,#keyDialog::backdrop{background:#12192499}
+.drawer-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.drawer-bar strong{margin-right:auto}
+#keyChoices{padding:10px 16px;display:grid;gap:8px}
+#keyChoices label{display:flex;align-items:center;justify-content:space-between;gap:18px}
+#keyChoices select,.drawer-bar button{background:#eff1f4;padding:4px 8px}
+.otp-row{padding:0 8px 4px}
+.otp-row button{background:#fff1bf;font-variant-numeric:tabular-nums}

@@ -113,11 +113,12 @@
     <div id="welcome" hidden>
       <img class="welcome-hero" src="/logo.svg" alt="SwarmIt Browser">
       <div class="welcome-art" id="welcomeArt"></div>
-      <h2>Создайте первый профиль для доски</h2>
-      <p>После сохранения нажмите «Открыть доску». В одном окне можно разместить до шести профилей, каждый со своим сеансом.</p>
+      <h2 id="welcomeTitle">Добавьте первый прокси</h2>
+      <p>Сохраните прокси, затем создайте шаблон с аккаунтом GitHub. Из шаблона можно создать профиль для доски.</p>
       <div class="empty-actions">
-        <button class="btn-black" id="first"><i data-i="plus"></i><span>Создать профиль</span></button>
-        <button class="chip-btn" id="firstTemplate"><i data-i="github"></i>Создать шаблон GitHub</button>
+        <button class="btn-black" id="firstProxy">Добавить прокси</button>
+        <button class="chip-btn" id="first"><i data-i="plus"></i><span>Создать профиль</span></button>
+        <button class="btn-black" id="firstTemplate"><i data-i="github"></i>Создать шаблон GitHub</button>
       </div>
     </div>
 
@@ -171,19 +172,6 @@
         <label>Браузер<select id="engine" name="engine" required></select></label>
       </div>
 
-      <div id="initCredBox">
-        <details open>
-          <summary>Вход на сайт · необязательно</summary>
-          <div class="init-creds">
-            <label>Сайт<input id="initSite" maxlength="200" placeholder="chatgpt.com"></label>
-            <div class="pair half">
-              <label>Логин / Email<input id="initLogin" maxlength="254" placeholder="user@example.com"></label>
-              <label>Пароль<input id="initPassword" type="password" maxlength="512" placeholder="••••••••"></label>
-            </div>
-          </div>
-        </details>
-      </div>
-
       <fieldset>
         <legend>Прокси <span>обязательно</span></legend>
         <select id="preset" aria-label="Сохранённый прокси"><option value="">Ввести адрес вручную</option></select>
@@ -200,6 +188,19 @@
           </div>
         </details>
       </fieldset>
+
+      <div id="initCredBox">
+        <details open>
+          <summary>Вход на сайт · необязательно</summary>
+          <div class="init-creds">
+            <label>Сайт<input id="initSite" maxlength="200" placeholder="chatgpt.com"></label>
+            <div class="pair half">
+              <label>Логин / Email<input id="initLogin" maxlength="254" placeholder="user@example.com"></label>
+              <label>Пароль<input id="initPassword" type="password" maxlength="512" placeholder="••••••••"></label>
+            </div>
+          </div>
+        </details>
+      </div>
 
       <div class="pair half" id="profileSubFields">
         <label>Подписка до<input id="subDate" maxlength="32" placeholder="22 дек или 2026-12-22" list="subSuggest">

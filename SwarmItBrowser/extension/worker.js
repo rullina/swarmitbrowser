@@ -87,7 +87,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     // Send only the verified origin and, for known sign-in routes, the route prefix.
     const body = {url: page.origin + (login || "/")};
     if (message.type === "polka_copy_site_credential") {
-      if (!Number.isSafeInteger(message.id) || message.id <= 0 || !["login", "password"].includes(message.field)) return;
+      if (!Number.isSafeInteger(message.id) || message.id <= 0 || !(["login", "password"].includes(message.field) || (login && message.field === "totp"))) return;
       Object.assign(body, {id: message.id, field: message.field});
     }
     postLocal("/site_credentials", body).then(async response => {

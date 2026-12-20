@@ -43,8 +43,16 @@ async function run() {
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin
       ? route.continue() : route.abort());
     await page.goto(url);
+    await page.click('#firstProxy');
+    await page.fill('#proxyLabel', 'Fixture');
+    await page.fill('#proxyInput', '127.0.0.1:9');
+    await page.click('#proxySubmit');
+    await page.waitForSelector('#editor[open]');
+    assert.equal(await page.inputValue('#endpoint'), '127.0.0.1:9');
+    assert.equal(await page.inputValue('#initSite'), 'github.com');
+    await page.keyboard.press('Escape');
     await page.click('#first');
-    assert.equal(await page.inputValue('#home'), '');
+    assert.equal(await page.inputValue('#home'), 'https://chatgpt.com/');
     await page.fill('#name', 'Multi fixture');
     await page.fill('#endpoint', '127.0.0.1:9');
     await page.click('#save');
@@ -52,7 +60,7 @@ async function run() {
     assert.equal(await page.locator('#openGroups,#dashboard,#hudPool,#usageForm,#otherForm,#reloadOpt').count(), 0);
     assert.doesNotMatch(await page.locator('body').textContent(), /Codex|Оркестратор|Мост чатов|Лимиты GPT/i);
     await page.click('#rows [title="Настройки профиля"]');
-    assert.equal(await page.inputValue('#home'), '');
+    assert.equal(await page.inputValue('#home'), 'https://chatgpt.com/');
     await page.keyboard.press('Escape');
     await page.click('#rows .allowance');
     await page.waitForSelector('#addonHealth');
@@ -60,7 +68,7 @@ async function run() {
     await page.waitForSelector('#addonPath');
     assert.match(await page.inputValue('#addonPath'), /usage-addon[/\\][a-f0-9]{32}$/);
     assert.deepEqual(errors, []);
-    console.log('Multi manager OK: blank home, board, extension setup, no groups or quotas');
+    console.log('Multi manager OK: ChatGPT home, board, extension setup, no groups or quotas');
   } finally {
     panel.stdin.end();
     if (browser) await browser.close();

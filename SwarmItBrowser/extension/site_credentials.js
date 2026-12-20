@@ -45,7 +45,11 @@
   const status = document.createElement("div");
   status.setAttribute("role", "status");
   status.hidden = true;
-  actions.append(login, password);
+  const fill = make("button", "", "Заполнить вход GitHub");
+  const totp = make("button", "", "2FA");
+  totp.title = "Скопировать текущий код";
+  let liveCode = null, nextRead = 0, reading = 0;
+  actions.append(fill, login, password, totp);
   panel.append(accounts, actions, status);
   widget.append(toggle, panel);
   shadow.append(widget);
@@ -60,13 +64,33 @@
     panel.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
     status.hidden = true;
+    if (!open) clearCode();
+  }
+  function clearCode() {
+    ++reading;
+    liveCode = null;
+    nextRead = 0;
+    totp.textContent = "2FA";
+  }
+  function githubForm() {
+    if (location.origin !== "https://github.com" || location.pathname !== "/login") return null;
+    const password = document.querySelector('input[name="password"][type="password"]');
+    const form = password?.form;
+    const login = form?.elements.namedItem("login");
+    if (!(login instanceof HTMLInputElement) || form.method !== "post" ||
+        new URL(form.action).origin !== location.origin) return null;
+    return {login, password};
   }
   function selectAccount() {
     const entry = entries[accounts.selectedIndex];
+    fill.hidden = !githubForm() || !entry?.has_password;
+    fill.disabled = copying;
+    totp.hidden = !entry?.has_totp || scope() === location.origin + "/";
     login.disabled = copying || !entry?.login;
     password.disabled = copying || !entry?.has_password;
   }
   accounts.onchange = () => {
+    clearCode();
     status.hidden = true;
     selectAccount();
   };
@@ -100,14 +124,60 @@
       return;
     }
     entries = Array.isArray(reply.entries) ? reply.entries : [];
-    if (!entries.length) return;
+    if (!entries.length) { retry = setTimeout(() => sync(true), 15000); return; }
     accounts.replaceChildren(...entries.map(entry => new Option(
       entry.login + (entries.length > 1 ? " · " + entry.site : "")
     )));
     accounts.selectedIndex = 0;
     selectAccount();
+    expand(current !== location.origin + "/");
     document.body.append(host);
+    refreshCode();
   }
+
+  async function refreshCode() {
+    const entry = entries[accounts.selectedIndex];
+    if (totp.hidden || !entry?.has_totp || panel.hidden || document.hidden || page !== scope() || !host.isConnected) return;
+    const now = Date.now();
+    const seconds = Math.ceil(((liveCode?.expires || 0) * 1000 - now) / 1000);
+    if (seconds > 0) {
+      totp.textContent = liveCode.value + " · " + seconds + " с";
+      return;
+    }
+    totp.textContent = "2FA · обновление…";
+    if (now < nextRead) return;
+    nextRead = now + 5000;
+    const ticket = ++reading;
+    try {
+      const reply = await chrome.runtime.sendMessage({type: "polka_copy_site_credential", id: entry.id, field: "totp"});
+      if (ticket !== reading || entry !== entries[accounts.selectedIndex] || page !== scope() || document.hidden || panel.hidden) return;
+      if (reply?.status !== "ready" || !/^\d{6}$/.test(reply.value) || !(reply.expires * 1000 > Date.now())) throw Error();
+      liveCode = reply;
+      nextRead = 0;
+      refreshCode();
+    } catch { if (ticket === reading) totp.textContent = "2FA · повторить"; }
+  }
+
+  fill.onclick = async event => {
+    const entry = entries[accounts.selectedIndex];
+    if (!event.isTrusted || copying || !entry || panel.hidden || !document.hasFocus() || !githubForm()) return;
+    const ticket = generation;
+    copying = true;
+    selectAccount();
+    try {
+      const reply = await chrome.runtime.sendMessage({type: "polka_copy_site_credential", id: entry.id, field: "password"});
+      const fields = githubForm();
+      if (!fields || generation !== ticket || entry !== entries[accounts.selectedIndex] || !document.hasFocus() || panel.hidden) return;
+      if (reply?.status !== "ready" || !reply.value) throw Error();
+      for (const [input, value] of [[fields.login, entry.login], [fields.password, reply.value]]) {
+        input.value = value;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        input.dispatchEvent(new Event("change", {bubbles: true}));
+      }
+      status.textContent = "Поля заполнены. Подтвердите вход на GitHub.";
+    } catch { status.textContent = "Не удалось заполнить поля. Используйте кнопки копирования."; }
+    finally { copying = false; selectAccount(); status.hidden = false; }
+  };
 
   async function copy(event, field) {
     const entry = entries[accounts.selectedIndex];
@@ -120,10 +190,11 @@
     selectAccount();
     try {
       const reply = await chrome.runtime.sendMessage({type: "polka_copy_site_credential", id: entry.id, field});
-      if (!stillHere()) return;
+      if (!stillHere() || entry !== entries[accounts.selectedIndex] || panel.hidden) return;
       if (reply?.status !== "ready" || typeof reply.value !== "string") throw Error();
+      if (field === "totp" && !(reply.expires * 1000 > Date.now())) throw Error();
       await navigator.clipboard.writeText(reply.value);
-      status.textContent = field === "password" ? "Пароль скопирован" : "Логин скопирован";
+      status.textContent = field === "totp" ? "Код скопирован" : field === "password" ? "Пароль скопирован" : "Логин скопирован";
     } catch {
       status.textContent = "Не удалось скопировать. Повторите попытку.";
     } finally {
@@ -132,12 +203,17 @@
       if (stillHere()) status.hidden = false;
     }
   }
+  totp.onclick = event => copy(event, "totp");
   login.onclick = event => copy(event, "login");
   password.onclick = event => copy(event, "password");
 
   sync();
   window.addEventListener("pageshow", event => { if (event.persisted) sync(true); });
-  document.addEventListener("visibilitychange", () => sync(true));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { ++generation; clearCode(); host.remove(); }
+    else sync(true);
+  });
+  if (paths.length) setInterval(() => { sync(); refreshCode(); }, 500);
   // The OpenAI sign-in family can enter or leave its allowed routes in an SPA.
   if (paths.length) window.navigation?.addEventListener("navigatesuccess", () => sync());
 })();

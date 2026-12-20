@@ -48,11 +48,9 @@ for _portrait, _sizes in characters.FILES.items():
         ASSETS["/" + _file] = (_file, "image/png")
 IP_PAGE = proxy_book.IP_PAGE
 DEFAULT_COMPACT = False
-TEMPLATE_HOME = ""
+DEFAULT_HOME = "https://chatgpt.com/"
 # @full-only
 DEFAULT_COMPACT = True
-CHATGPT_LOGIN = "https://chatgpt.com/auth/login"
-TEMPLATE_HOME = CHATGPT_LOGIN
 # @end-full
 GITHUB_HOME = "https://github.com/"
 CLOSED = "Сначала закройте все окна этого профиля и дождитесь остановки браузера."
@@ -179,8 +177,8 @@ def browser_args(exe, folder, proxy, home, check=False, extension_dir=None, *, e
             args.append("--load-extension=" + str(extension_dir))
     if check:
         args.append(IP_PAGE)
-    elif home:
-        page = start_page(home)
+    else:
+        page = start_page(home or DEFAULT_HOME)
         # Standard app windows for chat pages only. Login, settings and arbitrary sites keep Chrome UI.
         parts = urlsplit(page)
         if (compact and parts.scheme == "https"
@@ -321,6 +319,9 @@ class Profiles:
                       PRIMARY KEY(uid,service))""")
             vault.initialize(c)
             c.execute("CREATE TABLE IF NOT EXISTS ui_settings(key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
+            if c.execute("INSERT OR IGNORE INTO ui_settings VALUES('chatgpt_home_v1', 1)").rowcount:
+                c.execute("""UPDATE profiles SET home=?, revision=revision+1 WHERE github_template=0
+                             AND home IN ('', 'https://chatgpt.com/auth/login')""", (DEFAULT_HOME,))
 
     @contextmanager
     def tx(self, *, write=True):
@@ -477,9 +478,9 @@ class Profiles:
                 if template or (action == "update" and src["github_template"]):
                     home = GITHUB_HOME
                 elif selected_template:
-                    home = TEMPLATE_HOME
+                    home = DEFAULT_HOME
                 else:
-                    home = start_page(field(data, "home", 2048))
+                    home = start_page(field(data, "home", 2048)) or DEFAULT_HOME
                 fields = (name, name.casefold(), engine, proxy, home, collection, note, tags)
                 proxy_book.register(c, proxy)
                 self.book.add_profile_auth(c, proxy, data)
@@ -565,7 +566,7 @@ class Profiles:
                                                    p["mascot"], p["character"][:1])
                 except OSError:
                     raise Problem("Не удалось обновить настройки Chrome. Проверьте блокировку, Preferences и Local State.") from None
-                if not p["github_template"] and self.receiver and p["engine"] in AUTO_ENGINES:
+                if self.receiver and p["engine"] in AUTO_ENGINES:
                     link_info = c.execute("SELECT disabled,reload FROM readings WHERE uid=?", (p["id"],)).fetchone()
                     if not link_info or not link_info["disabled"]:
                         addon_dir = usage.prepare(self, c, p["id"], bool(link_info and link_info["reload"]))
@@ -625,11 +626,8 @@ class Profiles:
         tags = profile_tags(data["tags"]) if "tags" in data else None
         if account_template_id and template_id:
             raise Problem("Выберите один шаблон.")
-        chatgpt = vault.normalize_site(site) == "chatgpt.com"
-        home = TEMPLATE_HOME if account_template_id else start_page(field(data, "home", 2048))
-        # @full-only
-        home = home or (CHATGPT_LOGIN if chatgpt else "https://chatgpt.com/")
-        # @end-full
+        home = DEFAULT_HOME if account_template_id else start_page(field(data, "home", 2048))
+        home = home or DEFAULT_HOME
         if data.get("copy_session"):
             raise Problem("Шаблон передаёт только закладки.")
 

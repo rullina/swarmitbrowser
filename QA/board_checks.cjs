@@ -13,6 +13,8 @@ async function run(browser) {
   fs.mkdirSync(output, {recursive:true});
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/')
+      return route.fulfill({contentType:'text/html',body:'<main>Атлас Live</main>'});
     const name = url.pathname.slice(1);
     if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','logo.svg'].includes(name))
       return route.abort();
@@ -42,6 +44,31 @@ async function run(browser) {
   assert.equal(await page.locator('.chip').count(),4);
   assert.match(await page.locator('.chip').last().textContent(),/Браузер/);
   const last = type=>page.evaluate(type=>window.requests.findLast(m=>m.type===type),type);
+  await page.hover('#atlasTab');
+  await page.waitForSelector('#atlasDrawer[open]');
+  assert.equal((await last('layout')).views.length,0);
+  await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();
+  await send({type:'shortcut',text:'Escape'});
+  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
+  assert.equal((await last('layout')).views.length,6);
+  await page.click('#boardKeys');
+  await page.getByLabel('Атлас Live',{exact:true}).selectOption('F7');
+  await page.click('#closeKeys');
+  await page.keyboard.press('F7');
+  await page.waitForSelector('#atlasDrawer[open]');
+  await page.click('#closeAtlas');
+  const loginPage={type:'page',id:'0',epoch:3,secure:true,url:'https://auth.openai.com/log-in',
+    entries:[{login:'selected',password:true,id:100,totp:true}]};
+  await send(loginPage);
+  assert.equal((await last('showTotp')).account,100);
+  await send({type:'totp',id:'0',account:100,epoch:3,value:'123456',expires:Math.floor(Date.now()/1000)+25});
+  const otp=page.locator('article').first().locator('[data-action=totp]');
+  assert.match(await otp.textContent(),/123456/);
+  await otp.click();
+  assert.equal((await last('totp')).account,100);
+  await send({...loginPage,url:'https://chatgpt.com/',epoch:4,entries:[{login:'selected',id:100,password:true}]});
+  assert.ok(await otp.isHidden());
+  assert.doesNotMatch(await otp.textContent(),/123456/);
   for (const [width,height] of [[2560,1440],[2048,1152],[1706,960],[1920,1080],[1536,864],[1280,720]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

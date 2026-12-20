@@ -93,8 +93,12 @@ namespace SwarmIt {
 
 #if BROWSER_ONLY
                     await WaitForShell(window, "!document.querySelector('#queue,#agents,#bridgeToggle,.pick,.codex,#relayPanel')");
+                    bool chatHome=false;
+                    firstView.CoreWebView2.NavigationStarting+=(s,e)=>{
+                        if(e.Uri=="https://chatgpt.com/"){chatHome=true;e.Cancel=true;}
+                    };
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=home]').click()");
-                    await WaitFor(() => firstView.CoreWebView2.Source == "about:blank", "Expected an empty home page.");
+                    await WaitFor(() => chatHome, "Expected ChatGPT home.");
 #else
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=summary]').click()");
                     await WaitFor(() => !first.Frame.Visible && !second.Frame.Visible, "Queue did not cover both WebViews.");

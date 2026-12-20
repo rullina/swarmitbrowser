@@ -50,7 +50,7 @@ class MultiChecks(unittest.TestCase):
         roster = store.browser_request({"action": "roster"})
         self.assertNotIn("outstanding", roster)
         self.assertEqual([(p["id"], p["home"]) for p in roster["profiles"]],
-                         list(zip(self.ids, ("", "https://example.test/"))))
+                         list(zip(self.ids, ("https://chatgpt.com/", "https://example.test/"))))
         self.assertFalse(store.listing()["compact"])
         for i, uid in enumerate(self.ids, 1):
             self.assertEqual(store.browser_request(dict(action="route", profile_id=uid)),
@@ -67,7 +67,6 @@ class MultiChecks(unittest.TestCase):
             manifest = json.loads((addon / "manifest.json").read_text(encoding="utf-8"))
             scripts = {js for entry in manifest["content_scripts"] for js in entry["js"]}
             self.assertIn("site_credentials.js", scripts)
-            self.assertIn("login_totp.js", scripts)
             self.assertTrue({"watch.js", "parse.js", "chat_status.js", "prompts.js"}.isdisjoint(
                 p.name for p in addon.iterdir()))
             for name in scripts | set(polka.usage.EXT_ASSETS):

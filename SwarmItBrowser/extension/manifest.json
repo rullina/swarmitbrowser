@@ -70,16 +70,6 @@
         "identity.js",
         "badge.js"
       ]
-    },
-    {
-      "matches": [
-        "https://chatgpt.com/*",
-        "https://auth.openai.com/*"
-      ],
-      "run_at": "document_idle",
-      "js": [
-        "login_totp.js"
-      ]
     }
   ],
   "minimum_chrome_version": "116"

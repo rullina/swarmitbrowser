@@ -226,6 +226,31 @@ function highlight(id) {
   for (const card of main.children) card.classList.toggle('active',card.dataset.id===id);
   for (const item of document.querySelectorAll('.person')) item.setAttribute('aria-current',item.dataset.id===id);
 }
+const otpStates = new Map();
+function updateOtp(id) {
+  const card = cards.get(id);
+  const page = pages.get(id);
+  const account = Number(card.querySelector('select').value);
+  const row = card.querySelector('.otp-row');
+  const allowed = card.isConnected && !document.hidden && !$('dialog[open]') && page?.secure &&
+    page.entries?.some(entry => entry.id === account && entry.totp);
+  row.hidden = !allowed;
+  const button = row.firstElementChild;
+  if (!allowed) { otpStates.delete(id); button.textContent = '2FA'; return; }
+  let state = otpStates.get(id);
+  if (!state || state.account !== account || state.epoch !== page.epoch) {
+    state = {account,epoch:page.epoch,next:0,expires:0};
+    otpStates.set(id,state);
+  }
+  const now = Date.now(), seconds = Math.ceil((state.expires*1000-now)/1000);
+  button.textContent = seconds > 0 ? '2FA · '+state.code+' · '+seconds+' с' : '2FA · обновление…';
+  if (seconds <= 0 && now >= state.next) {
+    state.next = now + 5000;
+    send({type:'showTotp',id,account,epoch:page.epoch});
+  }
+}
+setInterval(()=>{for (const id of cards.keys()) updateOtp(id);},500);
+document.addEventListener('visibilitychange',()=>{for (const id of cards.keys()) updateOtp(id);});
 function verificationHelp(path) {
   if (/^\/(u\/)?email-verification(\/|$)/i.test(path))
     return 'Код из письма · проверьте почту этого аккаунта';
@@ -279,7 +304,8 @@ function updateCard(id) {
   pick.dataset.epoch = String(page.epoch);
   // @end-full
   const verification = find('.verification');
-  const help = auth ? verificationHelp(url.pathname) : '';
+  updateOtp(id);
+  const help = auth && !accounts[select.selectedIndex]?.totp ? verificationHelp(url.pathname) : '';
   if (verification.textContent!==help) verification.textContent = help;
   verification.hidden = !help;
   button('add').replaceChildren(icon('plus'),accounts.length?'':'Логин и пароль');
@@ -375,13 +401,86 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
   size=+b.dataset.size;expanded=false;save();render();
 };
 document.addEventListener('keydown',e=>{
+  if ($('dialog[open]')) return;
   // @full-only
-  if ($('dialog[open]') || e.target.closest('#relayPanel')) return;
+  if (e.target.closest('#relayPanel')) return;
   if (e.key==='Escape'&&!$('#selection').hidden) {resetPages();return;}
   // @end-full
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
   if (e.ctrlKey&&e.key.toLowerCase()==='l') {e.preventDefault();cards.get(active)?.querySelector('.address').focus();}
   if (e.key==='F2') cards.get(active)?.querySelector('.name').click();
+});
+const atlasUrl = 'https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first';
+const atlasDrawer = $('#atlasDrawer'), keyDialog = $('#keyDialog');
+const keyActions = {atlas:'Атлас Live',sidebar:'Список профилей',prev:'Предыдущая страница',next:'Следующая страница'};
+const keyOptions = ['', 'F6','F7','F8','F9','F10', ...Array.from({length:9},(_,i)=>'Ctrl+Shift+'+(i+1))];
+let shortcuts = {atlas:'F8',sidebar:'F9',prev:'',next:''};
+try {
+  const stored = JSON.parse(localStorage.getItem('boardShortcuts'));
+  for (const action of Object.keys(keyActions)) if (keyOptions.includes(stored?.[action])) shortcuts[action]=stored[action];
+} catch {}
+function syncKeys() {
+  send({type:'shortcuts',keys:Object.values(shortcuts).filter(Boolean),drawer:atlasDrawer.open});
+  $('#atlasTab').title = 'Открыть Атлас Live' + (shortcuts.atlas ? ' · '+shortcuts.atlas : '');
+}
+function openAtlas() {
+  if ($('dialog[open]')) return;
+  atlasDrawer.showModal();
+  layout();
+  atlasDrawer.querySelector('iframe').src = atlasUrl;
+  syncKeys();
+}
+function boardShortcut(key) {
+  if (atlasDrawer.open) {
+    if (key==='Escape'||key===shortcuts.atlas) atlasDrawer.close();
+    return;
+  }
+  if ($('dialog[open]')) return;
+  const action = Object.keys(shortcuts).find(a=>shortcuts[a]===key);
+  if (action==='atlas') openAtlas();
+  else if (action) $('#'+action).click();
+}
+let atlasHover;
+$('#atlasTab').onpointerenter = e=>{
+  if (e.pointerType==='mouse') atlasHover=setTimeout(openAtlas,350);
+};
+$('#atlasTab').onpointerleave = ()=>clearTimeout(atlasHover);
+$('#atlasTab').onclick = openAtlas;
+$('#reloadAtlas').onclick = ()=>{atlasDrawer.querySelector('iframe').src=atlasUrl;};
+$('#closeAtlas').onclick = ()=>atlasDrawer.close();
+atlasDrawer.onclose = ()=>{
+  atlasDrawer.querySelector('iframe').removeAttribute('src');
+  syncKeys(); layout(); $('#atlasTab').focus();
+};
+$('#boardKeys').onclick = ()=>{
+  const choices = $('#keyChoices');
+  choices.replaceChildren();
+  for (const [action,title] of Object.entries(keyActions)) {
+    const label=document.createElement('label'), select=document.createElement('select');
+    label.textContent=title;
+    select.setAttribute("aria-label",title);
+    select.replaceChildren(...keyOptions.map(key=>new Option(key || 'Без клавиши',key)));
+    select.value=shortcuts[action];
+    select.onchange=()=>{
+      const conflict=Object.keys(shortcuts).find(other=>other!==action && select.value && shortcuts[other]===select.value);
+      if (conflict) {select.value=shortcuts[action];select.setCustomValidity('Клавиша уже назначена');select.reportValidity();select.setCustomValidity('');return;}
+      shortcuts[action]=select.value;
+      try {localStorage.setItem('boardShortcuts',JSON.stringify(shortcuts));} catch {notice('Не удалось сохранить клавиши');}
+      syncKeys();
+    };
+    label.append(select);choices.append(label);
+  }
+  keyDialog.showModal();layout();
+};
+$('#closeKeys').onclick=()=>keyDialog.close();
+keyDialog.onclose=()=>{layout();$('#boardKeys').focus();};
+document.addEventListener('keydown',event=>{
+  if(event.repeat || event.altKey || event.metaKey) return;
+  const key=event.ctrlKey && event.shiftKey ? 'Ctrl+Shift+'+event.code.replace('Digit','') :
+    !event.ctrlKey && !event.shiftKey ? event.key : '';
+  if (key && Object.values(shortcuts).includes(key) && !keyDialog.open) {
+    event.preventDefault();boardShortcut(key);
+  }
 });
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
@@ -390,6 +489,16 @@ bridge.addEventListener('message',({data})=>{
   if (data.type==='summary') return receivePages(data);
   if (data.type==='jobs'||data.type==='jobsError') return showJobs(data);
   // @end-full
+  if (data.type==='totp') {
+    const state = otpStates.get(data.id);
+    if (state && state.account === data.account && state.epoch === data.epoch &&
+        /^\d{6}$/.test(data.value) && data.expires*1000 > Date.now()) {
+      Object.assign(state,{code:data.value,expires:data.expires,next:0});
+      updateOtp(data.id);
+    }
+    return;
+  }
+  if (data.type==='shortcut') { boardShortcut(data.text); return; }
   if (data.type==='notice') return notice(data.text);
   if (data.type==='focus') return highlight(data.id);
   if (data.type==='page' && roster.has(data.id)) {
@@ -414,6 +523,7 @@ bridge.addEventListener('message',({data})=>{
     viewSizes.unobserve(cards.get(id).querySelector('.view'));
     pages.delete(id);
     cards.delete(id);
+    otpStates.delete(id);
   }
   order = [...new Set([...order.filter(id=>roster.has(id)),...roster.keys()])];
   render();
@@ -608,3 +718,4 @@ $('#enqueue').onclick = ()=>{
 const relay = setupRelay({$,main,pages,roster,send,layout});
 // @end-full
 send({type:'ready'});
+syncKeys();

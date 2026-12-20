@@ -154,7 +154,7 @@ const testScript=String.raw`
  nodes.accountTemplateChoice.value=template.id;
  nodes.applyAccountTemplate.onclick();
  assert.equal(nodes.profileAccountTemplateId.value,template.id);
- assert.equal(nodes.home.value,'https://chatgpt.com/auth/login');
+ assert.equal(nodes.home.value,'https://chatgpt.com/');
  nodes.editor.close();
  nodes.bulkAccountTemplate.onclick();assert(nodes.accountTemplatePicker.open);
  nodes.accountTemplateChoice.value=template.id;

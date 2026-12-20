@@ -44,7 +44,8 @@
       if (records.some(r=>!(r.target.parentElement?.closest('main,article,[data-message-author-role]')) || dashboard())) schedule();
     });
     observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,
-      attributes:true,attributeFilter:['aria-label','hidden','aria-hidden','aria-valuenow']});
+      attributes:true,attributeFilter:['aria-label','aria-description','aria-expanded','aria-controls',
+        'inert','hidden','aria-hidden','aria-valuenow']});
     chrome.runtime.onMessage.addListener(message=>{
       if (message?.type==='swarm_read_quota') observe(true);
     });

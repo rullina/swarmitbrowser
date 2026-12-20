@@ -395,12 +395,14 @@ class DeskTab {
     public DateTime NextLimitCheck=DateTime.MaxValue, LastLimitSent;
     public string LastLimit;
     public bool Checking;
+    public int Quiet;
+    public string Signal="open", Conversation;
 #endif
     public DeskSurface Current { get { return Popup??Main; } }
 }
 #if !BROWSER_ONLY
 public class WebSample {
-    public string status;
+    public string status, activity;
     public DeskLimitWindow @short, week;
 }
 public class RelayResult {
@@ -531,7 +533,8 @@ class BrowserWindow:Form {
         if(File.Exists(parsePath))
             usageScript="(()=>{if(location.origin!=='https://chatgpt.com')return null;\n"+
                 File.ReadAllText(parsePath,Encoding.UTF8)+
-                "\nreturn readWebQuota();})()";
+                "\nconst sample=readWebQuota();sample.activity="+
+                File.ReadAllText(Path.Combine(Desk.UI,"observe.js"),Encoding.UTF8)+";return sample;})()";
 #endif
         Text="SWARM IT  ·  Доска";
         ControlBox=false;
@@ -1336,7 +1339,22 @@ class BrowserWindow:Form {
                 }
             }
             if(!IsLive(tab)||page!=tab.Main||navigation!=page.Navigation||source!=core.Source||page.Loading)return;
-            var payload=new{action="web_limits",profile_id=tab.Profile.id,sample=new{
+            var conversation=url==null?null:url.GetLeftPart(UriPartial.Path);
+            if(tab.Conversation!=conversation){
+                tab.Signal="open";tab.Quiet=0;tab.Conversation=conversation;
+            }
+            var state=sample.status=="login"?"login":sample.activity;
+            if(state=="generating"||state=="limit"||state=="login"){
+                tab.Quiet=0;tab.Signal=state;
+            }else if(state=="idle"){
+                if(tab.Signal=="generating"){
+                    if(++tab.Quiet>=2)tab.Signal="done";
+                }else if(tab.Signal!="done"||tab.Frame.ContainsFocus)tab.Signal="idle";
+            }else{
+                tab.Quiet=0;
+                if(tab.Signal!="generating")tab.Signal="open";
+            }
+            var payload=new{action="web_limits",profile_id=tab.Profile.id,activity=tab.Signal,sample=new{
                 sample.status,
                 @short=WindowValues(sample.@short),week=WindowValues(sample.week)}};
             var tag=Desk.Encode(payload);
@@ -1346,7 +1364,7 @@ class BrowserWindow:Form {
         }catch(Exception){tab.LastLimit=null;}
         finally{
             tab.Checking=false;
-            tab.NextLimitCheck=DateTime.UtcNow.AddSeconds(tab.Frame.Visible?5:40);
+            tab.NextLimitCheck=DateTime.UtcNow.AddSeconds(tab.Signal=="generating"?2:tab.Frame.Visible?5:25);
         }
     }
     static object WindowValues(DeskLimitWindow value){

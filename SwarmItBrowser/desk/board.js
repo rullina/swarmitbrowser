@@ -228,6 +228,7 @@ function quotaState(profile) {
 }
 function activity(profile) {
   const page = pages.get(profile.id);
+  if (profile.state && profile.state!=='idle') return profile.state;
   return profile.running ? profile.state || 'browser' :
     page?.error ? 'error' : page?.loading ? 'loading' : page ? 'open' : 'waiting';
 }

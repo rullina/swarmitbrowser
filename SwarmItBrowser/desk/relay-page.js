@@ -10,7 +10,7 @@ function relayPage({url,op,text,previous}) {
   if (any('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true],input[type=password],input[autocomplete~=one-time-code]'))
     return error('Разберите открытое окно или запрос входа и повторите действие.');
   const input = document.querySelector('#prompt-textarea');
-  const busy = any('[data-testid=stop-button],[data-testid=stop-generating-button],button[aria-label*="Stop generating" i],button[aria-label*="Остановить ответ" i],.result-streaming');
+  const busy = any('[data-testid=stop-button],[data-testid=stop-generating-button],button[aria-label*="Stop generating" i],button[aria-label*="Остановить ответ" i],button[data-composer-primary-action]:is([aria-label="Stop" i],[aria-label="Остановить"],[aria-label="Стоп"]),.result-streaming');
   if (busy) return ['watch','question'].includes(op)?{state:'generating'}:error('Дождитесь окончания ответа.');
   if (!visible(input) || !(input.isContentEditable || input instanceof HTMLTextAreaElement) ||
       input.disabled || input.readOnly || input.getAttribute('aria-disabled')==='true')

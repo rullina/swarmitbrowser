@@ -77,11 +77,42 @@ function webQuotaText(raw, now = Date.now()) {
 function readWebQuota() {
   if (location.origin!=='https://chatgpt.com' || /^\/(?:codex(?:\/|$)|settings\/usage)/.test(location.pathname))
     return {status:'unavailable'};
-  const visible = node => node && !node.closest('[hidden],[aria-hidden="true"]') &&
-    node.getClientRects().length && getComputedStyle(node).visibility==='visible';
+  const visible = node => {
+    if (!node || node.closest('[hidden],[inert],[aria-hidden="true"]') ||
+        node.checkVisibility && !node.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false;
+    const box=node.getBoundingClientRect();
+    return box.width>0 && box.height>0 && getComputedStyle(node).visibility==='visible';
+  };
   if (/^\/auth\/(?:login|logout)/.test(location.pathname) ||
       visible(document.querySelector('[data-testid="login-button"],a[href="/auth/login"]'))) return {status:'login'};
-  const selector = 'aside,nav,[role="navigation"],[data-testid*="sidebar" i],#stage-slideover-sidebar';
+  const selector = '#app-shell-sidebar,aside,nav,[role="navigation"],[data-testid*="sidebar" i],#stage-slideover-sidebar';
+  const exclude = 'main,article,[role="main"],[data-message-author-role],[contenteditable],a[href*="/c/"]';
+  // The collapsed rail can hold a second, stale Usage trigger. Follow only
+  // a visible button and its own labelled popup, including React portals.
+  const triggers = document.querySelectorAll('button[aria-description],[role="button"][aria-description],button[aria-controls][aria-haspopup="menu"]');
+  const found = [];
+  for (const button of triggers) {
+    if (!visible(button) || !button.closest(selector) || button.closest(exclude)) continue;
+    const desc=button.getAttribute('aria-description')||'';
+    const label=button.getAttribute('aria-label')||'';
+    if (/codex|code review|ревью/i.test(label) || desc.length>480) continue;
+    let values=webQuotaText(desc);
+    if (button.getAttribute('aria-expanded')==='true') {
+      const menu=document.getElementById(button.getAttribute('aria-controls'));
+      if (menu && visible(menu) && menu.getAttribute('role')==='menu' && button.id &&
+          menu.getAttribute('aria-labelledby')===button.id && !menu.closest(exclude)) {
+        const lines=[...menu.querySelectorAll('[role="menuitem"]')].filter(visible)
+          .map(row=>row.innerText.trim()).filter(t=>t.length<=180 && /[%％]/.test(t));
+        const open=webQuotaText(lines.join('\n'));
+        if (open.short || open.week) values=open;
+      }
+    }
+    if (values.short||values.week) found.push(values);
+  }
+  if (found.length) {
+    if (found.some(item=>JSON.stringify(item)!==JSON.stringify(found[0]))) return {status:'error'};
+    return {status:'current',...found[0]};
+  }
   const specific = '[data-testid*="usage" i],[data-testid*="limit" i],[aria-label*="limit" i],[aria-label*="лимит" i],footer';
   const matches = new Set(document.querySelectorAll(specific));
   for (const root of document.querySelectorAll(selector)) {
@@ -90,7 +121,7 @@ function readWebQuota() {
   }
   const out={}, ambiguous=new Set();
   for (const node of matches) {
-    if (node.closest('main,article,[role="main"],[data-message-author-role],[contenteditable],a[href*="/c/"]') ||
+    if (node.closest(exclude) ||
         node.querySelector('article,[data-message-author-role],a[href*="/c/"]') || !visible(node)) continue;
     if (!node.closest(selector) && !node.matches(specific)) continue;
     let text = (node.innerText||'').trim();

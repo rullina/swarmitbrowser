@@ -59,7 +59,7 @@ namespace SwarmIt {
             var root = AppDomain.CurrentDomain.BaseDirectory;
             CheckRecentDownloads(root);
             var exited = new TaskCompletionSource<bool>[2];
-            using (var window = new BrowserWindow(broker, Path.Combine(root, "sessions"), Path.Combine(root, "absent.js"))) {
+            using (var window = new BrowserWindow(broker, Path.Combine(root, "sessions"), Path.Combine(root, "parse.js"))) {
                 window.Show(owner);
                 try {
                     await WaitFor(() => window.Profiles.Count == 2, "Roster did not open.");
@@ -220,10 +220,11 @@ namespace SwarmIt {
         // A local virtual host on both isolated test profiles, never a live chat session.
         static async Task CheckRelay(BrowserWindow window,DeskTab first,DeskTab second,string root) {
             var dir=Directory.CreateDirectory(Path.Combine(root,"c"));
-            var markup="<!doctype html><main><div data-message-author-role='user' data-message-id='old'>q</div>"+
+            var markup="<!doctype html><aside><button aria-label='Usage' aria-description='5-hour usage: 11% left. Weekly usage: 82% left'></button></aside>"+
+                "<main><div data-message-author-role='user' data-message-id='old'>q</div>"+
                 "<div data-message-author-role='assistant' data-message-id='answer'>Fixture task</div></main>"+
                 "<textarea id='prompt-textarea'></textarea><button data-testid='send-button'>Send</button>"+
-                "<script>document.querySelector('button').onclick=()=>{const field=document.querySelector('textarea');"+
+                "<script>document.querySelector('[data-testid=send-button]').onclick=()=>{const field=document.querySelector('textarea');"+
                 "const add=(role,text)=>{let node=document.createElement('div');node.dataset.messageAuthorRole=role;"+
                 "node.dataset.messageId='new-'+role;node.innerText=text;document.querySelector('main').append(node)};"+
                 "add('user',field.value);field.value='';add('assistant','Fixture result')};</script>";

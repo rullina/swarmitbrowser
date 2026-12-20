@@ -303,6 +303,7 @@ class Profiles:
         self.extension_health = {}
         self.contact_lock = threading.Lock()
         self.chats = ChatState()
+        self.board_chats = ChatState()
         self.layouts = Workspaces(self, field, Problem)
         self.book = proxy_book.ProxyBook(self, proxy_address, field, Problem)
         # @full-only
@@ -383,7 +384,15 @@ class Profiles:
         with self.tx(write=False) as c:
             rows = c.execute("SELECT id,pid FROM profiles WHERE archived=0").fetchall()
         alive = {p["id"] for p in rows if self.alive(p["pid"])}
-        return self.chats.snapshot(alive)
+        return self.chat_snapshot(alive)
+
+    def chat_snapshot(self, alive):
+        result = self.chats.snapshot(alive)
+        if self.groups_process and self.groups_process.poll() is None:
+            for uid, state in self.board_chats.snapshot(set()).items():
+                if uid not in alive:
+                    result[uid] = state
+        return result
 
     def listing(self):
         profiles = []
@@ -405,7 +414,7 @@ class Profiles:
             for p in rows_raw:
                 if self.alive(p["pid"]):
                     alive_ids.add(p["id"])
-            live_chats = self.chats.snapshot(alive_ids)
+            live_chats = self.chat_snapshot(alive_ids)
             for p in rows_raw:
                 item = dict(p)
                 item.pop("namekey")
@@ -929,6 +938,7 @@ class Profiles:
                 self.agent_enabled = False
             # @end-full
             process = rooms.launch(self, Problem, proxy_address, **options)
+            self.board_chats = ChatState()
             self.groups_process = process
             threading.Thread(target=process.wait, daemon=True).start()
         return {}
@@ -993,13 +1003,13 @@ class Profiles:
                 limits = monitor.snapshots(c)
                 # @end-full
             running = {r["id"] for r in rows if self.alive(r["pid"])}
-            status = self.chats.snapshot(running)
+            status = self.chat_snapshot(running)
             profiles = []
             for row in rows:
                 item = dict(row)
                 del item["pid"]
                 item["running"] = row["id"] in running
-                item["state"] = status.get(row["id"], {}).get("state") if item["running"] else None
+                item["state"] = status.get(row["id"], {}).get("state")
                 # @full-only
                 item["limits"] = self.limits(limits, item, readings.get(row["id"], {}))
                 # @end-full
@@ -1029,7 +1039,11 @@ class Profiles:
                 return {"proxy": self.book.route(c, profile["proxy"])}
             # @full-only
             if action == "web_limits":
+                activity = data.get("activity", "open")
+                if activity not in ("open","generating","done","idle","login","limit"):
+                    raise ValueError()
                 monitor.observe(c, uid, "webview", data.get("sample"))
+                self.board_chats.update(uid, 0, "closed" if activity == "open" else activity)
                 if not self.alive(profile["pid"]):
                     with self.contact_lock:
                         self.refresh_requests.pop(uid, None)

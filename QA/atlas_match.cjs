@@ -76,9 +76,16 @@ async function shells(browser, snapshots) {
     await set(second+card);
     assert.deepEqual(await read(), [...jobs].reverse());
     const faces = [{name:'Гуслик 2',node:'hz-m2',photo:'data:image/png;base64,ABCD'}];
+    // An unpinned chat was unique during the host's first read. By the
+    // picture pass a second task for the same callsign has appeared.
+    const expected = jobs.map(({node,name})=>({node,name}));
+    const changed = await read({faces,expected:expected.slice(0,1)});
+    assert.equal(changed.length,2);
+    assert.equal(await page.locator('img').count(),0,'stale portrait after assignment change');
     await page.focus('#live-job-hz-m2');
-    await read({faces});
-    await read({faces});
+    // The same two cards in a different order still allow an explicit pin.
+    await read({faces,expected});
+    await read({faces,expected});
     assert.equal(await page.locator('img').count(),1);
     assert.equal(await page.locator('#live-job-hz-m2:focus img').count(),1);
     await page.locator('#live-job-hz-m2').evaluate(el=>el.toggleAttribute('data-waiting',true));
@@ -86,7 +93,8 @@ async function shells(browser, snapshots) {
     assert.equal(updated.waiting,true);
     assert.equal(updated.status,'Результат передан');
     await page.locator('#live-job-hz-m2 strong').evaluate(el=>el.textContent='Другой · Issue #350 · PR #351');
-    await read({faces});
+    const reassigned=await read({faces,expected});
+    assert.equal(reassigned.find(j=>j.node==='hz-m2').name,'Другой');
     assert.equal(await page.locator('img').count(),0);
     await set(card.replace('Гуслик 2','Тони · инженер'));
     assert.equal((await read())[0].name,'Тони · инженер');

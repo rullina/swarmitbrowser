@@ -51,8 +51,14 @@
     if(old&&!decorated)old.remove();
     jobs.push({name,status,node,waiting:card.hasAttribute('data-waiting'),decorated});
   }
-  const faces=legacy?request:request?.faces;
+  let faces=legacy?request:request?.faces;
   if(!faces)return jobs;
+  // The dock may have changed while WebView2 was waiting for the local match.
+  // Clear old pictures and return the new snapshot instead of applying stale choices.
+  if(request.expected){
+    const expected=new Map(request.expected.map(j=>[j.node,j.name]));
+    if(expected.size!==jobs.length||jobs.some(j=>expected.get(j.node)!==j.name))faces=[];
+  }
   const fold=s=>s.trim().replace(/\s+/g,' ').toLowerCase().replace(/ё/g,'е');
   for(const job of jobs){
     const {name,node}=job;

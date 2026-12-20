@@ -72,6 +72,11 @@ static class AtlasChecks {
             Expect("one",new[]{b,a},a);
             Expect("one",new[]{a,b},a);
         }
+        foreach(var invalid in new[]{"#350","issue 350","https://example.invalid/350",new string('x',73)}){
+            // Clean normalizes saved seats before the matcher sees the pin.
+            Seat.node=AtlasMatch.Node(invalid);
+            Expect("unknown",new[]{a});
+        }
         Seat.node="issue-350";
         Expect("none",new[]{a,b});
         Seat.node="pr-351";

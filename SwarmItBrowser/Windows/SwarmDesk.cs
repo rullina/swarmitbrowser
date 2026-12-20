@@ -49,10 +49,14 @@ class AtlasHint {
     public bool? waiting;
 }
 static class AtlasMatch {
+    // An empty pin allows lookup by name. Keep an invalid saved pin distinct
+    // across layout saves, without forwarding arbitrary input to either page.
+    const string InvalidNode="?";
     public static string Node(string value){
-        var key=(value??"").Trim();
+        if(String.IsNullOrWhiteSpace(value))return "";
+        var key=value.Trim();
         if(Regex.IsMatch(key,@"^[mMмМ][0-4]\z"))return "hz-m"+key[1];
-        return Regex.IsMatch(key,@"^[A-Za-z0-9_-]{1,72}\z")?key.ToLowerInvariant():"";
+        return Regex.IsMatch(key,@"^[A-Za-z0-9_-]{1,72}\z")?key.ToLowerInvariant():InvalidNode;
     }
     public static bool Complete(Job[] jobs){
         var ids=new HashSet<string>();
@@ -68,7 +72,7 @@ static class AtlasMatch {
     public static Job Resolve(Job[] jobs,Seat seat,Entry person,AtlasHint hint){
         if(jobs==null||String.IsNullOrWhiteSpace(person.character))return null;
         var pin=Node(seat.node);
-        if(pin==""&&!String.IsNullOrEmpty(seat.node))return null;
+        if(pin==InvalidNode)return null;
         var scoped=jobs.Where(j=>pin==""||j.node==pin);
         var name=person.character.Normalize();
         var exact=scoped.Where(j=>j.name.Normalize()==name).ToArray();
@@ -456,29 +460,46 @@ static class Desk {
         var jobs=Decode<Job[]>(result);
         return AtlasMatch.Complete(jobs)?jobs:null;
     }
+    static object PictureRequest(Job[] jobs){
+        var faces=new List<object>();
+        int decorated=0;
+        foreach(var seat in plan.profiles){
+            if(!images[seat.id].StartsWith("data:image/png;base64,",StringComparison.Ordinal))continue;
+            var job=AtlasMatch.Resolve(jobs,seat,roster[seat.id],new AtlasHint());
+            if(job==null)continue;
+            if(job.decorated)decorated++;
+            faces.Add(new{job.name,job.node,photo=job.decorated?null:images[seat.id]});
+        }
+        if(faces.Count==decorated&&jobs.Count(j=>j.decorated)==decorated)return null;
+        // Only public identifiers from this page and missing pictures leave the host.
+        return new{faces=faces,expected=jobs.Select(j=>new{j.node,j.name}).ToArray()};
+    }
     static async Task ReadAtlas(Pane p) {
         if(!AtlasVisible(p))return;
         int epoch=atlasEpoch;
         var started=DateTime.UtcNow;
-        var result=await p.View.ExecuteScriptAsync(atlas+"(null)");
-        if(epoch!=atlasEpoch)return;
-        var jobs=DecodeAtlas(result);
-        var now=DateTime.UtcNow;
-        if(!AtlasVisible(p)||jobs==null||(now-started).TotalSeconds>10){
-            ForgetAtlas();return;
+        string request="null";
+        for(int pass=0;pass<2;pass++){
+            var result=await p.View.ExecuteScriptAsync(atlas+"("+request+")");
+            if(epoch!=atlasEpoch)return;
+            var jobs=DecodeAtlas(result);
+            var now=DateTime.UtcNow;
+            if(!AtlasVisible(p)||jobs==null||(now-started).TotalSeconds>10){
+                ForgetAtlas();return;
+            }
+            if(pass==0){
+                var pictures=PictureRequest(jobs);
+                if(pictures!=null){
+                    request=Encode(pictures);
+                    continue;
+                }
+            }
+            // Publish once, using the last DOM read even if only waiting changed.
+            atlasDeadline=now.AddSeconds(12);
+            foreach(var seat in plan.profiles)
+                panels[seat.id].Observe(jobs,seat,roster[seat.id],now,Broadcast);
+            return;
         }
-        atlasDeadline=now.AddSeconds(12);
-        var faces=new List<object>();
-        int decorated=0;
-        foreach(var seat in plan.profiles){
-            var job=panels[seat.id].Observe(jobs,seat,roster[seat.id],now,Broadcast);
-            if(job==null||!images[seat.id].StartsWith("data:image/png;base64,",StringComparison.Ordinal))continue;
-            if(job.decorated)decorated++;
-            faces.Add(new{job.name,job.node,photo=job.decorated?null:images[seat.id]});
-        }
-        // Send only the public card keys and missing pictures, never the roster.
-        if((faces.Count!=decorated||jobs.Count(j=>j.decorated)!=decorated)&&AtlasVisible(p))
-            await p.View.ExecuteScriptAsync(atlas+"("+Encode(new{faces=faces})+")");
     }
     static async void Poll(Pane p){
         if(p.View==null||p.Polling||p.View.IsDisposed||p.View.CoreWebView2==null||Exiting)return;

@@ -3,7 +3,6 @@ import os,sys
 base=Path(__file__).resolve().parents[1]
 os.chdir(base/'SwarmItBrowser')
 sys.path.insert(0,str(base/'SwarmItBrowser'))
-from pathlib import Path
 import base64,json,characters
 d=Path("desk")
 url=lambda f:"data:image/png;base64,"+base64.b64encode(f.read_bytes()).decode()
@@ -24,10 +23,10 @@ for i,num in enumerate(order):
     role,q,reply,hint,state,node=items[i%8]
     if i>=8:role=['Координатор','Прототип','Ревью','Звук','Релиз','Сборка','Сюжет','Данные'][i-8]
     data.append(dict(id='chat-'+str(num),character=nick,name=label,photo=url(Path("ui/avatars")/('64px' if num<14 else 'large')/(face+'.png')),group=int(i>=8),role=role,open=(i<6 or 8<=i<11),started=i not in (7,14,15),service='ChatGPT',node=node,state=state,question=q,answer=reply,hint=hint))
-h=(d/'desk.html').read_text().replace('href="desk.css">','href="desk.css">')
-h=h.replace('<link rel="stylesheet" href="desk.css">','<style>'+(d/'desk.css').read_text()+'</style>')
+h=(d/'desk.html').read_text(encoding='utf-8')
+h=h.replace('<link rel="stylesheet" href="desk.css">','<style>'+(d/'desk.css').read_text(encoding='utf-8')+'</style>')
 h=h.replace('src="logo.svg"', 'src="data:image/svg+xml;base64,'+base64.b64encode(Path('ui/logo.svg').read_bytes()).decode()+'"')
-h=h.replace('<script src="prompts.js"></script>', '<script>window.SWARM_DEMO='+json.dumps(data,ensure_ascii=False)+';\n'+(d/'prompts.js').read_text()+'</script>')
-h=h.replace('<script src="slots.js"></script>','<script>'+(d/'slots.js').read_text()+'</script>')
-h=h.replace('<script src="desk.js"></script>','<script>'+(d/'desk.js').read_text()+'</script>')
-out.write_text(h.replace("script-src 'self'","script-src 'unsafe-inline'"))
+h=h.replace('<script src="prompts.js"></script>', '<script>window.SWARM_DEMO='+json.dumps(data,ensure_ascii=False)+';\n'+(d/'prompts.js').read_text(encoding='utf-8')+'</script>')
+h=h.replace('<script src="slots.js"></script>','<script>'+(d/'slots.js').read_text(encoding='utf-8')+'</script>')
+h=h.replace('<script src="desk.js"></script>','<script>'+(d/'desk.js').read_text(encoding='utf-8')+'</script>')
+out.write_text(h.replace("script-src 'self'","script-src 'unsafe-inline'"), encoding='utf-8')

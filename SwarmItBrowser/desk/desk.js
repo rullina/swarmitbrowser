@@ -44,12 +44,25 @@
   modal.addEventListener('close',()=>{lastFocus?.isConnected&&lastFocus.focus({preventScroll:true});layout();});
   const slot=p=>p.place;
   const seat=i=>SwarmSlots.seat(members(),i);
+  // A sync can replace the entire roster while a dialog is still on screen.
+  // Compare the participants, not the global revision (other seats may change).
+  function sameSeat(p){
+    const now=byId(p.id);
+    return now&&now.group===p.group&&now.place===p.place&&now.open===p.open&&now.started===p.started;
+  }
+  function staleSelection(){
+    close();toast('Раскладка изменилась в другой группе. Выберите чат ещё раз.');
+  }
   function choosePlace(p,next,callback){
     show('Группа '+(next+1)+' · заняты все места');
     body.append(el('p','','Кого заменить? Прежний чат останется в списке «＋ Чат» вместе с сессией.'));
     const list=el('div','list');
     for(const other of at(next).filter(q=>q.place).sort((a,b)=>a.place-b.place)){
-      const b=btn('',()=>callback(other.place));b.append(el('kbd','',String(other.place)),face(other),titleOf(other),el('small','',other.role));list.append(b);
+      const b=btn('',()=>{
+        if(!sameSeat(p)||!sameSeat(other))return staleSelection();
+        callback(other.place);
+      });
+      b.append(el('kbd','',String(other.place)),face(other),titleOf(other),el('small','',other.role));list.append(b);
     }
     body.append(list);
   }
@@ -134,30 +147,46 @@
     ['ChatGPT','Claude','Gemini'].forEach(x=>service.append(new Option(x,x)));
     service.value=p.service||'ChatGPT';service.disabled=p.started;
     const label=(title,f)=>{const l=el('label','',title);l.append(f);return l;};
-    const original=p.group;
+    let expected=launch?seat(position)?.id:null;
+    const places=el('select');
+    const conflict=label('Место изменилось. Выберите, куда открыть чат',places);
+    conflict.hidden=true;
+    function pickAgain(){
+      position=0;
+      const choices=Array.from({length:6},(_,i)=>seat(i+1));
+      places.replaceChildren(new Option('Выберите место',''));
+      choices.forEach((other,i)=>places.add(new Option(
+        (i+1)+' · '+(other?'Заменить чат «'+titleOf(other)+'»':'Свободно'),String(i+1))));
+      places.onchange=()=>{
+        position=Number(places.value);
+        expected=choices[position-1]?.id;
+      };
+      conflict.hidden=false;
+      places.focus();
+    }
     function apply(){
       const current=byId(p.id);
-      if(!current||current.group!==original||current.role!==p.role||current.node!==p.node||current.started!==p.started){
+      if(!sameSeat(p)||current.role!==p.role||current.node!==p.node||current.service!==p.service){
         close();toast('Другая группа изменила этот чат. Откройте карточку ещё раз.');return;
       }
+      if(launch&&(!position||seat(position)?.id!==expected))return pickAgain();
       p=current;
+      if(launch&&!SwarmSlots.move(p,members(),g,position))return staleSelection();
       p.role=role.value.trim()||'Исполнитель';p.service=service.value;
       p.node=/^[a-zA-Z0-9_-]+$/.test(node.value)?node.value:'';
       if(launch){
-        if(!SwarmSlots.move(p,members(),g,position||p.place)){
-          close();toast('Место уже занято. Выберите другое.');return;
-        }
         p.open=p.started=true;zoom='';atlas=false;active=p.id;
       }
       commit();
       close();
     }
     const intro=row(face(p,58),el('h2','',titleOf(p)),el('span','',p.name!==titleOf(p)?'· '+p.name:''));
-    body.append(intro,label('Роль в проекте',role),label('Узел Атласа',node),label('Сервис',service),
+    body.append(intro,label('Роль в проекте',role),label('Узел Атласа',node),label('Сервис',service),conflict,
       el('p','','Кнопка с буфером в заголовке копирует текст. Вставить его в чат можно через Ctrl+V.'),
       row(primary(launch?'Открыть чат':'Сохранить',apply)));
     if(!launch)body.append(row(btn('Освободить место',()=>{
       const current=byId(p.id);
+      if(!sameSeat(p))return staleSelection();
       if(current?.group===g){current.open=false;current.place=0;zoom='';commit();}
       close();
     })));
@@ -166,7 +195,10 @@
     show(position?'Добавить чат · место '+position:'Добавить чат');
     const list=el('div','list');
     for (const p of profiles.filter(p=>p.group!==g||!p.open)){
-      const b=btn('',()=>enter(p,true,position));
+      const b=btn('',()=>{
+        if(!sameSeat(p)||(position&&seat(position)))return staleSelection();
+        enter(p,true,position);
+      });
       b.append(face(p),titleOf(p),el('small','',p.group!==g?'Из группы '+(p.group+1):p.place?'Свёрнут · '+p.place:p.started?'Открыть':'Кто я?'));
       list.append(b);
     }

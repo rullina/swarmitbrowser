@@ -3,13 +3,12 @@ import os,sys
 base=Path(__file__).resolve().parents[1]
 os.chdir(base/'SwarmItBrowser')
 sys.path.insert(0,str(base/'SwarmItBrowser'))
-from pathlib import Path
 import json
 import identity, characters, base64
 root=base/'Preview'
-script=Path('ui/ui.js').read_text()
-html=Path('ui/index.html').read_text()
-read=lambda f: Path('ui/'+f).read_text()
+script=Path('ui/ui.js').read_text(encoding='utf-8')
+html=Path('ui/index.html').read_text(encoding='utf-8')
+read=lambda f: Path('ui/'+f).read_text(encoding='utf-8')
 dialog=html[html.index('<dialog id="layoutDialog"'):html.index('<!-- Floating Bulk Action Bar')]
 profiles=[]
 for i, (name,status,f,w,role) in enumerate([

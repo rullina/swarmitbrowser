@@ -1,7 +1,6 @@
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
+const {openLocal}=require('./local_page.cjs');
 const root=path.resolve(__dirname,'..');
-const url=file=>pathToFileURL(path.resolve(root,file)).href;
 const output=file=>path.resolve(__dirname,'output',file);
 require('node:fs').mkdirSync(path.resolve(__dirname,'output'),{recursive:true});
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
@@ -31,7 +30,7 @@ const fs=require('node:fs');
       }
     };
   });
-  await p.goto(url('SwarmItBrowser/desk/desk.html'));
+  await openLocal(p,'desk.html');
   const settled=()=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())))));
   const last=kind=>p.evaluate(kind=>window.log.filter(x=>x.type===kind).at(-1),kind);
   await p.waitForFunction(()=>window.log.some(x=>x.views?.length===6));

@@ -1,7 +1,5 @@
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const root=path.resolve(__dirname,'..');
-const url=file=>pathToFileURL(path.resolve(root,file)).href;
+const {openLocal}=require('./local_page.cjs');
 const output=file=>path.resolve(__dirname,'output',file);
 require('node:fs').mkdirSync(path.resolve(__dirname,'output'),{recursive:true});
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
@@ -14,7 +12,7 @@ try{
  p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
  p.on('pageerror',m=>{errors.push(m.message);console.log(m.message)});
  await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}}));
- await p.goto(url('Preview/SwarmIt-Prototype.html'));
+ await openLocal(p,'SwarmIt-Prototype.html');
  const click=s=>p.locator(s).first().click(), n=()=>p.locator('article').count();
  assert.equal(await n(),6);await p.screenshot({path:output('SwarmIt-Workspace.png')});
  await click('#versus');await p.screenshot({path:output('versus.png')});await click('#close');

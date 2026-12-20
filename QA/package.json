@@ -1,0 +1,10 @@
+{
+  "name": "swarmit-browser-qa",
+  "private": true,
+  "scripts": {
+    "test": "node compare_checks.cjs && node native_checks.cjs && node groups_checks.cjs && node checkdemo.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

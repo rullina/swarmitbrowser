@@ -1,7 +1,5 @@
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const root=path.resolve(__dirname,'..');
-const url=file=>pathToFileURL(path.resolve(root,file)).href;
+const {openLocal}=require('./local_page.cjs');
 const output=file=>path.resolve(__dirname,'output',file);
 require('node:fs').mkdirSync(path.resolve(__dirname,'output'),{recursive:true});
 const {chromium}=require('playwright');
@@ -14,7 +12,7 @@ const assert=require('node:assert/strict');
   const errors=[];
   p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
-  await p.goto(url('Preview/SwarmIt-Grid-Demo.html'));
+  await openLocal(p,'SwarmIt-Grid-Demo.html');
   await p.waitForSelector('.tile-role');
   await p.screenshot({path:output('SwarmIt-Grid.png')});
   await p.locator('.tile-role').first().fill('Главный');

@@ -302,7 +302,7 @@ static class Desk {
         core.Settings.IsGeneralAutofillEnabled=false;
         core.NavigationStarting+=(s,e)=>{if(!Https(e.Uri)&&e.Uri!="about:blank")e.Cancel=true;};
     }
-    static async Task<WebView2> NewView(Pane p){
+    internal static async Task<WebView2> NewView(Pane p){
         var web=new WebView2{Visible=false,Bounds=p.Place};
         p.Owner.Controls.Add(web);
         try {

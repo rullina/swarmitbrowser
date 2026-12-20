@@ -263,7 +263,7 @@ function renderHud(active) {
   el('hudExp').textContent = exp;
   el('hudPool').textContent = poolCnt ? `${Math.round(poolSum / poolCnt)}%` : '—';
   const best = pickBestJuicer();
-  el('nextJuicer').textContent = tone('Живой', 'GO AGAIN!');
+  el('nextJuicer').textContent = tone('Свободный профиль', 'GO AGAIN!');
   el('nextJuicer').title = best ? 'Выбрать ' + best.name : 'Нет свободных профилей';
 }
 
@@ -288,7 +288,7 @@ function render() {
 function renderList() {
   el('rofl').checked = !!state.rofl;
   el('compactChats').checked = state.compact !== false;
-  el('bulkLabel').textContent = tone('Завоз','Завоз W');
+  el('bulkLabel').textContent = tone('Импорт','Завоз W');
   el('totpLabel').textContent = tone('2FA','Код, бро');
   el('poolLabel').textContent = tone('Среднее за 5 ч','Бак слопа');
   paintWelcome();

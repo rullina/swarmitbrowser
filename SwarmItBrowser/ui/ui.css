@@ -240,14 +240,20 @@ main { padding: 14px 22px 28px; min-width: 0; }
 .hud-stat.warn b { color: var(--amber); }
 .hud-stat.pool b { color: #16181a; }
 .hud-next-btn {
-  height: 28px; padding: 0 10px;
-  border: 1px solid #16181a; border-radius: 8px;
-  background: #16181a; color: #fff; font-size: 12px; font-weight: 680;
+  height: 32px; padding: 0 12px;
+  border: 1px solid var(--line-strong); border-radius: 8px;
+  background: #fff; color: var(--ink); font-size: 12px; font-weight: 620;
 }
+#openGroups { margin-right:auto; }
+#nextJuicer { margin-left:auto; }
+#initCredBox details { background:#fffae8; border:1px solid #efe4c0; padding:10px 12px; border-radius:10px; }
+#initCredBox summary { color:#644a10; }
+#initCredBox .init-creds { display:grid; grid-template-columns:1fr 2fr; gap:10px; }
+#initCredBox .pair { align-items:end; }
 #openBrowser { display:inline-flex; align-items:center; gap:6px; background:#ffcf32; color:#191b20; border-color:#f5c325; }
 #openBrowser:hover { background:#ffd956; }
 #openBrowser svg { width:15px; height:15px; }
-.hud-next-btn:hover { background: #2c2f33; }
+.hud-next-btn:hover { background: #eceef2; }
 
 /* Row grid with checkbox */
 .drow {

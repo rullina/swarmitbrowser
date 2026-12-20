@@ -43,7 +43,7 @@
     </div>
     <div class="topbar-right">
       <button class="btn-ghost-top" id="layoutBtn" title="Расставить отдельные окна (G)"><i data-i="grid"></i>Окна</button>
-      <button class="btn-ghost-top" id="bulkImportBtn" title="Добавить несколько профилей (I)"><i data-i="download"></i><span id="bulkLabel">Завоз</span></button>
+      <button class="btn-ghost-top" id="bulkImportBtn" title="Добавить несколько профилей (I)"><i data-i="download"></i><span id="bulkLabel">Импорт</span></button>
       <button class="btn-ghost-top" id="totpToolBtn" title="Локальный аутентификатор"><i data-i="key"></i><span id="totpLabel">2FA</span></button>
       <label class="search">
         <i data-i="search"></i>
@@ -60,15 +60,15 @@
 
     <!-- Compact Swarm HUD Strip -->
     <section class="swarm-hud" id="swarmHud" hidden>
+      <button class="hud-next-btn" id="openBrowser" title="Мета-браузер · профили в одном окне"><i data-i="grid"></i>Открыть доску</button>
+      <button class="hud-next-btn" id="openGroups" title="Открыть две группы WebView2">Группы</button>
       <div class="hud-stat"><span class="hud-label">Профили</span><b id="hudTotal">0</b></div>
       <div class="hud-stat ok"><span class="hud-label">5 ч &gt; 20%</span><b id="hudReady">0</b></div>
       <div class="hud-stat warn"><span class="hud-label">Пауза / ≤10%</span><b id="hudSleep">0</b></div>
       <div class="hud-stat"><span class="hud-label">До 3 дней</span><b id="hudExp">0</b></div>
       <div class="hud-stat pool"><span class="hud-label" id="poolLabel">Среднее за 5 ч</span><b id="hudPool">—</b></div>
-      <button class="hud-next-btn" id="openBrowser" title="Мета-браузер · профили в одном окне"><i data-i="grid"></i>Доска</button>
-      <button class="hud-next-btn" id="openGroups" title="Открыть две группы WebView2">Группы</button>
       <button class="hud-next-btn" id="tileNow" hidden>Расставить окна</button>
-      <button class="hud-next-btn" id="nextJuicer" title="Выбрать профиль по остаткам (J)">Живой</button>
+      <button class="hud-next-btn" id="nextJuicer" title="Выбрать профиль по остаткам (J)">Свободный профиль</button>
     </section>
 
     <section class="subbar" id="toolbar">
@@ -161,6 +161,19 @@
         <label>Браузер<select id="engine" name="engine" required></select></label>
       </div>
 
+      <div id="initCredBox">
+        <details open>
+          <summary>Вход на сайт · необязательно</summary>
+          <div class="init-creds">
+            <label>Сайт<input id="initSite" maxlength="200" placeholder="chatgpt.com"></label>
+            <div class="pair half">
+              <label>Логин / Email<input id="initLogin" maxlength="254" placeholder="user@example.com"></label>
+              <label>Пароль<input id="initPassword" type="password" maxlength="512" placeholder="••••••••"></label>
+            </div>
+          </div>
+        </details>
+      </div>
+
       <fieldset>
         <legend>Прокси <span>обязательно</span></legend>
         <select id="preset" aria-label="Сохранённый прокси"><option value="">Ввести адрес вручную</option></select>
@@ -198,19 +211,6 @@
       <div id="profileTemplateOption" hidden>
         <button class="btn-ghost" type="button" id="profileAccountTemplate">Выбрать шаблон с аккаунтом</button>
         <input type="hidden" id="profileAccountTemplateId">
-      </div>
-
-      <div id="initCredBox">
-        <details>
-          <summary>Добавить логин и пароль сайта</summary>
-          <div class="init-creds">
-            <label>Сайт<input id="initSite" maxlength="200" placeholder="chatgpt.com"></label>
-            <div class="pair half">
-              <label>Логин / Email<input id="initLogin" maxlength="254" placeholder="user@example.com"></label>
-              <label>Пароль<input id="initPassword" type="password" maxlength="512" placeholder="••••••••"></label>
-            </div>
-          </div>
-        </details>
       </div>
 
       <div id="copyInfo" hidden class="copy-box">
@@ -395,8 +395,8 @@
     <p>Позывной назначается автоматически. В поиске введите первую букву, например <code>С</code> и нажмите Enter для перехода к открытому окну. Архив резервирует позывные.</p>
     <p><code>/</code> поиск · <code>G</code> сетки · <code>J</code> выбор профиля · <code>I</code> завоз · <code>N</code> новый профиль. Команды работают вне форм.</p>
     <h4>Расширение и вход</h4>
-    <p>Во вкладках SWARM IT лимиты Codex обновляются после входа в ChatGPT. В отдельном Chromium расширение подключается при запуске профиля и получает лимиты с открытой страницы Codex.</p>
-    <p>Когда для текущего сайта в профиле сохранены данные входа, виджет на странице предлагает скопировать логин или пароль. Записями сейфа можно управлять через кнопку с ключом в строке профиля.</p>
+    <p>На доске SWARM IT лимиты Codex обновляются после входа в ChatGPT. В отдельном Chromium расширение подключается при запуске профиля и получает лимиты с открытой страницы Codex.</p>
+    <p>На доске под адресом HTTPS-сайта можно добавить логин и пароль. Нажмите «Логин» или «Пароль», чтобы скопировать поле выбранной записи. Записями сейфа можно управлять через кнопку с ключом в строке профиля.</p>
     <h4>Папка данных</h4>
     <code id="path"></code>
   </div>

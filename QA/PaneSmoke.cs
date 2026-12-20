@@ -30,6 +30,8 @@ namespace SwarmIt {
                     await WaitFor(() => window.Profiles.Count == 2, "Roster did not open.");
                     var first = window.Profiles[new string('1', 32)];
                     var second = window.Profiles[new string('2', 32)];
+                    await Task.Delay(3500);
+                    Console.WriteLine(await window.Shell.ExecuteScriptAsync("document.body.innerText"));
                     try {
                         await WaitFor(() => first.Main != null && first.Main.Ready && second.Main != null && second.Main.Ready,
                             "Board did not open both profiles.");
@@ -39,7 +41,6 @@ namespace SwarmIt {
                                 tab.Profile.name, tab.Frame.Bounds, tab.Visible, tab.Opening, tab.Error,
                                 tab.Main == null ? "missing" : tab.Main.Notice ?? tab.Main.View.CoreWebView2.Source);
                         }
-                        Console.Error.WriteLine(await window.Shell.ExecuteScriptAsync("document.body.innerText"));
                         throw;
                     }
                     if (!first.Frame.Visible || !second.Frame.Visible || first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))

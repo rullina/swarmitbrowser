@@ -164,9 +164,6 @@ class Room:Form {
         BackColor=Color.FromArgb(244,245,246);
         MinimumSize=new Size(930,640);
         Controls.Add(Shell);
-        Activated+=(s,e)=>BindKeys();
-        Deactivate+=(s,e)=>ReleaseKeys();
-        FormClosing+=(s,e)=>ReleaseKeys();
         StartPosition=FormStartPosition.CenterScreen;
         WindowState=FormWindowState.Maximized;
         FormClosing+=(s,e)=>{if(!Desk.Exiting&&e.CloseReason==CloseReason.UserClosing){
@@ -478,6 +475,9 @@ class BrowserWindow:Form {
         WindowState=FormWindowState.Maximized;
         BackColor=Color.FromArgb(240,241,244);
         Controls.Add(Shell);
+        Activated+=(s,e)=>BindKeys();
+        Deactivate+=(s,e)=>ReleaseKeys();
+        FormClosing+=(s,e)=>ReleaseKeys();
         Shown+=async (s,e)=>{
             try{
                 var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(sessionRoot,"board"));

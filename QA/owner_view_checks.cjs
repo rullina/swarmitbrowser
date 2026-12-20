@@ -128,6 +128,13 @@ async function checkOwnerView(browser) {
     assert.match(await picker.locator('[data-owner-profile="6"]').textContent(),/Группа 2 · место 1/);
     assert.match(await picker.locator('[data-owner-profile="7"]').textContent(),/без места/);
     assert.match(await target.textContent(),/Персонаж 2.*hz-m2.*место 3/);
+    await status(5,hint('one','issue-510',true));
+    const reassigned=picker.locator('button[data-owner-profile="5"]');
+    await reassigned.focus();
+    await status(5,hint('one','issue-513',true));
+    assert.match(await reassigned.textContent(),/issue-513/);
+    assert(await page.locator('#ownerNote').evaluate(node => document.activeElement===node));
+    await status(5,hint('one','issue-510',true,observed-40*60*1000));
     await target.focus();
     await status(2,hint('one','hz-m2',true,await now()));
     assert(await target.evaluate(node => document.activeElement === node));

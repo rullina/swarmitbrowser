@@ -357,7 +357,8 @@
     const key=JSON.stringify(rows.map(p=>[p.id,p.group,p.place,titleOf(p),p.role,info.get(p.id).node]));
     if(ownerRowsKey===key)return;
     ownerRowsKey=key;
-    const focus=document.activeElement?.dataset.ownerProfile;
+    const focused=document.activeElement;
+    const focus=focused?.dataset.ownerProfile;
     $('ownerNote').textContent=rows.length?'Сверьте исполнителя и код узла или номер задачи по ссылкам в «От вас».':'Свежих совпадений для «От вас» пока нет. Список вопросов и обновление доступны в Атласе.';
     list.replaceChildren();
     for(const p of rows){
@@ -375,7 +376,7 @@
       entry.append(face(p),el('strong','',titleOf(p)),el('span','owner-role',p.role),el('code','',node),el('small','',place));
       list.append(entry);
     }
-    const restored=[...list.querySelectorAll('button')].find(b=>b.dataset.ownerProfile===focus);
+    const restored=[...list.querySelectorAll('button')].find(b=>b.dataset.ownerProfile===focus&&b.title===focused.title);
     if(restored)restored.focus({preventScroll:true});
     else if(focus)$('ownerNote').focus({preventScroll:true});
     // Resizing the Atlas bounds keeps the existing WebView visible while choosing.

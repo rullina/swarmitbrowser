@@ -68,15 +68,24 @@ function sendStatus(tab, state) {
   next.then(() => { if (queues.get(tab) === next) queues.delete(tab); });
   return next;
 }
-chrome.tabs.onRemoved.addListener(tab => { sendStatus(tab, "closed"); });
 // @end-full
+
+// A login can continue in another document or on auth.openai.com. Keep only
+// the selected row ID in the extension session, scoped to one tab and service.
+const selectionKey = (tab, service) => `login:${tab}:${service}`;
+chrome.tabs.onRemoved.addListener(tab => {
+  chrome.storage.session.remove([selectionKey(tab, "github"), selectionKey(tab, "openai")]).catch(() => {});
+  // @full-only
+  sendStatus(tab, "closed");
+  // @end-full
+});
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || !message || typeof message !== "object") return;
   const local = sender.url?.startsWith(chrome.runtime.getURL(""));
   const top = sender.frameId === 0 && Number.isInteger(sender.tab?.id);
   const chat = top && /^https:\/\/(?:chatgpt\.com|auth\.openai\.com)\//.test(sender.url || "");
-  if (message.type === "polka_site_credentials" || message.type === "polka_copy_site_credential") {
+  if (["polka_site_credentials", "polka_copy_site_credential", "polka_select_site_credential"].includes(message.type)) {
     if (!top || sender.documentLifecycle && sender.documentLifecycle !== "active") return;
     let page;
     try { page = new URL(sender.url); } catch { return; }
@@ -84,15 +93,27 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         (sender.origin && sender.origin !== page.origin)) return;
     const paths = Object.hasOwn(POLKA_LOGIN_ROUTES, page.hostname) ? POLKA_LOGIN_ROUTES[page.hostname] : [];
     const login = paths.find(path => page.pathname === path || page.pathname.startsWith(path + "/"));
+    const key = login && selectionKey(sender.tab.id, page.hostname === "github.com" ? "github" : "openai");
+    if (message.type !== "polka_site_credentials" && (!Number.isSafeInteger(message.id) || message.id <= 0)) return;
+    if (message.type === "polka_select_site_credential") {
+      if (!key) return;
+      chrome.storage.session.set({[key]: message.id}).then(() => respond({ok:true}), () => respond({ok:false}));
+      return true;
+    }
     // Send only the verified origin and, for known sign-in routes, the route prefix.
     const body = {url: page.origin + (login || "/")};
     if (message.type === "polka_copy_site_credential") {
-      if (!Number.isSafeInteger(message.id) || message.id <= 0 || !(["login", "password"].includes(message.field) || (login && message.field === "totp"))) return;
+      if (!(["login", "password"].includes(message.field) || (login && message.field === "totp"))) return;
       Object.assign(body, {id: message.id, field: message.field});
     }
     postLocal("/site_credentials", body).then(async response => {
       if (!response.ok) throw Error();
-      respond({status: "ready", ...(await response.json())});
+      const result = await response.json();
+      if (key && result.entries) {
+        const saved = await chrome.storage.session.get(key).catch(() => ({}));
+        if (result.entries.some(entry => entry.id === saved[key])) result.selectedId = saved[key];
+      }
+      respond({status: "ready", ...result});
     }).catch(() => respond({status: "unavailable"}));
     return true;
   }

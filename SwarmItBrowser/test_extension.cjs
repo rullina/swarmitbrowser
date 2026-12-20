@@ -6,8 +6,14 @@ let receive,removed,installed,interval,refreshed=false,clock=30000;
 const url='https://chatgpt.com/codex/settings/usage';
 const sender={tab:{id:5},frameId:0,id:'test',url};
 const requests=[],badges=[];
-const POLKA_LOGIN_ROUTES={'chatgpt.com':['/auth/login'],'auth.openai.com':['/log-in','/mfa-challenge']};
+const POLKA_LOGIN_ROUTES={'github.com':['/login','/sessions/two-factor'],'chatgpt.com':['/auth/login'],'auth.openai.com':['/log-in','/mfa-challenge']};
+const session={};
 const chrome={
+ storage:{session:{
+   async set(values){Object.assign(session,values);},
+   async get(key){return {[key]:session[key]};},
+   async remove(keys){for(const key of keys)delete session[key];}
+ }},
  action:{async setTitle(){},async setBadgeText({text}){badges.push(text);},async setBadgeBackgroundColor(){}},
  tabs:{onRemoved:{addListener(fn){removed=fn;}}},
  runtime:{onInstalled:{addListener(fn){installed=fn;}},id:'test',getURL:s=>'chrome-extension://test/'+s,onMessage:{addListener(fn){receive=fn;}},
@@ -147,5 +153,23 @@ function checkChat() {
  assert.deepEqual(requests.at(-1).body,{binding:'local-demo',url:'https://auth.openai.com/mfa-challenge'});
  await send(list,{...site,url:'https://constructor/',origin:'https://constructor'});
  assert.deepEqual(requests.at(-1).body,{binding:'local-demo',url:'https://constructor/'});
+ const github={...sender,url:'https://github.com/login'};
+ const challenge={...sender,url:'https://github.com/sessions/two-factor/app'};
+ const choose={type:'polka_select_site_credential',id:18};
+ for (const src of [site,sender,{...github,frameId:2},{...github,id:'other'}])
+   assert.equal(receive(choose,src,()=>{}),undefined);
+ assert.equal(receive({...choose,id:'18'},github,()=>{}),undefined);
+ assert.deepEqual(session,{});
+ assert.equal((await send(choose,github)).ok,true);
+ assert.deepEqual(Object.values(session),[18]);
+ assert.equal((await send(list,challenge)).selectedId,18);
+ assert.equal((await send(list,{...challenge,tab:{id:6}})).selectedId,undefined);
+ assert.equal((await send(list,login)).selectedId,undefined);
+ await send(choose,{...sender,url:'https://chatgpt.com/auth/login'});
+ assert.equal((await send(list,login)).selectedId,18);
+ await send({...choose,id:42},github);
+ assert.equal((await send(list,challenge)).selectedId,undefined);
+ removed(5);await new Promise(setImmediate);
+ assert.deepEqual(session,{});
  console.log('MV3 OK · popup, side panel, snapshots, SPA, tab order, unread, focus, limit, login, site credentials.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

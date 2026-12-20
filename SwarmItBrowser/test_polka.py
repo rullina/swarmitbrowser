@@ -279,11 +279,47 @@ class ProfileTests(unittest.TestCase):
                     'https://chatgpt.com/codex/settings/usage','https://example.org/','http://chatgpt.com/'):
             self.assertEqual(browser_args('chrome.exe', self.root, self.valid['proxy'],url,compact=True)[-1],url)
         home='https://chatgpt.com/'
-        self.assertTrue(self.manager.listing()['compact'])
-        self.manager.perform(dict(action='set_compact',enabled=False))
+        self.assertFalse(self.manager.listing()['compact'])
+        self.manager.perform(dict(action='set_compact',enabled=True))
         self.manager.perform(dict(self.make(home=home),action='launch'))
-        self.assertEqual(self.sim.calls[-1][-1],home)
-        self.assertFalse(Profiles(self.root,self.browsers).listing()['compact'])
+        self.assertEqual(self.sim.calls[-1][-1],'--app='+home)
+        self.assertTrue(Profiles(self.root,self.browsers).listing()['compact'])
+
+    def test_chatgpt_bundle_is_separate_from_profile_addon(self):
+        addon = self.root / "chatgpt-extension"
+        addon.mkdir()
+        (addon / "manifest.json").write_text("{}")
+        with patch("polka.APP_DIR", self.root):
+            self.manager = Profiles(self.root, {"Chromium":"fixture"}, self.sim, self.sim.running.__contains__)
+            self.manager.receiver = True
+            self.assertTrue(self.manager.listing()["chatgpt_available"])
+            profile = self.make(engine="Chromium", home="")
+            self.manager.browser_request(dict(action="external", profile_id=profile["id"], revision=profile["revision"]))
+            switches = [arg for arg in self.sim.calls[-1] if arg.startswith("--load-extension=")]
+            own = self.root / "usage-addon" / profile["id"]
+            self.assertEqual(switches, [f"--load-extension={own},{addon}"])
+            self.assertEqual(self.sim.calls[-1][-1], "https://chatgpt.com/")
+            self.manager.receiver = False
+            self.manager.perform(dict(self.make(name="Second", engine="Chromium"),action="launch"))
+            self.assertIn(f"--load-extension={addon}", self.sim.calls[-1])
+            manual = self.make(name="Manual", engine="Chromium")
+            (self.manager.folder(manual["id"]) / "Default/Extensions/hehggadaopoacecdllhhajmbjkdcmajg").mkdir(parents=True)
+            self.manager.perform(dict(manual,action="launch"))
+            self.assertFalse(any(arg.startswith("--load-extension=") for arg in self.sim.calls[-1]))
+            self.manager.perform(dict(action="set_chatgpt",enabled=False))
+            self.assertFalse(Profiles(self.root, self.browsers).listing()["chatgpt"])
+            self.manager.receiver = True
+            other = self.make(name="Other", engine="Chromium")
+            self.manager.perform(dict(other,action="launch"))
+            self.assertIn("--load-extension=" + str(self.root / "usage-addon" / other["id"]), self.sim.calls[-1])
+            self.assertNotIn(str(addon), " ".join(self.sim.calls[-1]))
+        for engine in ("Chrome","Edge"):
+            args = browser_args("browser", self.root, self.valid["proxy"], "", chatgpt_dir=addon, engine=engine)
+            self.assertFalse(any(arg.startswith("--load-extension") for arg in args))
+        unsafe = self.root / "folder,other"
+        unsafe.mkdir()
+        args = browser_args("browser", self.root, self.valid["proxy"], "", chatgpt_dir=unsafe, engine="Chromium")
+        self.assertFalse(any(arg.startswith("--load-extension") for arg in args))
 
     def test_group_export_keeps_only_display_identity_and_proxy(self):
         import rooms

@@ -12,6 +12,7 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 from browser_edition import ROOT, SOURCE, BROWSER, stage
+from chatgpt_extension import bundle_chatgpt
 OUTPUT = ROOT / "QA" / "output"
 CHROMIUM_VERSION = "159.0.8154.58-1.1"
 CHROMIUM_ARCHIVE = f"ungoogled-chromium_{CHROMIUM_VERSION}_windows_x64"
@@ -75,6 +76,7 @@ def main():
     for folder in ("ui", "desk", "extension"):
         shutil.copytree(source / folder, package / folder)
     bundle_chromium(package)
+    bundle_chatgpt(package)
     windows = package / "Windows"
     windows.mkdir()
     for name_in in (

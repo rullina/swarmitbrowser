@@ -43,6 +43,10 @@ async function run() {
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin
       ? route.continue() : route.abort());
     await page.goto(url);
+    await page.waitForSelector('#firstProxy');
+    await page.keyboard.press('n');
+    await page.waitForSelector('#proxyEditor[open]');
+    await page.keyboard.press('Escape');
     await page.click('#firstProxy');
     await page.fill('#proxyLabel', 'Fixture');
     await page.fill('#proxyInput', '127.0.0.1:9');
@@ -50,11 +54,18 @@ async function run() {
     await page.waitForSelector('#editor[open]');
     assert.equal(await page.inputValue('#endpoint'), '127.0.0.1:9');
     assert.equal(await page.inputValue('#initSite'), 'github.com');
-    await page.keyboard.press('Escape');
+    await page.fill('#name', 'GitHub fixture');
+    await page.click('#save');
+    await page.waitForSelector('#rows .template-use');
+    await page.click('[data-tab="all"]');
     await page.click('#first');
+    assert.equal(await page.inputValue('#profileAccountTemplateId'), '');
+    await page.keyboard.press('Escape');
+    await page.click('#firstTemplate');
+    assert.match(await page.inputValue('#profileAccountTemplateId'), /^[a-f0-9]{32}$/);
+    assert.equal(await page.inputValue('#endpoint'), '127.0.0.1:9');
     assert.equal(await page.inputValue('#home'), 'https://chatgpt.com/');
     await page.fill('#name', 'Multi fixture');
-    await page.fill('#endpoint', '127.0.0.1:9');
     await page.click('#save');
     await page.waitForSelector('#openBrowser:enabled');
     assert.equal(await page.locator('#openGroups,#dashboard,#hudPool,#usageForm,#otherForm,#reloadOpt').count(), 0);

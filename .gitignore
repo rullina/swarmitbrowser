@@ -3,6 +3,7 @@
 *.pdb
 /SwarmItBrowser/chrome-win64/
 /SwarmItBrowser/chromium-win64/
+/SwarmItBrowser/chatgpt-extension/
 .vs/
 
 # Local profile stores, session data and backups

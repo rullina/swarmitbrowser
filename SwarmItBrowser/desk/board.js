@@ -213,7 +213,11 @@ function createCard(id) {
   find('.pick').onchange = updateSelection;
   find('[data-action=summary]').onclick = ()=>preparePages([id]);
   // @end-full
-  find('select').onchange = ()=>updateCard(id);
+  find('select').onchange = event=>{
+    // WebView2 clears entries between sign-in steps. Remember only the explicit choice.
+    event.target.dataset.preferredAccount = event.target.value;
+    updateCard(id);
+  };
   find('.addons').onclick = ()=>action('addons');
   card.onpointerdown = ()=>highlight(id);
   viewSizes.observe(find('.view'));
@@ -243,7 +247,8 @@ function updateOtp(id) {
     otpStates.set(id,state);
   }
   const now = Date.now(), seconds = Math.ceil((state.expires*1000-now)/1000);
-  button.textContent = seconds > 0 ? '2FA · '+state.code+' · '+seconds+' с' : '2FA · обновление…';
+  button.textContent = seconds > 0 ? '2FA · '+state.code+' · '+seconds+' с' :
+    state.unavailable ? '2FA недоступен · проверьте ключ' : '2FA · обновление…';
   if (seconds <= 0 && now >= state.next) {
     state.next = now + 5000;
     send({type:'showTotp',id,account,epoch:page.epoch});
@@ -286,7 +291,8 @@ function updateCard(id) {
   const select = find('select');
   const signature = JSON.stringify(accounts);
   if (select.dataset.items!==signature) {
-    const previous = select.value;
+    const preferred = select.dataset.preferredAccount;
+    const previous = accounts.some(a=>String(a.id)===preferred) ? preferred : select.value;
     select.replaceChildren(...accounts.map(a=>new Option(a.login,a.id)));
     select.dataset.items = signature;
     if (accounts.some(a=>String(a.id)===previous)) select.value=previous;
@@ -441,14 +447,20 @@ function boardShortcut(key) {
   else if (action) $('#'+action).click();
 }
 let atlasHover;
-$('#atlasTab').onpointerenter = e=>{
-  if (e.pointerType==='mouse') atlasHover=setTimeout(openAtlas,350);
+// Closing a modal can fire pointerenter on the tab under a stationary cursor.
+$('#atlasTab').onpointermove = e=>{
+  if (e.pointerType==='mouse' && !atlasHover) atlasHover=setTimeout(openAtlas,350);
 };
-$('#atlasTab').onpointerleave = ()=>clearTimeout(atlasHover);
+$('#atlasTab').onpointerleave = ()=>{clearTimeout(atlasHover);atlasHover=null;};
 $('#atlasTab').onclick = openAtlas;
-$('#reloadAtlas').onclick = ()=>{atlasDrawer.querySelector('iframe').src=atlasUrl;};
+$('#reloadAtlas').onclick = ()=>{
+  // Assigning the same URL with a fragment only navigates within the document.
+  const frame=atlasDrawer.querySelector('iframe');
+  frame.replaceWith(frame.cloneNode(false));
+};
 $('#closeAtlas').onclick = ()=>atlasDrawer.close();
 atlasDrawer.onclose = ()=>{
+  if (atlasDrawer.open) return;
   atlasDrawer.querySelector('iframe').removeAttribute('src');
   syncKeys(); layout(); $('#atlasTab').focus();
 };
@@ -491,9 +503,12 @@ bridge.addEventListener('message',({data})=>{
   // @end-full
   if (data.type==='totp') {
     const state = otpStates.get(data.id);
-    if (state && state.account === data.account && state.epoch === data.epoch &&
-        /^\d{6}$/.test(data.value) && data.expires*1000 > Date.now()) {
-      Object.assign(state,{code:data.value,expires:data.expires,next:0});
+    if (!state || state.account !== data.account || state.epoch !== data.epoch) return;
+    if (data.unavailable) {
+      state.unavailable = true;
+      updateOtp(data.id);
+    } else if (/^\d{6}$/.test(data.value) && data.expires*1000 > Date.now()) {
+      Object.assign(state,{code:data.value,expires:data.expires,next:0,unavailable:false});
       updateOtp(data.id);
     }
     return;

@@ -574,8 +574,11 @@ class BrowserWindow:Form {
         if(command.type=="external"){OpenExternal(tab,command.epoch);return;}
         if(!tab.Visible)return;
         if(command.type=="addons"){
-            MessageBox.Show(this,tab.Extensions.Length==0?"Нет подключённых расширений":String.Join(Environment.NewLine,tab.Extensions),
-                "Расширения · "+tab.Profile.name);
+            var addons=tab.Extensions.Length==0?"Нет подключённых расширений":String.Join(Environment.NewLine,tab.Extensions);
+            var help="Для управления вкладками через ChatGPT откройте отдельное окно профиля и выберите «Расширения → ChatGPT». Вход на доске и в браузере раздельный.\n\nОткрыть отдельное окно?";
+            if(MessageBox.Show(this,addons+"\n\n"+help,"Расширения · "+tab.Profile.name,
+                MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+                OpenExternal(tab,tab.Profile.revision);
             return;
         }
         var page=tab.Current;
@@ -990,7 +993,10 @@ class BrowserWindow:Form {
                 url=new Uri(source).GetLeftPart(UriPartial.Path),id=account,field="totp"});
             if(SameCredentials(tab,page,epoch,source))
                 Send(new{type="totp",tab.Profile.id,epoch,account,result.value,result.expires});
-        }catch(Exception){ /* The board retries while this login is visible. */ }
+        }catch(Exception){
+            if(SameCredentials(tab,page,epoch,source))
+                Send(new{type="totp",tab.Profile.id,epoch,account,unavailable=true});
+        }
     }
     async void CopyCredential(DeskTab tab,long account,string field){
         var page=tab.Current;

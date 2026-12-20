@@ -11,10 +11,11 @@ async function run(browser) {
   const app = path.resolve(__dirname, multi ? 'output/browser-source' : '../SwarmItBrowser');
   const output = path.join(__dirname, 'output');
   fs.mkdirSync(output, {recursive:true});
+  let atlasLoads=0;
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/')
-      return route.fulfill({contentType:'text/html',body:'<main>Атлас Live</main>'});
+      return route.fulfill({contentType:'text/html',body:`<main data-load="${++atlasLoads}">Атлас Live</main>`});
     const name = url.pathname.slice(1);
     if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','logo.svg'].includes(name))
       return route.abort();
@@ -50,25 +51,52 @@ async function run(browser) {
   await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();
   await send({type:'shortcut',text:'Escape'});
   await page.waitForSelector('#atlasDrawer',{state:'hidden'});
+  // Keep the mouse over the trigger for longer than the 350 ms hover delay.
+  await page.waitForTimeout(650);
+  assert.equal(await page.locator('#atlasDrawer').isVisible(),false);
+  assert.equal(atlasLoads,1);
   assert.equal((await last('layout')).views.length,6);
   await page.click('#boardKeys');
   await page.getByLabel('Атлас Live',{exact:true}).selectOption('F7');
   await page.click('#closeKeys');
   await page.keyboard.press('F7');
   await page.waitForSelector('#atlasDrawer[open]');
+  const atlas=page.frameLocator('#atlasDrawer iframe');
+  await atlas.locator('main[data-load="2"]').waitFor();
+  await page.click('#reloadAtlas');
+  await atlas.locator('main[data-load="3"]').waitFor();
   await page.click('#closeAtlas');
   const loginPage={type:'page',id:'0',epoch:3,secure:true,url:'https://auth.openai.com/log-in',
-    entries:[{login:'selected',password:true,id:100,totp:true}]};
+    entries:[{login:'first',password:true,id:100,totp:true},{login:'selected',password:true,id:200,totp:true}]};
   await send(loginPage);
   assert.equal((await last('showTotp')).account,100);
-  await send({type:'totp',id:'0',account:100,epoch:3,value:'123456',expires:Math.floor(Date.now()/1000)+25});
-  const otp=page.locator('article').first().locator('[data-action=totp]');
+  const panel=page.locator('article').first();
+  const account=panel.locator('select'), otp=panel.locator('[data-action=totp]');
+  await account.selectOption('200');
+  assert.equal((await last('showTotp')).account,200);
+  const code={type:'totp',id:'0',account:200,epoch:3,value:'123456',expires:Math.floor(Date.now()/1000)+25};
+  await send({...code,account:100,value:'999999'});
+  assert.doesNotMatch(await otp.textContent(),/999999/);
+  await send(code);
   assert.match(await otp.textContent(),/123456/);
-  await otp.click();
-  assert.equal((await last('totp')).account,100);
-  await send({...loginPage,url:'https://chatgpt.com/',epoch:4,entries:[{login:'selected',id:100,password:true}]});
+  // NavigationStarting invalidates entries before WebView2 loads the MFA challenge.
+  await send({...loginPage,epoch:4,secure:false,loading:true,entries:[]});
   assert.ok(await otp.isHidden());
+  await send({...loginPage,epoch:5,url:'https://auth.openai.com/mfa-otp-challenge'});
+  assert.equal(await account.inputValue(),'200');
+  assert.deepEqual(await last('showTotp'),{type:'showTotp',id:'0',account:200,epoch:5});
+  await send(code);
   assert.doesNotMatch(await otp.textContent(),/123456/);
+  await send({type:'totp',id:'0',account:200,epoch:5,unavailable:true});
+  assert.match(await otp.textContent(),/проверьте ключ/);
+  await send({...code,epoch:5,value:'012345'});
+  assert.match(await otp.textContent(),/012345/);
+  await otp.click();
+  assert.deepEqual(await last('totp'),{type:'totp',id:'0',account:200,epoch:5});
+  await send({...loginPage,url:'https://chatgpt.com/',epoch:6,entries:[{login:'first',id:100,password:true}]});
+  assert.equal(await account.inputValue(),'100');
+  assert.ok(await otp.isHidden());
+  assert.doesNotMatch(await otp.textContent(),/012345/);
   for (const [width,height] of [[2560,1440],[2048,1152],[1706,960],[1920,1080],[1536,864],[1280,720]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

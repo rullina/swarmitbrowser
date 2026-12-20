@@ -77,8 +77,10 @@
     const password = document.querySelector('input[name="password"][type="password"]');
     const form = password?.form;
     const login = form?.elements.namedItem("login");
-    if (!(login instanceof HTMLInputElement) || form.method !== "post" ||
-        new URL(form.action).origin !== location.origin) return null;
+    if (!(login instanceof HTMLInputElement) || form.method !== "post") return null;
+    try {
+      if (new URL(form.action).origin !== location.origin) return null;
+    } catch { return null; }
     return {login, password};
   }
   function selectAccount() {
@@ -89,10 +91,15 @@
     login.disabled = copying || !entry?.login;
     password.disabled = copying || !entry?.has_password;
   }
-  accounts.onchange = () => {
+  accounts.onchange = event => {
     clearCode();
     status.hidden = true;
     selectAccount();
+    const entry = entries[accounts.selectedIndex];
+    if (event.isTrusted && entry && page === scope() && page !== location.origin + "/") {
+      chrome.runtime.sendMessage({type: "polka_select_site_credential", id: entry.id}).catch(() => {});
+    }
+    refreshCode();
   };
   toggle.onclick = event => {
     if (event.isTrusted) expand(panel.hidden);
@@ -108,7 +115,14 @@
   async function sync(force = false) {
     if (document.hidden) return;
     const current = scope();
-    if (!force && current === page) return;
+    if (!force && current === page) {
+      // An SPA can replace the body or render its form after the vault reply.
+      if (entries.length && document.body) {
+        if (!host.isConnected) document.body.append(host);
+        if (location.hostname === "github.com") selectAccount();
+      }
+      return;
+    }
     const request = ++generation;
     page = current;
     clearTimeout(retry);
@@ -128,10 +142,10 @@
     accounts.replaceChildren(...entries.map(entry => new Option(
       entry.login + (entries.length > 1 ? " · " + entry.site : "")
     )));
-    accounts.selectedIndex = 0;
+    accounts.selectedIndex = Math.max(0, entries.findIndex(entry => entry.id === reply.selectedId));
     selectAccount();
     expand(current !== location.origin + "/");
-    document.body.append(host);
+    document.body?.append(host);
     refreshCode();
   }
 

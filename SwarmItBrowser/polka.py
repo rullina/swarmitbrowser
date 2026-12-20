@@ -49,9 +49,7 @@ for _portrait, _sizes in characters.FILES.items():
 IP_PAGE = proxy_book.IP_PAGE
 DEFAULT_COMPACT = False
 DEFAULT_HOME = "https://chatgpt.com/"
-# @full-only
-DEFAULT_COMPACT = True
-# @end-full
+CHATGPT_EXTENSION_ID = "hehggadaopoacecdllhhajmbjkdcmajg"
 GITHUB_HOME = "https://github.com/"
 CLOSED = "Сначала закройте все окна этого профиля и дождитесь остановки браузера."
 
@@ -164,17 +162,21 @@ def start_page(s: str) -> str:
     raise Problem("Укажите адрес с https:// или http:// без данных для входа либо оставьте поле пустым.")
 
 
-def browser_args(exe, folder, proxy, home, check=False, extension_dir=None, *, engine=None, compact=False):
+def browser_args(exe, folder, proxy, home, check=False, extension_dir=None, *,
+                 chatgpt_dir=None, engine=None, compact=False):
     # No arbitrary user-supplied switches or paths. Browser handles its own HTTP auth.
     args = [str(exe), "--user-data-dir=" + str(folder), "--profile-directory=Default",
             "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
             "--proxy-server=" + proxy_address(proxy)]
     if engine == "Edge":
         args.append("--disable-features=msEdgeFRE")
-    # Auto-load profile extension on Chromium / Chrome for Testing (branded Chrome 137+ ignores it)
-    if engine in AUTO_ENGINES and extension_dir and Path(extension_dir).is_dir():
-        if "," not in str(extension_dir):
-            args.append("--load-extension=" + str(extension_dir))
+    # Chromium expects a single comma-separated switch. Never interpret a
+    # comma inside an installation path as a second extension.
+    if engine in AUTO_ENGINES:
+        addons = [str(path) for path in (extension_dir, chatgpt_dir)
+                  if path and "," not in str(path) and Path(path).is_dir()]
+        if addons:
+            args.append("--load-extension=" + ",".join(addons))
     if check:
         args.append(IP_PAGE)
     else:
@@ -290,6 +292,8 @@ class Profiles:
         self.folders = self.root / "profiles"
         self.folders.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.db = self.root / "profiles.sqlite3"
+        addon = APP_DIR / "chatgpt-extension"
+        self.chatgpt_dir = addon if (addon / "manifest.json").is_file() and "," not in str(addon) else None
         self.receiver = False
         self.last_contact = {}
         self.contact_lock = threading.Lock()
@@ -413,6 +417,7 @@ class Profiles:
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
                     proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
                     compact=bool(prefs.get("compact", DEFAULT_COMPACT)),
+                    chatgpt_available=self.chatgpt_dir is not None, chatgpt=bool(prefs.get("chatgpt", 1)),
                     mascots=identity.MASCOTS, palette=identity.PALETTE, character_colors=identity.CHARACTER_COLORS)
 
     def _valid_color(self, raw: str) -> str:
@@ -570,10 +575,17 @@ class Profiles:
                     link_info = c.execute("SELECT disabled,reload FROM readings WHERE uid=?", (p["id"],)).fetchone()
                     if not link_info or not link_info["disabled"]:
                         addon_dir = usage.prepare(self, c, p["id"], bool(link_info and link_info["reload"]))
-            pref = c.execute("SELECT value FROM ui_settings WHERE key='compact'").fetchone()
+            prefs = dict(c.execute("SELECT key,value FROM ui_settings"))
+            chatgpt_dir = None
+            # Keep the user's own Web Store installation (including disabled
+            # copies) in charge. Neither extension depends on the other.
+            if (not already_running and self.chatgpt_dir and prefs.get("chatgpt", 1)
+                    and p["engine"] in AUTO_ENGINES
+                    and not (folder / "Default" / "Extensions" / CHATGPT_EXTENSION_ID).exists()):
+                chatgpt_dir = self.chatgpt_dir
             args = browser_args(exe, folder, route, link or p["home"], check,
-                                extension_dir=addon_dir, engine=p["engine"],
-                                compact=not standalone and not link and (DEFAULT_COMPACT if pref is None else bool(pref[0])))
+                                extension_dir=addon_dir, chatgpt_dir=chatgpt_dir, engine=p["engine"],
+                                compact=not standalone and not link and bool(prefs.get("compact", DEFAULT_COMPACT)))
             proc = self.runner(args)
             if link and already_running:
                 threading.Thread(target=proc.wait, daemon=True).start()
@@ -997,7 +1009,7 @@ class Profiles:
                         raise Problem("Введите целый остаток от 0 до 100%.")
             return {}
         # @end-full
-        if action in ("set_rofl","set_compact"):
+        if action in ("set_rofl", "set_compact", "set_chatgpt"):
             key = action[4:]
             if type(data.get("enabled")) is not bool:
                 raise Problem("Выберите режим.")

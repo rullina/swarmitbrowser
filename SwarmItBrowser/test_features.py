@@ -341,7 +341,7 @@ class AddedFeatures(unittest.TestCase):
             self.assertFalse((self.manager.folder(uid) / "Default" / "Cookies").exists())
         self.assertTrue(self.get(template)["archived"])
         self.do(dict(self.get(single), action="launch"))
-        self.assertEqual(self.sim.calls[-1][-1], "--app=https://chatgpt.com/")
+        self.assertEqual(self.sim.calls[-1][-1], "https://chatgpt.com/")
 
     def test_copy_archived_github_template(self):
         seed = self.do(dict(action="create", name="GitHub template", engine="Chrome",

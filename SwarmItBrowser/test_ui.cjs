@@ -51,7 +51,24 @@ const context={
 const testScript=String.raw`
 (async()=>{
  await refresh(true);assert(!nodes.welcome.hidden);assert(nodes.swarmHud.hidden);
+ const savedProxies=state.proxies;
+ state.proxies=[];render();
+ assert(!nodes.firstProxy.hidden && nodes.first.hidden && nodes.firstTemplate.hidden);
+ nodes.add.onclick();assert(nodes.proxyEditor.open && !nodes.editor.open);nodes.proxyEditor.close();
+ state.proxies=savedProxies;render();
+ nodes.add.onclick();assert.equal(nodes.initSite.value,'github.com');
+ assert.equal(nodes.preset.value,savedProxies[0].address);nodes.editor.close();
+ const seed={id:'seed',name:'GitHub',github_template:true,archived:true,proxy:savedProxies[0].address};
+ state.profiles=[seed];render();
+ nodes.firstTemplate.onclick();assert.equal(nodes.profileAccountTemplateId.value,seed.id);
+ assert.equal(nodes.preset.value,seed.proxy);nodes.editor.close();
+ state.profiles=[{...seed,running:true}];render();
+ nodes.firstTemplate.onclick();assert.equal(page,'templates');assert(!nodes.editor.open);
+ state.profiles=[seed,{...seed,id:'other'}];navigate('all');
+ nodes.add.onclick();assert.equal(page,'templates');assert(!nodes.editor.open);
+ state.profiles=[];navigate('all');
  nodes.first.onclick();assert(nodes.editor.open);
+ assert.equal(nodes.profileAccountTemplateId.value,'');
  assert.equal(nodes.character,undefined);
  assert.equal(nodes.profileTags.value,'');
  nodes.name.value='Уют';nodes.engine.value='Chrome';nodes.endpoint.value='socks5://192.0.2.7:1080';nodes.collection.value='Дом';
@@ -105,7 +122,8 @@ const testScript=String.raw`
  nodes.add.onclick();assert(nodes.proxyEditor.open);nodes.proxyLabel.value='Имя';nodes.proxyInput.value='http://second.example:8080';
  nodes.proxyInput.oninput();await nodes.proxyForm.onsubmit({preventDefault(){}});
  assert.equal(nodes.bookRows.children.length,2);
- navigate('all');nodes.add.onclick();nodes.preset.value=state.proxies[0].address;nodes.preset.onchange();
+ navigate('all');nodes.add.onclick();assert.equal(nodes.formTitle.textContent,'Новый профиль');
+ nodes.preset.value=state.proxies[0].address;nodes.preset.onchange();
  assert.equal(nodes.endpoint.value,'192.0.2.7:1080');nodes.editor.close();
  const allowanceCell=nodes.rows.children[0].byClass('allowance');allowanceCell.onclick();assert(nodes.limits.open);
  await nodes.prepare.onclick();assert.equal(nodes.addonPath.value,'demo/extension');

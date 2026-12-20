@@ -229,10 +229,24 @@ class Room:Form {
 }
 #endif
 
+#if !BROWSER_ONLY
+public class DeskLimitWindow {
+    public double? remaining;
+    public long? resetAt;
+    public string label;
+}
+public class DeskLimits {
+    public long? updatedAt, staleAt;
+    public DeskLimitWindow @short, week;
+}
+#endif
 public class DeskProfile {
     public string id, name, home, character, mascot, state;
     public bool running;
     public int revision;
+#if !BROWSER_ONLY
+    public DeskLimits limits;
+#endif
 }
 public class DeskCredential {
     public long id;
@@ -416,6 +430,10 @@ class RecentDownloads {
     }
     public void Clear(){items.Clear();}
 }
+public class BoardHotkey {
+    public string key,label;
+    public uint vk,modifiers;
+}
 public class BoardCommand {
 #if !BROWSER_ONLY
     public string op,previous,url,repo,branch,stage,expectedBlob;
@@ -424,7 +442,7 @@ public class BoardCommand {
 #endif
     public string type,id,text;
     public long account;
-    public string[] keys;
+    public BoardHotkey[] keys;
     public bool drawer;
     public Box overlay;
 #if !BROWSER_ONLY
@@ -470,7 +488,7 @@ class BrowserWindow:Form {
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool UnregisterHotKey(IntPtr handle,int id);
     readonly Dictionary<int,string> activeKeys=new Dictionary<int,string>();
-    string[] boardKeys=new string[0];
+    BoardHotkey[] boardKeys=new BoardHotkey[0];
     bool drawerOpen;
     void ReleaseKeys(){
         foreach(var id in activeKeys.Keys)UnregisterHotKey(Handle,id);
@@ -480,15 +498,13 @@ class BrowserWindow:Form {
         ReleaseKeys();
         if(ActiveForm!=this||!ready)return;
         int id=0;
-        foreach(var key in boardKeys.Concat(drawerOpen?new[]{"Escape"}:new string[0]).Distinct()){
-            uint vk, modifiers=0x4000; // MOD_NOREPEAT
-            if(key=="Escape")vk=27;
-            else if(key!=null&&Regex.IsMatch(key,@"^F(6|7|8|9|10)$"))vk=(uint)(111+Int32.Parse(key.Substring(1)));
-            else if(key!=null&&Regex.IsMatch(key,@"^Ctrl\+Shift\+[1-9]$")){vk=key[key.Length-1];modifiers|=6;}
-            else continue;
+        var bindings=drawerOpen ? boardKeys.Concat(new[]{new BoardHotkey{key="Escape",label="Esc",vk=27}}) : boardKeys;
+        foreach(var binding in bindings){
+            if(binding==null||!Regex.IsMatch(binding.key??"",@"\A[A-Za-z0-9+]{1,56}\z")||
+               binding.vk==0||binding.vk>254||binding.modifiers>15)continue;
             id++;
-            if(RegisterHotKey(Handle,id,modifiers,vk))activeKeys.Add(id,key);
-            else Notice("Клавиша "+key+" занята. Выберите другую в настройках доски.");
+            if(RegisterHotKey(Handle,id,binding.modifiers|0x4000,binding.vk))activeKeys.Add(id,binding.key);
+            else Notice("Сочетание "+binding.label+" занято в Windows. Выберите другое в настройках доски.");
         }
     }
     protected override void WndProc(ref Message message){
@@ -511,6 +527,7 @@ class BrowserWindow:Form {
                 "\nreturn readAllowance(document.body?document.body.innerText.slice(0,100000):'');})()";
 #endif
         Text="SWARM IT  ·  Доска";
+        ControlBox=false;
         StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",9F);
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -519,6 +536,7 @@ class BrowserWindow:Form {
         WindowState=FormWindowState.Maximized;
         BackColor=Color.FromArgb(240,241,244);
         Controls.Add(Shell);
+        Resize+=(s,e)=>PublishWindow();
         Activated+=(s,e)=>BindKeys();
         Deactivate+=(s,e)=>ReleaseKeys();
         FormClosing+=(s,e)=>ReleaseKeys();
@@ -538,6 +556,7 @@ class BrowserWindow:Form {
                 core.NavigationStarting+=(o,a)=>{
                     if(a.Uri!=BoardUrl){a.Cancel=true;return;}
                     ready=false;
+                    ReleaseKeys();
 #if !BROWSER_ONLY
                     boardGeneration++;
 #endif
@@ -573,11 +592,16 @@ class BrowserWindow:Form {
         Shell.CoreWebView2.PostWebMessageAsJson(Desk.Encode(message));
     }
     void Notice(string text){Send(new{type="notice",text});}
+    void PublishWindow(){
+        if(WindowState!=FormWindowState.Minimized)
+            Send(new{type="window",maximized=WindowState==FormWindowState.Maximized});
+    }
     void Receive(BoardCommand command){
         if(command==null)return;
         if(command.type=="ready"){
             ready=true;
             PublishDownloads(false);
+            PublishWindow();
 #if !BROWSER_ONLY
             if(!changingMode)Send(new{type="agentMode",enabled=agentEnabled});
 #endif
@@ -585,6 +609,13 @@ class BrowserWindow:Form {
             return;
         }
         if(!ready)return;
+        if(command.type=="window"){
+            if(command.text=="close")BeginInvoke((Action)Close);
+            else if(command.text=="minimize")WindowState=FormWindowState.Minimized;
+            else if(command.text=="maximize")
+                WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;
+            return;
+        }
         if(command.type=="downloads"||command.type=="clearDownloads"){
             if(command.type=="clearDownloads")downloads.Clear();
             PublishDownloads(false);
@@ -596,7 +627,7 @@ class BrowserWindow:Form {
             return;
         }
         if(command.type=="shortcuts"){
-            boardKeys=(command.keys??new string[0]).Take(4).ToArray();
+            boardKeys=(command.keys??new BoardHotkey[0]).Take(32).ToArray();
             drawerOpen=command.drawer;
             BindKeys();
             return;
@@ -857,7 +888,11 @@ class BrowserWindow:Form {
                 if(tab.Profile==null||tab.Profile.mascot!=profile.mascot)
                     tab.Photo=Desk.Photo(new Entry{portrait=profile.mascot});
                 tab.Profile=profile;
-                roster.Add(new{profile.id,profile.name,profile.character,profile.revision,profile.running,profile.state,photo=tab.Photo});
+                roster.Add(new{profile.id,profile.name,profile.character,profile.revision,profile.running,profile.state,photo=tab.Photo
+#if !BROWSER_ONLY
+                    ,profile.limits
+#endif
+                });
             }
             foreach(var id in Profiles.Keys.Where(id=>!seen.Contains(id)).ToArray()){
                 var tab=Profiles[id];

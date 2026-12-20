@@ -14,10 +14,10 @@
 <body>
 <div id="top">
 <header>
-  <button id="sidebar" title="Показать или скрыть профили" data-icon="rail"></button>
-  <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
-  <h1>Доска</h1>
-  <button id="atlasTab" data-icon="down" aria-haspopup="dialog">Атлас</button>
+  <div class="toolbar-start">
+    <button id="sidebar" title="Показать или скрыть список профилей" aria-label="Список профилей" data-icon="rail"></button>
+    <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
+    <h1>Доска</h1>
   <button id="boardKeys" data-icon="keys" title="Горячие клавиши доски" aria-label="Горячие клавиши доски"></button>
   <!-- @full-only -->
   <button id="agentMode" role="switch" aria-checked="false" title="Режим Codex">Codex <span></span></button>
@@ -30,14 +30,12 @@
   <!-- @end-full -->
   <button id="downloadButton" aria-label="Загрузки" title="Загрузки" aria-controls="downloads"
     aria-haspopup="dialog" aria-expanded="false" data-icon="download"></button>
-  <section id="downloads" role="dialog" tabindex="-1" aria-labelledby="downloadTitle" hidden>
-    <div class="downloadHeading"><strong id="downloadTitle">Загрузки</strong>
-      <button id="clearDownloads" title="Очистить список и оставить файлы на диске" hidden>Очистить список</button>
-    </div>
-    <div id="downloadList"></div>
-    <div id="downloadEmpty"><i data-icon="download"></i>Здесь появятся последние загрузки</div>
-    <div id="downloadHint" hidden>Перетащите файл или нажмите для копирования</div>
-  </section>
+  </div>
+  <div id="atlasTrigger">
+    <button id="atlasTab" data-icon="map" aria-haspopup="dialog" aria-controls="atlasDrawer" aria-expanded="false">Atlas</button>
+  </div>
+  <div class="toolbar-end">
+    <div class="board-tools">
   <div id="sizes" role="group" aria-label="Панелей на доске">
     <button data-size="1" data-icon="single" title="Один профиль">1</button>
     <button data-size="2" data-icon="split" title="Две панели">2</button>
@@ -49,6 +47,21 @@
     <span id="counter"></span>
     <button id="next" data-icon="right" title="Следующая страница"></button>
   </nav>
+    </div>
+    <div id="windowControls" role="group" aria-label="Окно" hidden>
+      <button data-window="minimize" data-icon="minus" title="Свернуть окно" aria-label="Свернуть окно"></button>
+      <button data-window="maximize" data-icon="restore" title="Восстановить окно" aria-label="Восстановить окно"></button>
+      <button data-window="close" data-icon="close" title="Закрыть окно" aria-label="Закрыть окно"></button>
+    </div>
+  </div>
+  <section id="downloads" role="dialog" tabindex="-1" aria-labelledby="downloadTitle" hidden>
+    <div class="downloadHeading"><strong id="downloadTitle">Загрузки</strong>
+      <button id="clearDownloads" title="Очистить список и оставить файлы на диске" hidden>Очистить список</button>
+    </div>
+    <div id="downloadList"></div>
+    <div id="downloadEmpty"><i data-icon="download"></i>Здесь появятся последние загрузки</div>
+    <div id="downloadHint" hidden>Перетащите файл или нажмите для копирования</div>
+  </section>
 </header>
 <!-- @full-only -->
 <section id="relayPanel" aria-label="Мост чатов" hidden>
@@ -103,24 +116,34 @@
 </section>
 <!-- @end-full -->
 </div>
-<aside>
+<div id="boardSidebar">
+<nav id="agentRail" aria-label="Агенты"></nav>
+<aside aria-label="Список профилей">
   <input id="filter" type="search" placeholder="Поиск профиля" aria-label="Поиск профиля">
   <div id="profiles"></div>
 </aside>
+</div>
+<section id="agentDetails" role="tooltip" hidden></section>
 <main></main>
 <footer aria-label="Отдельные окна" hidden></footer>
 <div id="empty">Открываем профили…</div>
-<output hidden></output>
+<output role="status" hidden></output>
 <dialog id="atlasDrawer" aria-labelledby="atlasTitle">
-  <div class="drawer-bar"><strong id="atlasTitle">Квартал 01 · Атлас Live</strong>
-    <button id="reloadAtlas">Обновить</button><button id="closeAtlas">Закрыть · Esc</button>
+  <div class="drawer-bar" id="atlasGrip" title="Смахните влево, чтобы закрыть">
+    <strong id="atlasTitle">Квартал 01 · Atlas Live</strong><span class="atlas-grabber" aria-hidden="true"></span>
+    <button id="reloadAtlas">Обновить</button><button id="closeAtlas" autofocus>Закрыть · Esc</button>
   </div>
   <iframe title="Атлас Live Квартала 01" sandbox="allow-scripts allow-same-origin allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
 </dialog>
 <dialog id="keyDialog" aria-labelledby="keyTitle">
   <div class="drawer-bar"><strong id="keyTitle">Горячие клавиши доски</strong>
     <button id="closeKeys">Готово</button></div>
+  <label class="safe-setting" for="safeRight">Защищённая зона справа
+    <span><input id="safeRight" type="number" min="0" max="320" step="1" inputmode="numeric"> пикс.</span>
+  </label>
+  <p id="keyFeedback" role="status">Выберите действие и нажмите нужную клавишу или сочетание.</p>
   <div id="keyChoices"></div>
+  <button id="resetKeys">Восстановить клавиши по умолчанию</button>
 </dialog>
 <!-- @full-only -->
 <dialog id="queue">

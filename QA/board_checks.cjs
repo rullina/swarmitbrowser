@@ -58,6 +58,26 @@ async function run(browser) {
     }
     if(width===1920)await page.screenshot({path:path.join(output,'board.png')});
   }
+  // At 150% scaling, all six selected panels and a full queue must still be usable.
+  await page.locator('.pick').evaluateAll(items=>items.forEach(item=>item.click()));
+  await page.click('#prepare');
+  const batch = await last('summary');
+  assert.equal(batch.selection.length,6);
+  const excerpts = batch.selection.map(({id})=>({label:profiles[id].name,text:'Страница '+id}));
+  await send({type:'summary',request:batch.request,sources:excerpts});
+  const fullQueue = Array.from({length:128},(_,i)=>({
+    id:'job-'+i,task:'Задание '+i,label:profiles[i%6].name,state:'done',result:'Ответ '+i
+  }));
+  await send({type:'jobs',jobs:fullQueue});
+  assert.equal(await page.locator('#jobs details').count(),128);
+  assert.equal(await page.locator('#sources textarea').count(),6);
+  assert.ok(await page.locator('#queue').evaluate(node=>node.scrollWidth<=node.clientWidth));
+  await page.click('#job-62 summary');
+  await send({type:'jobs',jobs:fullQueue});
+  assert.ok(await page.locator('#job-62 p').isVisible());
+  assert.ok(await page.locator('#job-62 summary').evaluate(node=>node===document.activeElement));
+  await page.click('#closeQueue');
+  await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').views.length===6);
   // Keep the entire verification hint visible even with a long login in a six-up layout.
   const first = page.locator('article').first();
   const normalTop = (await last('layout')).views[0].top;
@@ -162,6 +182,7 @@ async function run(browser) {
   await send({type:'summary',request:single.request,sources:[sources[0]]});
   assert.equal(await page.locator('#sources textarea').count(),1);
   await page.click('#closeQueue');
+  await require('./profile_search_checks.cjs')(page,assert,profiles,send,last);
   const fixture = await browser.newPage();
   await fixture.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<main></main>'}));
   await fixture.goto('https://fixture.example/');

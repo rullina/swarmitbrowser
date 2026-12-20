@@ -60,7 +60,7 @@
 
     <!-- Compact Swarm HUD Strip -->
     <section class="swarm-hud" id="swarmHud" hidden>
-      <button class="hud-next-btn" id="openBrowser" title="Мета-браузер · профили в одном окне"><i data-i="grid"></i>Открыть доску</button>
+      <button class="hud-next-btn" id="openBrowser" title="Мета-браузер · профили в одном окне"><i data-i="grid"></i><span id="boardLabel" aria-live="polite">Открыть доску</span></button>
       <button class="hud-next-btn" id="openGroups" title="Открыть две группы WebView2">Группы</button>
       <div class="hud-stat"><span class="hud-label">Профили</span><b id="hudTotal">0</b></div>
       <div class="hud-stat ok"><span class="hud-label">5 ч &gt; 20%</span><b id="hudReady">0</b></div>
@@ -69,6 +69,10 @@
       <div class="hud-stat pool"><span class="hud-label" id="poolLabel">Среднее за 5 ч</span><b id="hudPool">—</b></div>
       <button class="hud-next-btn" id="tileNow" hidden>Расставить окна</button>
       <button class="hud-next-btn" id="nextJuicer" title="Выбрать профиль по остаткам (J)">Свободный профиль</button>
+      <div id="boardError" hidden>
+        <span id="boardErrorText" role="alert"></span>
+        <button id="dismissBoardError" aria-label="Скрыть ошибку запуска доски"><i data-i="x"></i></button>
+      </div>
     </section>
 
     <section class="subbar" id="toolbar">
@@ -103,8 +107,8 @@
     <div id="welcome" hidden>
       <img class="welcome-hero" src="/logo.svg" alt="SwarmIt Browser">
       <div class="welcome-art" id="welcomeArt"></div>
-      <h2>SwarmIt Browser готов к рою</h2>
-      <p>Создайте первый профиль. Открытые окна можно собрать в сетку и подписать роли.</p>
+      <h2>Создайте первый профиль для доски</h2>
+      <p>После сохранения нажмите «Открыть доску». В одном окне можно разместить до шести профилей, каждый со своим сеансом.</p>
       <div class="empty-actions">
         <button class="btn-black" id="first"><i data-i="plus"></i><span>Создать профиль</span></button>
         <button class="chip-btn" id="firstTemplate"><i data-i="github"></i>Создать шаблон GitHub</button>

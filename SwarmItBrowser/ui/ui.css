@@ -251,7 +251,22 @@ main { padding: 14px 22px 28px; min-width: 0; }
 #initCredBox .init-creds { display:grid; grid-template-columns:1fr 2fr; gap:10px; }
 #initCredBox .pair { align-items:end; }
 #openBrowser { display:inline-flex; align-items:center; gap:6px; background:#ffcf32; color:#191b20; border-color:#f5c325; }
-#openBrowser:hover { background:#ffd956; }
+#openBrowser:enabled:hover { background:#ffd956; }
+#openBrowser:disabled { cursor:progress; }
+#openBrowser:disabled svg { display:none; }
+#openBrowser:disabled::before {
+  content:""; width:15px; height:15px; box-sizing:border-box;
+  border:2px solid #17191c40; border-top-color:currentColor;
+  border-radius:50%; animation:boardSpin .8s linear infinite;
+}
+@keyframes boardSpin { to { transform:rotate(360deg); } }
+#boardError {
+  flex:1 0 100%; display:flex; align-items:center; justify-content:space-between;
+  gap:8px; padding:4px 6px 4px 12px; background:var(--red-bg); color:#942b2b;
+  border-radius:8px; overflow-wrap:anywhere;
+}
+#dismissBoardError { background:none; border:0; padding:5px; flex:none; }
+#dismissBoardError:hover { background:#942b2b14; border-radius:6px; }
 #openBrowser svg { width:15px; height:15px; }
 .hud-next-btn:hover { background: #eceef2; }
 
@@ -525,6 +540,8 @@ progress.unknown::-webkit-progress-bar { background: repeating-linear-gradient(1
   display: grid; place-items: center;
   border: 2px solid;
 }
+#welcome #first { background:#ffcf32; color:var(--ink); border-color:#f5c325; }
+#welcome #first:hover { background:#ffd956; }
 #welcome p, #nothing p { max-width: 440px; color: var(--muted); line-height: 1.55; }
 .empty-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
 #loading { padding: 48px 0; text-align: center; color: var(--muted); }

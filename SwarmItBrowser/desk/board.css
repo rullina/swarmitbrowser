@@ -23,6 +23,9 @@ body.collapsed{grid-template-columns:0 minmax(0,1fr)}
 #filter,.address{background:#f1f3f6;border:1px solid transparent;padding:0 10px;height:30px}
 #filter:focus,.address:focus{background:white}
 #profiles{overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:3px}
+#filter{font-size:12px}
+#profiles .no-match{padding:8px;color:var(--muted)}
+#profiles .match{outline:2px solid #9a7100;outline-offset:-2px}
 .row{display:flex;align-items:center;gap:2px}
 .row>button:last-child{color:#707785}
 .row>button.over{background:#ffdf72}

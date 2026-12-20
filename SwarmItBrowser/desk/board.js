@@ -77,6 +77,7 @@ function person(p, dock) {
     button.append(signal);
     button.onclick = ()=>external(p);
   } else {
+    button.id = 'profile-'+p.id;
     button.setAttribute('aria-current',p.id===active);
     if (cards.get(p.id)?.isConnected) button.append(document.createElement('i'));
     button.onclick = ()=>p.running ? external(p) : select(p.id);
@@ -85,10 +86,12 @@ function person(p, dock) {
   }
   return button;
 }
-function sidebar() {
-  const query = $('#filter').value.toLowerCase().trim();
+function sidebar(event) {
+  const normalize = text=>text.toLowerCase().replaceAll('ё','е').trim();
+  const query = normalize(filter.value);
+  const target = event?.type==='input' ? null : $('#profiles .match')?.id;
   const profiles = order.map(id=>roster.get(id));
-  const buttons = profiles.filter(p=>(p.name+' '+p.character).toLowerCase().includes(query)).map(p=>{
+  const buttons = profiles.filter(p=>normalize(p.name+' '+(p.character||'')).includes(query)).map(p=>{
     const row = document.createElement('div');
     row.className = 'row';
     const separate = document.createElement('button');
@@ -99,7 +102,18 @@ function sidebar() {
     row.append(person(p,false),separate);
     return row;
   });
+  if (!buttons.length && query) {
+    const empty = document.createElement('div');
+    empty.className = 'no-match';
+    empty.setAttribute('role','status');
+    empty.textContent = 'Профиль не найден';
+    buttons.push(empty);
+  }
   $('#profiles').replaceChildren(...buttons);
+  if (filter===document.activeElement) {
+    const previous = target && document.getElementById(target);
+    markMatch(previous || $('#profiles .person'));
+  }
   const externalWindows = profiles.filter(p=>p.running);
   $('footer').hidden = !externalWindows.length;
   $('footer').replaceChildren(...externalWindows.map(p=>person(p,true)));
@@ -301,6 +315,52 @@ function render() {
   layout();
 }
 $('#filter').oninput = sidebar;
+const filter = $('#filter');
+filter.placeholder = 'Поиск профиля · Ctrl+K';
+filter.title = 'Ctrl+K · ↑ ↓ выбрать · Enter открыть · Esc очистить';
+filter.setAttribute('aria-keyshortcuts','Control+k');
+filter.setAttribute('aria-controls','profiles');
+function markMatch(button) {
+  $('#profiles .match')?.classList.remove('match');
+  if (!button) {
+    filter.removeAttribute('aria-activedescendant');
+    return;
+  }
+  button.classList.add('match');
+  filter.setAttribute('aria-activedescendant',button.id);
+  button.scrollIntoView({block:'nearest'});
+}
+filter.onfocus = ()=>markMatch($('#profiles .person'));
+filter.onblur = ()=>markMatch(null);
+filter.onkeydown = event=>{
+  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      !['ArrowDown','ArrowUp','Enter','Escape'].includes(event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key==='Escape') {
+    if (!filter.value) return filter.blur();
+    filter.value = '';
+    sidebar();
+    return;
+  }
+  const match = $('#profiles .match');
+  if (!match) return;
+  if (event.key==='Enter') {
+    filter.blur();
+    match.click();
+    return;
+  }
+  const next = event.key==='ArrowDown' ? match.parentElement.nextElementSibling : match.parentElement.previousElementSibling;
+  if (next) markMatch(next.querySelector('.person'));
+};
+document.addEventListener('keydown',event=>{
+  if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing ||
+      event.code!=='KeyK' || $('#queue').open || event.target.matches('.rename')) return;
+  event.preventDefault();
+  if (document.body.classList.contains('collapsed')) $('#sidebar').click();
+  filter.focus();
+  filter.select();
+});
 $('#sidebar').onclick = ()=>{document.body.classList.toggle('collapsed');save();layout();};
 for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
   size=+b.dataset.size;expanded=false;save();render();

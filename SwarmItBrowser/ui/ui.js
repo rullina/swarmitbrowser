@@ -246,6 +246,7 @@ function updateBulkBar() {
 function renderHud(active) {
   const now = Math.floor(Date.now() / 1000);
   el('swarmHud').hidden = page === 'proxies' || !active.length;
+  if (!active.length) el('boardError').hidden = true;
   if (el('swarmHud').hidden) return;
   let ready = 0, sleep = 0, exp = 0, poolSum = 0, poolCnt = 0;
   for (const p of active) {
@@ -849,6 +850,7 @@ el('form').onsubmit = async e => {
     data.init_login = el('initLogin').value.trim();
     data.init_password = el('initPassword').value;
   }
+  const firstProfile = operation === 'create' && !data.github_template && !state.profiles.some(p => !p.archived);
   el('save').disabled = true;
   pending = true;
   el('error').hidden = true;
@@ -861,7 +863,8 @@ el('form').onsubmit = async e => {
     } else {
       message(res.synced===false ? 'Профиль сохранён. Обновите расширение вручную.' :
         data.github_template ? 'Шаблон сохранён. Откройте GitHub в его строке.' :
-          operation === 'create' ? 'Профиль создан!' : 'Изменения сохранены');
+          firstProfile ? 'Профиль создан. Теперь нажмите «Открыть доску».' :
+            operation === 'create' ? 'Профиль создан!' : 'Изменения сохранены');
     }
     await refresh(true);
   } catch (err) {
@@ -1334,12 +1337,28 @@ el('exportBtn').onclick = async () => {
 };
 
 // Wiring
+el('dismissBoardError').onclick = () => {
+  el('boardError').hidden = true;
+  el('openBrowser').focus();
+};
 el('openBrowser').onclick = async () => {
   const button = el('openBrowser');
+  if (button.disabled) return;
   button.disabled = true;
-  try { await request('open_browser'); }
-  catch (e) { message(e.message); }
-  finally { button.disabled = false; }
+  button.setAttribute('aria-busy', 'true');
+  el('boardLabel').textContent = 'Открываем…';
+  el('boardError').hidden = true;
+  try {
+    await request('open_browser');
+    message('Доска запускается в отдельном окне.');
+  } catch (err) {
+    el('boardErrorText').textContent = err.message;
+    el('boardError').hidden = false;
+  } finally {
+    el('boardLabel').textContent = 'Открыть доску';
+    button.setAttribute('aria-busy', 'false');
+    button.disabled = false;
+  }
 };
 el('openGroups').onclick = async () => {
   const button = el('openGroups');

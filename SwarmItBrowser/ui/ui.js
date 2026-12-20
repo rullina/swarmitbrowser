@@ -526,6 +526,7 @@ function renderRow(p) {
   }
 
   if (p.archived) {
+    act('Логины, пароли и 2FA', 'key', () => openCreds(p), { badge: p.creds_count || '' });
     act('Создать копию из архива', 'copy', () => edit('copy', p));
     act('Восстановить', 'restore', () => action('restore', p));
     act('Удалить навсегда', 'trash', async () => {
@@ -684,6 +685,10 @@ function edit(mode, p = null) {
   el('copyInfo').hidden = !dup;
   el('initCredBox').hidden = mode !== 'create';
   el('githubTemplateOption').hidden = mode !== 'create';
+  el('profileTemplateOption').hidden = mode !== 'create';
+  el('profileAccountTemplate').disabled = false;
+  el('home').readOnly = false;
+  setTemplateButton('profile', null);
   if (dup) {
     el('bookmarks').checked = false;
   }
@@ -713,7 +718,7 @@ function edit(mode, p = null) {
   el('engine').replaceChildren(...state.browsers.map(e => new Option(e, e)));
   if (p && state.browsers.includes(p.engine)) el('engine').value = p.engine;
   el('engine').disabled = mode === 'update' && !!p.launched;
-  el('home').value = p?.home ?? 'https://chatgpt.com/';
+  el('home').value = p?.home ?? chatgptLogin;
   el('collection').value = p?.collection || '';
   el('note').value = p?.note || '';
   el('subDate').value = p?.sub_date || '';
@@ -773,10 +778,15 @@ el('subCalendar').onchange = () => {
 
 el('githubTemplate').onchange = () => {
   const checked = el('githubTemplate').checked;
-  el('initCredBox').hidden = checked;
+  el('profileAccountTemplate').disabled = checked;
+  el('home').readOnly = checked;
   if (checked) {
+    setTemplateButton('profile', null);
+    el('initSite').value = 'github.com';
     el('name').value = 'GitHub · шаблон';
     el('home').value = 'https://github.com/';
+  } else if (el('initSite').value === 'github.com') {
+    el('initSite').value = '';
   }
 };
 el('form').onsubmit = async e => {
@@ -794,11 +804,10 @@ el('form').onsubmit = async e => {
   }
   if (operation === 'create') {
     data.github_template = el('githubTemplate').checked;
-    if (!data.github_template) {
-      data.init_site = el('initSite').value.trim() || 'chatgpt.com';
-      data.init_login = el('initLogin').value.trim();
-      data.init_password = el('initPassword').value;
-    }
+    data.account_template_id = el('profileAccountTemplateId').value;
+    data.init_site = el('initSite').value.trim() || (data.github_template ? 'github.com' : 'chatgpt.com');
+    data.init_login = el('initLogin').value.trim();
+    data.init_password = el('initPassword').value;
   }
   el('save').disabled = true;
   pending = true;
@@ -1044,12 +1053,54 @@ el('usageForm').onsubmit = async e => {
   } catch (err) { umsg(err.message, true); }
 };
 
+const chatgptLogin = 'https://chatgpt.com/auth/login';
+let templateTarget = '';
+function setTemplateButton(target, profile) {
+  el(target+'AccountTemplateId').value = profile?.id || '';
+  el(target+'AccountTemplate').textContent = profile ? 'Шаблон · '+profile.name : 'Выбрать шаблон с аккаунтом';
+}
+function chooseAccountTemplate(target) {
+  templateTarget = target;
+  const choice = el('accountTemplateChoice');
+  const available = state.profiles.filter(p => !p.running && (p.archived || p.creds_count));
+  choice.replaceChildren(
+    new Option('Без шаблона',''),
+    ...available.map(p => new Option(p.name + ' · данных входа: ' + (p.creds_count || 0), p.id))
+  );
+  choice.value = el(target+'AccountTemplateId').value;
+  el('accountTemplatePicker').showModal();
+}
+el('profileAccountTemplate').onclick = () => chooseAccountTemplate('profile');
+el('bulkAccountTemplate').onclick = () => chooseAccountTemplate('bulk');
+el('applyAccountTemplate').onclick = () => {
+  const id = el('accountTemplateChoice').value;
+  const profile = state.profiles.find(p => p.id === id && !p.running);
+  setTemplateButton(templateTarget, profile);
+  el('accountTemplatePicker').close();
+  if (templateTarget === 'bulk') {
+    if (profile) el('bulkTemplate').value = '';
+    updateBulkPreview();
+  } else {
+    el('home').readOnly = !!profile;
+    if (!profile) return;
+    el('home').value = chatgptLogin;
+    if (state.browsers.includes(profile.engine)) el('engine').value = profile.engine;
+    const [kind, endpoint] = profile.proxy.split('://');
+    el('scheme').value = kind;
+    el('endpoint').value = endpoint;
+    el('preset').value = profile.proxy;
+    el('collection').value = profile.collection || '';
+    authHint();
+  }
+};
+
 // Bulk Import / Clone Swarm
 function updateBulkPreview() {
   const pack = el('starterPack').checked;
   el('bulkSource').hidden=pack;
   el('packSize').hidden=!pack;
-  for (const id of ['bulkTemplate','bulkCloneCount','bulkBase','bulkSite']) el(id).disabled=pack;
+  for (const id of ['bulkAccountTemplate','bulkCloneCount','bulkBase','bulkSite']) el(id).disabled=pack;
+  el('bulkTemplate').disabled = pack || !!el('bulkAccountTemplateId').value;
   if (pack) {
     el('bulkPreview').textContent=(el('packSize').value||15)+' чистых профилей с уникальными позывными. Список логинов и шаблон не используются.';
     return;
@@ -1057,13 +1108,16 @@ function updateBulkPreview() {
   const lines = el('bulkText').value.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#'));
   const valid = lines.filter(l => l.includes(':') || l.includes('|') || l.includes(';') || l.includes('\t'));
   const tpl = el('bulkTemplate').value;
+  const account = el('bulkAccountTemplateId').value;
   const cc = Number(el('bulkCloneCount').value || 0);
   if (valid.length) el('bulkPreview').textContent = `Строк для проверки · ${valid.length}. Список имеет приоритет над числом пустых профилей.`;
+  else if (account && cc > 0) el('bulkPreview').textContent = `Будет создано ${cc} профилей с аккаунтом из шаблона.`;
   else if (tpl && cc > 0) el('bulkPreview').textContent = `Будет создано ${cc} чистых копий с закладками.`;
   else if (cc > 0) el('bulkPreview').textContent = 'Пустых профилей · '+cc;
   else el('bulkPreview').textContent = 'Укажите число пустых профилей или добавьте список.';
 }
 function openBulkImport() {
+  setTemplateButton('bulk', null);
   el('bulkError').hidden = true;
   el('bulkEngine').replaceChildren(...state.browsers.map(e => new Option(e, e)));
   const pxRoot = el('bulkProxies');
@@ -1123,6 +1177,7 @@ el('bulkForm').onsubmit = async e => {
       text: pack?'':el('bulkText').value,
       proxies,
       template_id: pack?'':el('bulkTemplate').value,
+      account_template_id: pack?'':el('bulkAccountTemplateId').value,
       clone_count: pack?Number(el('packSize').value):Number(el('bulkCloneCount').value || 0),
       copy_session: false,
     });

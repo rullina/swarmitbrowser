@@ -281,6 +281,31 @@ class AddedFeatures(unittest.TestCase):
         self.assertTrue(any(arg.startswith("--proxy-server=socks5://127.0.0.1:") for arg in args))
         self.assertFalse(any("upstream-secret" in arg or "upstream-user" in arg for arg in args))
 
+    def test_apply_account_template_in_bulk_and_single_creation(self):
+        proxy = "http://proxy.example:8080"
+        template = self.do(dict(action="create", name="GitHub seed", engine="Chrome",
+                                proxy=proxy, github_template=True, init_site="github.com",
+                                init_login="seed-user", init_password="fixture-pass"))["id"]
+        self.do(dict(action="cred_save", id=template, site="chatgpt.com",
+                     login="template-chat", password="fixture-chat"))
+        default = self.manager.folder(template) / "Default"
+        default.mkdir()
+        (default / "Cookies").write_bytes(b"template session fixture")
+
+        single = self.do(dict(action="create", name="Single", engine="Chrome",
+                              proxy=proxy, account_template_id=template))["id"]
+        result = self.do(dict(action="bulk_import", engine="Chrome", proxies=[proxy], base_name="Chat",
+                              site="chatgpt.com", account_template_id=template,
+                              text="new-chat-one:pass-one\nnew-chat-two:pass-two"))
+        for uid, chat_login in zip([single, *result["ids"]], ["template-chat", "new-chat-one", "new-chat-two"]):
+            self.assertEqual(self.get(uid)["home"], "https://chatgpt.com/auth/login")
+            creds = self.do(dict(action="cred_list", id=uid))["credentials"]
+            self.assertEqual({c["login"] for c in creds}, {"seed-user", chat_login})
+            self.assertFalse((self.manager.folder(uid) / "Default" / "Cookies").exists())
+        self.assertTrue(self.get(template)["archived"])
+        self.do(dict(self.get(single), action="launch"))
+        self.assertEqual(self.sim.calls[-1][-1], "https://chatgpt.com/auth/login")
+
     def test_copy_archived_github_template(self):
         seed = self.do(dict(action="create", name="GitHub template", engine="Chrome",
                             proxy="http://proxy.example:8080", github_template=True))
@@ -393,7 +418,7 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(p2["proxy"], "http://p2.example:8080")
         self.assertEqual(p3["proxy"], "http://p1.example:8080")
         self.assertEqual(p1["totp_count"], 1)
-        self.assertEqual(p1["home"], "https://chatgpt.com/")
+        self.assertEqual(p1["home"], "https://chatgpt.com/auth/login")
         self.assertEqual(imp["addons_ready"], 3)
         self.assertEqual(p2["sub_date"], "25 дек")
         self.assertFalse((self.manager.folder(p1["id"]) / "Default/Network/Cookies").exists())

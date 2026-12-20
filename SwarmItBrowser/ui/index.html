@@ -181,6 +181,10 @@
 
       <label>Стартовая страница<input type="url" id="home" placeholder="https://chatgpt.com/" maxlength="2048" spellcheck="false"></label>
 
+      <div id="profileTemplateOption" hidden>
+        <button class="btn-ghost" type="button" id="profileAccountTemplate">Выбрать шаблон с аккаунтом</button>
+        <input type="hidden" id="profileAccountTemplateId">
+      </div>
       <label class="check" id="githubTemplateOption" hidden>
         <input type="checkbox" id="githubTemplate"> Шаблон GitHub · сразу в архив
       </label>
@@ -466,11 +470,13 @@
         <legend>Распределить по прокси <span>(round-robin по отмеченным)</span></legend>
         <div class="proxy-picks" id="bulkProxies"></div>
       </fieldset>
+      <button class="btn-ghost" type="button" id="bulkAccountTemplate">Выбрать шаблон с аккаунтом</button>
+      <input type="hidden" id="bulkAccountTemplateId">
       <div class="clone-row">
         <label>Закладки из закрытого профиля
           <select id="bulkTemplate"><option value="">Чистые профили</option></select>
         </label>
-        <label>Профилей без логинов
+        <label>Число профилей без списка
           <input type="number" id="bulkCloneCount" min="0" max="50" value="0">
         </label>
       </div>
@@ -481,6 +487,21 @@
       <button class="btn-black" id="bulkSubmit">Создать профили</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="accountTemplatePicker" class="compact-dialog">
+  <div class="dialog-title">
+    <h2>Шаблон с аккаунтом</h2>
+    <button type="button" class="icon" data-close aria-label="Закрыть">×</button>
+  </div>
+  <div class="body">
+    <label>Профиль-шаблон<select id="accountTemplateChoice"></select></label>
+    <p class="hint">Копируются закладки и данные входа из локального сейфа. Данные из завоза или формы имеют приоритет для того же сайта.</p>
+  </div>
+  <div class="actions">
+    <button type="button" data-close>Отмена</button>
+    <button class="btn-black" type="button" id="applyAccountTemplate">Выбрать</button>
+  </div>
 </dialog>
 
 <!-- Bulk Proxy Switcher Dialog -->

@@ -3,6 +3,9 @@ const $ = selector => document.querySelector(selector);
 const bridge = window.chrome.webview;
 const send = data => bridge.postMessage(data);
 const icons = {
+  keys:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.2h.1M10 12.2h.1M14 12.2h.1M18 12.2h.1M8 15.5h8',
+  download:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6.5v11m-4.5-4.6 4.5 4.6 4.5-4.6',
+  reveal:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
   rail:'M3 4h18v16H3z M9 4v16', single:'M3 4h18v16H3z', split:'M3 4h18v16H3z M12 4v16',
   grid:'M3 4h18v16H3z M12 4v16 M3 12h18', six:'M2 4h20v16H2z M9 4v16 M15 4v16 M2 12h20',
   left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', close:'M6 6l12 12M6 18L18 6',
@@ -51,12 +54,120 @@ function layout() {
     return {id:card.dataset.id,left,top,width,height};
   });
   const body = {type:'layout',views,ratio:devicePixelRatio};
+  if (!downloadPanel.hidden) {
+    const anchor=downloadButton.getBoundingClientRect();
+    downloadPanel.style.left=Math.max(8,Math.min(innerWidth-downloadPanel.offsetWidth-8,
+      anchor.left+(anchor.width-downloadPanel.offsetWidth)/2))+'px';
+    downloadPanel.style.top=(anchor.bottom+6)+'px';
+    const {left,top,width,height}=downloadPanel.getBoundingClientRect();
+    body.overlay={left,top,width,height};
+  }
   const key = JSON.stringify(body);
   if (lastLayout !== key) { lastLayout = key; send(body); }
+}
+const downloadPanel = $('#downloads'), downloadButton = $('#downloadButton');
+function closeDownloads(focus=false) {
+  if (downloadPanel.hidden) return;
+  downloadPanel.hidden=true;
+  downloadButton.setAttribute('aria-expanded','false');
+  if (focus) downloadButton.focus({preventScroll:true});
+  layout();
+}
+downloadButton.onclick = ()=>{
+  if (!downloadPanel.hidden) return closeDownloads(true);
+  downloadPanel.hidden=false;
+  downloadButton.setAttribute('aria-expanded','true');
+  downloadButton.classList.remove('unread');
+  layout();
+  send({type:'downloads'});
+  downloadPanel.focus({preventScroll:true});
+};
+$('#clearDownloads').onclick = ()=>send({type:'clearDownloads'});
+document.addEventListener('pointerdown',event=>{
+  if (!event.target.closest('#downloads,#downloadButton')) closeDownloads();
+},true);
+document.addEventListener('focusin',event=>{
+  if (!event.target.closest('#downloads,#downloadButton')) closeDownloads();
+});
+downloadPanel.onkeydown = event=>{
+  if (event.key==='Escape') {
+    event.stopPropagation();
+    event.preventDefault();
+    closeDownloads(true);
+  }
+  if (event.ctrlKey && event.code==='KeyC') {
+    const row=event.target.closest('.downloadRow') || $('.downloadRow');
+    if (row) {event.preventDefault();row.querySelector('.file').click();}
+  }
+};
+const fileSize = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
+function formatBytes(bytes) {
+  let index=0;
+  while (bytes>=1024 && index<3) {bytes/=1024;index++;}
+  return fileSize.format(bytes)+' '+['Б','КБ','МБ','ГБ'][index];
+}
+function downloadRow(file) {
+  const row=$('#downloadItem').content.firstElementChild.cloneNode(true);
+  decorate(row);
+  const button=row.querySelector('.file'), reveal=row.querySelector('.reveal');
+  const label=file.name.replace(/[\u202a-\u202e\u2066-\u2069]/g,'');
+  const ext=label.match(/\.([a-z0-9]{1,5})$/i)?.[1].toUpperCase();
+  const badge=row.querySelector('.fileBadge');
+  badge.textContent=ext || 'FILE';
+  badge.dataset.kind=ext==='PDF'?'pdf':/^(ZIP|RAR|7Z|GZ)$/.test(ext)?'archive':
+    /^(PNG|JPG|JPEG|HEIC|GIF|WEBP|SVG)$/.test(ext)?'image':/^(XLSX?|CSV)$/.test(ext)?'sheet':'other';
+  const name=row.querySelector('.fileName');
+  const prefix=document.createElement('span');
+  const split=ext ? Math.max(1,label.length-ext.length-1) : label.length;
+  prefix.textContent=label.slice(0,split);
+  name.append(prefix,label.slice(split));
+  row.querySelector('small').textContent=formatBytes(file.size)+' · '+file.profile;
+  button.title=label+' · Перетащить или скопировать';
+  button.setAttribute('aria-label','Скопировать файл '+label);
+  reveal.setAttribute('aria-label','Показать в Проводнике · '+label);
+  function transfer(type) {
+    closeDownloads(true);
+    send({type,id:file.id});
+  }
+  button.onclick=()=>transfer('copyDownload');
+  reveal.onclick=()=>transfer('revealDownload');
+  // A DOM drag carries a string, while a native OLE drag carries the actual file.
+  let start;
+  button.onpointerdown=e=>{
+    if (e.button!==0 || !e.isPrimary) return;
+    start=e;
+    button.setPointerCapture(e.pointerId);
+  };
+  button.onlostpointercapture=()=>start=null;
+  button.onpointermove=e=>{
+    if (!start || !(e.buttons&1) || e.pointerId!==start.pointerId ||
+        Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<5) return;
+    start=null;
+    button.releasePointerCapture(e.pointerId);
+    transfer('dragDownload');
+  };
+  return row;
+}
+let lastFiles;
+function showDownloads({files,added}) {
+  const recent=files.slice(0,4);
+  if (!recent.length) downloadButton.classList.remove('unread');
+  else if (added && downloadPanel.hidden) downloadButton.classList.add('unread');
+  const key=JSON.stringify(recent);
+  if (key===lastFiles) return;
+  lastFiles=key;
+  const restore=downloadPanel.contains(document.activeElement);
+  $('#downloadList').replaceChildren(...recent.map(downloadRow));
+  $('#downloadEmpty').hidden=!!recent.length;
+  $('#downloadHint').hidden=$('#clearDownloads').hidden=!recent.length;
+  if (restore) downloadPanel.focus({preventScroll:true});
+  if (!downloadPanel.hidden) layout();
 }
 // The native views must also follow changes inside a fixed-size card.
 const viewSizes = new ResizeObserver(layout);
 viewSizes.observe(main);
+viewSizes.observe(downloadPanel);
+viewSizes.observe(document.querySelector("header"));
 window.addEventListener('resize',layout);
 function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
 function person(p, dock) {
@@ -348,7 +459,7 @@ function render() {
   // @end-full
   visible.forEach(updateCard);
   // @full-only
-  relay.refresh();
+  if (agentEnabled) relay.refresh();
   updateSelection();
   // @end-full
   sidebar();
@@ -431,6 +542,7 @@ function syncKeys() {
 }
 function openAtlas() {
   if ($('dialog[open]')) return;
+  closeDownloads();
   atlasDrawer.showModal();
   layout();
   atlasDrawer.querySelector('iframe').src = atlasUrl;
@@ -449,7 +561,7 @@ function boardShortcut(key) {
 let atlasHover;
 // Closing a modal can fire pointerenter on the tab under a stationary cursor.
 $('#atlasTab').onpointermove = e=>{
-  if (e.pointerType==='mouse' && !atlasHover) atlasHover=setTimeout(openAtlas,350);
+  if (downloadPanel.hidden && e.pointerType==='mouse' && !atlasHover) atlasHover=setTimeout(openAtlas,350);
 };
 $('#atlasTab').onpointerleave = ()=>{clearTimeout(atlasHover);atlasHover=null;};
 $('#atlasTab').onclick = openAtlas;
@@ -497,6 +609,8 @@ document.addEventListener('keydown',event=>{
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
   // @full-only
+  if (data.type==='agentMode') return applyMode(data);
+  if (!agentEnabled && ['relay','summary','jobs','jobsError'].includes(data.type)) return;
   if (data.type==='relay') return relay.receive(data);
   if (data.type==='summary') return receivePages(data);
   if (data.type==='jobs'||data.type==='jobsError') return showJobs(data);
@@ -515,19 +629,20 @@ bridge.addEventListener('message',({data})=>{
   }
   if (data.type==='shortcut') { boardShortcut(data.text); return; }
   if (data.type==='notice') return notice(data.text);
-  if (data.type==='focus') return highlight(data.id);
+  if (data.type==='downloads') return showDownloads(data);
+  if (data.type==='focus') {closeDownloads();return highlight(data.id);}
   if (data.type==='page' && roster.has(data.id)) {
     pages.set(data.id,data);
     updateCard(data.id);
     // @full-only
     updateSelection();
-    relay.refresh();
+    if (agentEnabled) relay.refresh();
     // @end-full
     return;
   }
   if (data.type!=='roster') return;
   // @full-only
-  if (Number.isInteger(data.outstanding)) showCount(data.outstanding);
+  if (agentEnabled && Number.isInteger(data.outstanding)) showCount(data.outstanding);
   // @end-full
   const snapshot = JSON.stringify(data.profiles);
   if (snapshot===previousRoster) return;
@@ -562,7 +677,7 @@ function resetPages() {
 $('#resetPages').onclick = resetPages;
 $('#prepare').onclick = ()=>preparePages(selectedIds());
 function preparePages(ids) {
-  if (!ids.length || reading || queue.open) return;
+  if (!agentEnabled || modeSwitch.disabled || !ids.length || reading || queue.open) return;
   const selection = ids.map(id=>({id,epoch:pages.get(id).epoch}));
   const request = ++sequence;
   const timeout = setTimeout(()=>{
@@ -585,11 +700,14 @@ function receivePages(data) {
   openQueue(data.sources);
 }
 function showCount(count) {
-  $('#agents').textContent = count ? 'Задачи Codex · '+count : 'Задачи Codex';
+  const title=count ? 'Задачи Codex · '+count : 'Задачи Codex';
+  $('#agents').textContent=title;
+  $('#agents').title=title;
+  $('#agents').dataset.short=count ? 'Задачи · '+count : 'Задачи';
 }
 $('#limit').oninput = ()=>initialLimit=false;
 function jobsRequest(type, extra={}) {
-  if (pending) return;
+  if (!agentEnabled || pending) return;
   pending = type;
   clearTimeout(poll);
   $('#enqueue').disabled = true;
@@ -625,7 +743,7 @@ function setSources(sources) {
   updateTotal();
 }
 function openQueue(sources=[]) {
-  if (queue.open || pending==='enqueue') return;
+  if (!agentEnabled || modeSwitch.disabled || queue.open || pending==='enqueue') return;
   if (reading) {clearTimeout(reading.timeout);reading=null;}
   setSources(sources);
   $('#jobFilter').value = 'all';
@@ -730,7 +848,36 @@ $('#enqueue').onclick = ()=>{
   if (!$('#limit').reportValidity()) return;
   jobsRequest('enqueue',{tasks:lines,limit:Number($('#limit').value),sources:sources.length?sources:null});
 };
-const relay = setupRelay({$,main,pages,roster,send,layout});
+const modeSwitch=$('#agentMode');
+let agentEnabled=false, relay;
+modeSwitch.onclick=()=>{
+  if (relay?.busy() || pending || reading) return notice('Дождитесь завершения операции Codex.');
+  modeSwitch.disabled=true;
+  $('#relayPanel').inert=true;
+  send({type:'agentMode',enabled:!agentEnabled});
+};
+function applyMode({enabled,error}) {
+  modeSwitch.disabled=false;
+  $('#relayPanel').inert=false;
+  if (error) notice(error);
+  if (agentEnabled===enabled) return;
+  agentEnabled=enabled;
+  modeSwitch.setAttribute('aria-checked',String(enabled));
+  document.body.classList.toggle('agent',enabled);
+  $('#agents').hidden=$('#bridgeToggle').hidden=!enabled;
+  if (enabled) {
+    showCount(0);
+    relay ??= setupRelay({$,main,pages,roster,send,layout});
+  } else {
+    clearTimeout(poll);
+    clearTimeout(reading?.timeout);
+    reading=null;
+    resetPages();
+    relay.hide();
+    showCount(0);
+  }
+  layout();
+}
 // @end-full
 send({type:'ready'});
 syncKeys();

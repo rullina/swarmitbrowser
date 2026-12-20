@@ -25,6 +25,8 @@ class FixtureBroker(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/sample.txt":
+            return self.send_body(200, b"sample", "text/plain")
         if self.path == "/draft":
             return self.send_body(200, b"<!doctype html><textarea id='draft'></textarea>", "text/html")
         self.send_body(404, b"", "text/plain")
@@ -36,6 +38,13 @@ class FixtureBroker(BaseHTTPRequestHandler):
         action = data["action"]
         if action == "roster":
             result = {"profiles": self.server.profiles}
+        elif action == "agent_mode" and not self.server.multi:
+            result = {"enabled": data["enabled"]}
+        elif action == "relay_check" and not self.server.multi:
+            result = {"value": json.dumps(dict(message="Codex fixture ready", canLogin=False))}
+        elif action == "handoff_read" and not self.server.multi and data["token"] == "":
+            record = dict(stage="final", role="orchestrator", generation=2, tasks=[])
+            result = {"value": json.dumps(dict(url=data["url"], record=record))}
         elif action == "jobs":
             result = {"jobs": [], "limit": 4}
         elif action == "enqueue":

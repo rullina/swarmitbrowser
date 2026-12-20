@@ -45,6 +45,83 @@ async function run(browser) {
   assert.equal(await page.locator('.chip').count(),4);
   assert.match(await page.locator('.chip').last().textContent(),/Браузер/);
   const last = type=>page.evaluate(type=>window.requests.findLast(m=>m.type===type),type);
+  const files=['Макет главной.png','Смета.xlsx','Соглашение.pdf','Исходники.zip','Старый.txt'].map((name,i)=>({
+    id:'file-'+i,name,profile:profiles[i].name,size:[2464200,46920,341000,12879004,56][i]
+  }));
+  await page.click('#downloadButton');
+  assert.ok(await page.isVisible('#downloadEmpty'));
+  assert.equal(await page.locator('#downloads input').count(),0);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isHidden('#downloads'));
+  await send({type:'downloads',files,added:true});
+  assert.ok(await page.isVisible('#downloadButton.unread'));
+  await page.click('#downloadButton');
+  assert.deepEqual(await page.locator('.fileName').allTextContents(),files.slice(0,4).map(f=>f.name));
+  const openLayout=await last('layout');
+  assert.equal(openLayout.views.length,6);
+  assert.ok(openLayout.overlay.width<=360 && openLayout.overlay.height<330);
+  await page.waitForTimeout(180);
+  await page.screenshot({path:path.join(output,multi?'downloads-multi.png':'downloads.png'),
+    clip:{x:Math.floor(openLayout.overlay.left-80),y:0,width:512,height:430}});
+  await page.locator('.file').nth(1).click();
+  assert.deepEqual(await last('copyDownload'),{type:'copyDownload',id:'file-1'});
+  assert.ok(!(await last('layout')).overlay);
+  await page.click('#downloadButton');
+  await page.locator('.reveal').nth(2).click();
+  assert.deepEqual(await last('revealDownload'),{type:'revealDownload',id:'file-2'});
+  await page.click('#downloadButton');
+  await page.locator('.file').first().hover();
+  await page.mouse.down();
+  await page.mouse.move(600,540,{steps:5});
+  await page.mouse.up();
+  assert.deepEqual(await last('dragDownload'),{type:'dragDownload',id:'file-0'});
+  assert.equal((await last('copyDownload')).id,'file-1');
+  assert.deepEqual((await last('layout')).views,openLayout.views);
+  await page.click('#downloadButton');
+  await page.keyboard.press('Control+c');
+  assert.equal((await last('copyDownload')).id,'file-0');
+  await page.click('#downloadButton');
+  await send({type:'focus',id:'0'});
+  assert.ok(await page.isHidden('#downloads'));
+  await page.click('#downloadButton');
+  await page.setViewportSize({width:780,height:520});
+  const longName='Очень длинное имя '.repeat(24)+'.pdf';
+  await send({type:'downloads',files:[{...files[0],name:longName,profile:'А'.repeat(140)}]});
+  assert.equal(await page.locator('.fileName').textContent(),longName);
+  assert.ok(await page.locator('#downloads').evaluate(el=>el.scrollWidth===el.clientWidth &&
+    el.getBoundingClientRect().right<=innerWidth && el.getBoundingClientRect().bottom<=innerHeight));
+  await page.setViewportSize({width:1920,height:1080});
+  await page.click('#clearDownloads');
+  assert.deepEqual(await last('clearDownloads'),{type:'clearDownloads'});
+  await send({type:'downloads',files:[]});
+  assert.ok(await page.isVisible('#downloadEmpty'));
+  await page.click('header img');
+  assert.ok(await page.isHidden('#downloads'));
+  async function enable() {
+    assert.equal(await page.locator('.codex:visible,#agents:visible,#bridgeToggle:visible').count(),0);
+    await page.click('#agentMode');
+    assert.deepEqual(await last('agentMode'),{type:'agentMode',enabled:true});
+    assert.ok(await page.isDisabled('#agentMode'));
+    await send({type:'agentMode',enabled:true});
+    assert.ok(await page.isVisible('#agents'));
+  }
+  if (!multi) {
+    for(const action of ['jobs','summary','agentMode','relay']) assert.equal(await last(action),undefined);
+    await enable();
+    await page.click('#bridgeToggle');
+    await page.fill('#relayText','Черновик');
+    await page.click('#agentMode');
+    await send({type:'agentMode',enabled:true,error:'Занято'});
+    assert.ok(await page.isVisible('#relayPanel'));
+    await page.click('#agentMode');
+    await send({type:'agentMode',enabled:false});
+    assert.ok(await page.isHidden('#relayPanel'));
+    await enable();
+    await page.click('#bridgeToggle');
+    assert.equal(await page.inputValue('#relayText'),'Черновик');
+    await page.click('#bridgeToggle');
+    await page.evaluate(()=>document.querySelector('output').hidden=true);
+  }
   await page.hover('#atlasTab');
   await page.waitForSelector('#atlasDrawer[open]');
   assert.equal((await last('layout')).views.length,0);
@@ -176,6 +253,7 @@ async function run(browser) {
   assert.equal((await last('external')).id,'13');
   await page.click('[data-size="2"]');
   await page.reload();
+  if (!multi) await enable();
   await send({type:'roster',profiles});
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['3','1']);
   await page.click('#next');
@@ -244,7 +322,7 @@ async function run(browser) {
   }
   await require('./profile_search_checks.cjs')(page,assert,profiles,send,last);
   if (multi) {
-    assert.equal(await page.locator('#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);
+    assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);
     assert.deepEqual(errors,[]);
     console.log('Multi OK: six desktop sizes, move, restore, profile actions, search, no task controls');
     return;

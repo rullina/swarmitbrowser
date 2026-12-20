@@ -258,6 +258,7 @@ public class PageSelection {
 #endif
 public class DeskResponse {
 #if !BROWSER_ONLY
+    public bool enabled;
     public AgentTask[] jobs;
 #endif
     public int outstanding;
@@ -377,15 +378,55 @@ public class RelayResult {
     public string state,previous,message,text,error;
 }
 #endif
+// A board session holds only the latest completed downloads. No directory scan
+// and no filesystem paths in the shell protocol.
+class RecentDownloads {
+    internal class Item {
+        public readonly string Id=Guid.NewGuid().ToString("N");
+        public string Path, Name, Profile;
+        public long Size;
+        public DateTime Modified;
+        public bool Available(){
+            try{
+                var file=new FileInfo(Path);
+                return file.Exists&&file.Length==Size&&file.LastWriteTimeUtc==Modified&&
+                    (file.Attributes&FileAttributes.ReparsePoint)==0;
+            }catch(IOException){return false;}
+             catch(UnauthorizedAccessException){return false;}
+        }
+    }
+    internal class Summary {
+        public string id, name, profile;
+        public long size;
+    }
+    readonly List<Item> items=new List<Item>();
+    public void Add(string path,string profile){
+        var file=new FileInfo(path);
+        if(!file.Exists||(file.Attributes&FileAttributes.ReparsePoint)!=0)return;
+        var item=new Item{Path=file.FullName,Name=file.Name,Profile=profile,
+            Size=file.Length,Modified=file.LastWriteTimeUtc};
+        items.RemoveAll(i=>String.Equals(i.Path,item.Path,StringComparison.OrdinalIgnoreCase));
+        items.Insert(0,item);
+        if(items.Count>4)items.RemoveAt(4);
+    }
+    public Item Find(string id){return items.FirstOrDefault(i=>i.Id==id&&i.Available());}
+    public Summary[] Snapshot(){
+        items.RemoveAll(i=>!i.Available());
+        return items.Select(i=>new Summary{id=i.Id,name=i.Name,profile=i.Profile,size=i.Size}).ToArray();
+    }
+    public void Clear(){items.Clear();}
+}
 public class BoardCommand {
 #if !BROWSER_ONLY
-    public string op,previous;
+    public string op,previous,url,repo,branch,stage,expectedBlob;
+    public bool useToken,enabled;
     public Dictionary<string,string> team;
 #endif
     public string type,id,text;
     public long account;
     public string[] keys;
     public bool drawer;
+    public Box overlay;
 #if !BROWSER_ONLY
     public string[] tasks;
     public string job;
@@ -404,6 +445,7 @@ class BrowserWindow:Form {
     const string UsageUrl="https://chatgpt.com/codex/settings/usage";
 #endif
     const string BoardUrl="https://swarmit.example/board.html";
+    readonly RecentDownloads downloads=new RecentDownloads();
     readonly DeskBroker broker;
     readonly string sessionRoot;
 #if !BROWSER_ONLY
@@ -418,6 +460,8 @@ class BrowserWindow:Form {
 #endif
     int rosterVersion;
 #if !BROWSER_ONLY
+    int boardGeneration;
+    bool agentEnabled,changingMode;
     DateTime nextLimitProbe=DateTime.MinValue;
 #endif
 
@@ -494,6 +538,9 @@ class BrowserWindow:Form {
                 core.NavigationStarting+=(o,a)=>{
                     if(a.Uri!=BoardUrl){a.Cancel=true;return;}
                     ready=false;
+#if !BROWSER_ONLY
+                    boardGeneration++;
+#endif
                     foreach(var tab in Profiles.Values)SetBounds(tab,Rectangle.Empty);
                 };
                 core.NavigationCompleted+=(o,a)=>{
@@ -512,7 +559,7 @@ class BrowserWindow:Form {
             PollRoster();
             foreach(var tab in Profiles.Values)RefreshCredentials(tab);
 #if !BROWSER_ONLY
-            ProbeLimits();
+            if(agentEnabled)ProbeLimits();
 #endif
         };
         FormClosed+=(s,e)=>{stopping=true;timer.Dispose();};
@@ -530,10 +577,24 @@ class BrowserWindow:Form {
         if(command==null)return;
         if(command.type=="ready"){
             ready=true;
+            PublishDownloads(false);
+#if !BROWSER_ONLY
+            if(!changingMode)Send(new{type="agentMode",enabled=agentEnabled});
+#endif
             PollRoster();
             return;
         }
         if(!ready)return;
+        if(command.type=="downloads"||command.type=="clearDownloads"){
+            if(command.type=="clearDownloads")downloads.Clear();
+            PublishDownloads(false);
+            return;
+        }
+        if(command.type=="copyDownload"||command.type=="dragDownload"||command.type=="revealDownload"){
+            // OLE drag-and-drop runs a nested message loop outside WebView2 callbacks.
+            BeginInvoke((Action)(()=>TransferDownload(command)));
+            return;
+        }
         if(command.type=="shortcuts"){
             boardKeys=(command.keys??new string[0]).Take(4).ToArray();
             drawerOpen=command.drawer;
@@ -541,16 +602,16 @@ class BrowserWindow:Form {
             return;
         }
 #if !BROWSER_ONLY
-        if(command.type=="relay"){
-            Relay(command);
+        if(command.type=="agentMode"){
+            if(!changingMode)SwitchMode(command.enabled);
             return;
         }
-        if(command.type=="summary"){
-            ReadPages(command);
-            return;
-        }
-        if(new[]{"enqueue","jobs","retry","clear","cancel"}.Contains(command.type)){
-            Tasks(command);
+        if(command.type=="relay"||command.type=="summary"||
+           new[]{"enqueue","jobs","retry","clear","cancel"}.Contains(command.type)){
+            if(!agentEnabled||changingMode)return;
+            if(command.type=="relay")Relay(command);
+            else if(command.type=="summary")ReadPages(command);
+            else Tasks(command);
             return;
         }
 #endif
@@ -566,6 +627,20 @@ class BrowserWindow:Form {
                     area.Intersect(ClientRectangle);
                 }
                 SetBounds(item,area);
+                // Native child windows otherwise cover the HTML popover. Clip only
+                // the overlapping part, preserving focus, viewport size and drafts.
+                var overlay=command.overlay;
+                Region region=null;
+                if(item.Visible&&overlay!=null){
+                    var hole=Rectangle.FromLTRB((int)Math.Floor(overlay.left*ratio),(int)Math.Floor(overlay.top*ratio),
+                        (int)Math.Ceiling((overlay.left+overlay.width)*ratio),(int)Math.Ceiling((overlay.top+overlay.height)*ratio));
+                    if(hole.IntersectsWith(area)){
+                        hole.Offset(-area.Left,-area.Top);
+                        region=new Region(item.Frame.ClientRectangle);
+                        region.Exclude(hole);
+                    }
+                }
+                if(region!=null||item.Frame.Region!=null)item.Frame.Region=region;
             }
             return;
         }
@@ -606,16 +681,57 @@ class BrowserWindow:Form {
         }
     }
 #if !BROWSER_ONLY
+    async void SwitchMode(bool enabled){
+        changingMode=true;
+        string error=null;
+        try{
+            var response=await broker.Send(new{action="agent_mode",enabled});
+            agentEnabled=response.enabled;
+        }catch(DeskBrokerException ex){error=ex.Message;}
+        catch(Exception){error="Не удалось переключить режим. Проверьте связь с менеджером.";}
+        finally{changingMode=false;}
+        Send(new{type="agentMode",enabled=agentEnabled,error});
+    }
+    string GitHubAccess(BoardCommand command){
+        bool write=command.op=="handoff_write";
+        if(!write&&!command.useToken)return "";
+        var target=write?command.repo+" · "+command.branch+" · "+command.stage:command.url;
+        using(var form=new Form{Text=write?"Подтвердить запись в GitHub":"Чтение GitHub",
+            Font=Font,ClientSize=new Size(530,192),FormBorderStyle=FormBorderStyle.FixedDialog,
+            StartPosition=FormStartPosition.CenterParent,MaximizeBox=false,MinimizeBox=false}){
+            var key=new TextBox{MaxLength=512,UseSystemPasswordChar=true,AccessibleName="Токен GitHub",
+                Bounds=new Rectangle(16,107,498,26)};
+            var ok=new Button{Text=write?"Записать":"Прочитать",Bounds=new Rectangle(286,146,110,30),
+                DialogResult=DialogResult.OK,Enabled=false};
+            var cancel=new Button{Text="Отмена",Bounds=new Rectangle(404,146,110,30),DialogResult=DialogResult.Cancel};
+            form.Controls.AddRange(new Control[]{key,ok,cancel,
+                new Label{Text=".swarmit/handoff.json · "+target,Bounds=new Rectangle(16,12,498,52)},
+                new Label{Text="Токен одного репозитория · Contents "+(write?"Read and write":"Read")+
+                    ". Только для этой операции.",Bounds=new Rectangle(16,68,498,38)}});
+            key.TextChanged+=(s,e)=>ok.Enabled=key.Text.Trim().Length>0;
+            form.CancelButton=cancel;
+            if(form.ShowDialog(this)!=DialogResult.OK)throw new DeskBrokerException("Действие отменено.");
+            return key.Text.Trim();
+        }
+    }
     async void Relay(BoardCommand command){
         var result=new RelayResult{error="Диалог изменился. Проверьте адрес и повторите действие."};
         try{
             if(command.op=="plan"){
                 var suggestion=await broker.Send(new{action="relay_plan",command.text,command.team},100000);
                 result=new RelayResult{state="plan",text=suggestion.value};
+            }else if(command.op=="check"||command.op=="login"){
+                var diagnostic=await broker.Send(new{action="relay_"+command.op},command.op=="login"?210000:26000);
+                result=new RelayResult{state=command.op,text=diagnostic.value};
+            }else if(command.op=="handoff_read"||command.op=="handoff_write"){
+                var token=GitHubAccess(command);
+                var file=await broker.Send(new{action=command.op,command.url,command.repo,command.branch,
+                    command.stage,command.text,command.expectedBlob,token},50000);
+                result=new RelayResult{state=command.op,text=file.value};
             }
             DeskTab tab;
             if(command.id!=null&&Profiles.TryGetValue(command.id,out tab)&&tab.Visible&&!tab.Profile.running&&
-               tab.Popup==null&&tab.Epoch==command.epoch&&new[]{"read","watch","draft","probe","submit"}.Contains(command.op)&&
+               tab.Popup==null&&tab.Epoch==command.epoch&&new[]{"read","watch","question","draft","probe","submit"}.Contains(command.op)&&
                (command.text??"").Length<=12000&&(command.previous??"").Length<=256){
                 var page=tab.Current;
                 var url=CredentialSource(page);
@@ -635,11 +751,12 @@ class BrowserWindow:Form {
         if(ready&&!stopping)Send(new{type="relay",command.request,result});
     }
     async void Tasks(BoardCommand command){
+        int generation=boardGeneration;
         try{
             var response=await broker.Send(new{action=command.type,command.tasks,command.sources,command.job,command.limit});
-            Send(new{type="jobs",response.jobs,response.limit});
-        }catch(DeskBrokerException ex){Send(new{type="jobsError",text=ex.Message});}
-        catch(Exception){Send(new{type="jobsError",text="Очередь недоступна."});}
+            if(generation==boardGeneration)Send(new{type="jobs",response.jobs,response.limit});
+        }catch(DeskBrokerException ex){if(generation==boardGeneration)Send(new{type="jobsError",text=ex.Message});}
+        catch(Exception){if(generation==boardGeneration)Send(new{type="jobsError",text="Очередь недоступна."});}
     }
     async Task<PageText> ReadPage(PageSelection pick,string script){
         DeskTab tab;
@@ -653,11 +770,13 @@ class BrowserWindow:Form {
         return new PageText{label=tab.Profile.name,text=result};
     }
     async void ReadPages(BoardCommand command){
+        int generation=boardGeneration;
         var picks=command.selection;
         if(picks==null||picks.Length<1||picks.Length>6)return;
         try{
             var script=File.ReadAllText(Path.Combine(Desk.UI,"summary.js"),Encoding.UTF8);
             var sources=await Task.WhenAll(picks.Select(p=>ReadPage(p,script)));
+            if(generation!=boardGeneration)return;
             for(int i=0;i<picks.Length;i++){
                 DeskTab tab;
                 var pick=picks[i];
@@ -669,7 +788,7 @@ class BrowserWindow:Form {
             }
             Send(new{type="summary",command.request,sources});
         }catch(Exception){
-            Send(new{type="summary",command.request,error="Не удалось прочитать страницы. Повторите выбор."});
+            if(generation==boardGeneration)Send(new{type="summary",command.request,error="Не удалось прочитать страницы. Повторите выбор."});
         }
     }
 #endif
@@ -873,10 +992,51 @@ class BrowserWindow:Form {
             return view;
         }catch{view.Dispose();throw;}
     }
+    void PublishDownloads(bool added){
+        Send(new{type="downloads",files=downloads.Snapshot(),added});
+    }
+    void WatchDownload(CoreWebView2DownloadOperation operation,string profile){
+        EventHandler<object> changed=null;
+        changed=(sender,args)=>{
+            try{
+                var state=operation.State;
+                if(state==CoreWebView2DownloadState.InProgress||
+                   (state==CoreWebView2DownloadState.Interrupted&&operation.CanResume))return;
+                operation.StateChanged-=changed;
+                if(stopping||state!=CoreWebView2DownloadState.Completed)return;
+                downloads.Add(operation.ResultFilePath,profile);
+                PublishDownloads(true);
+            }catch(Exception){if(!stopping)Notice("Не удалось добавить файл в загрузки.");}
+        };
+        operation.StateChanged+=changed;
+        changed(operation,null);
+    }
+    void TransferDownload(BoardCommand command){
+        if(!ready||stopping)return;
+        try{
+            var file=downloads.Find(command.id);
+            if(file==null){
+                PublishDownloads(false);
+                Notice("Файл перемещён, изменён или удалён.");
+                return;
+            }
+            if(command.type=="revealDownload"){
+                System.Diagnostics.Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                    "explorer.exe"),"/select,\""+file.Path+"\"");
+            }else if(command.type=="copyDownload"){
+                Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection{file.Path});
+                Notice("Файл скопирован. Вставьте его с помощью Ctrl+V.");
+            }else if((Control.MouseButtons&MouseButtons.Left)!=0){
+                DoDragDrop(new DataObject(DataFormats.FileDrop,new[]{file.Path}),DragDropEffects.Copy);
+            }
+        }catch(Exception){Notice("Не удалось передать файл. Попробуйте ещё раз.");}
+    }
     DeskSurface Watch(DeskTab tab,WebView2 web){
         Desk.Restrict(web,ValidPage);
         var page=new DeskSurface{View=web};
         var core=web.CoreWebView2;
+        // Preserve WebView2's save prompt, safety checks and progress UI.
+        core.DownloadStarting+=(s,e)=>WatchDownload(e.DownloadOperation,tab.Profile.name);
         web.Enter+=(s,e)=>{if(IsCurrent(tab,page))Send(new{type="focus",tab.Profile.id});};
         core.NavigationStarting+=(s,e)=>{
             if(e.Cancel)return;
@@ -1071,6 +1231,7 @@ class BrowserWindow:Form {
             var initialize=probe.EnsureCoreWebView2Async(tab.Environment);
             if(await Task.WhenAny(initialize,Task.Delay(8000))!=initialize||!IsLive(tab))return;
             await initialize;
+            if(!agentEnabled)return;
             Desk.Restrict(probe,UsagePage);
             var core=probe.CoreWebView2;
             core.NewWindowRequested+=(s,e)=>e.Handled=true;
@@ -1081,7 +1242,7 @@ class BrowserWindow:Form {
             if(await Task.WhenAny(loaded.Task,Task.Delay(12000))!=loaded.Task||
                !await loaded.Task||!IsLive(tab)||!UsagePage(core.Source))return;
             DeskAllowance reading=null;
-            for(int attempt=0;attempt<8&&IsLive(tab)&&UsagePage(core.Source);attempt++){
+            for(int attempt=0;attempt<8&&agentEnabled&&IsLive(tab)&&UsagePage(core.Source);attempt++){
                 var extract=core.ExecuteScriptAsync(usageScript);
                 if(await Task.WhenAny(extract,Task.Delay(3500))!=extract||!IsLive(tab)||!UsagePage(core.Source))return;
                 var sample=Desk.Decode<DeskAllowance>(await extract);
@@ -1091,7 +1252,7 @@ class BrowserWindow:Form {
                 }
                 await Task.Delay(900);
             }
-            if(reading!=null&&IsLive(tab)&&UsagePage(core.Source)){
+            if(agentEnabled&&reading!=null&&IsLive(tab)&&UsagePage(core.Source)){
                 await broker.Send(new{action="limits",profile_id=tab.Profile.id,reading.five,reading.week});
                 saved=true;
             }

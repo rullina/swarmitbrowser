@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from polka import Panel, Profiles
+from polka import Panel, Profiles, Problem
 from test_browser_profiles import post, serving
 
 
@@ -33,6 +33,24 @@ output.write_text(json.dumps(result), encoding="utf-8")
 
 
 class BoardQueueIntegration(unittest.TestCase):
+    def test_browser_mode_rejects_agent_commands(self):
+        with TemporaryDirectory() as root:
+            manager = Profiles(Path(root), {"Chrome": "Fake"})
+            self.addCleanup(manager.book.relays.close)
+            ask = manager.browser_request
+            self.assertIsNone(manager.tasks)
+            with self.assertRaises(ValueError):
+                ask(dict(action="agent_mode", enabled="false"))
+            for cycle in range(2):
+                self.assertNotIn("outstanding", ask(dict(action="roster")))
+                for action in ("relay_check", "relay_login", "relay_plan", "handoff_write", "handoff_read",
+                               "jobs", "retry", "enqueue", "cancel", "clear"):
+                    with self.subTest(action=action), self.assertRaisesRegex(Problem, "включите режим"):
+                        ask(dict(action=action))
+                self.assertTrue(ask(dict(action="agent_mode", enabled=True))["enabled"])
+                self.assertEqual(ask(dict(action="jobs"))["jobs"], [])
+                self.assertFalse(ask(dict(action="agent_mode", enabled=False))["enabled"])
+
     def test_isolated_page_inputs_and_cancel_over_http(self):
         with TemporaryDirectory() as root:
             script = Path(root, "fixture cli.py")
@@ -64,8 +82,11 @@ class BoardQueueIntegration(unittest.TestCase):
                     patch("orchestrator.shutil.which", return_value=str(script)), \
                     patch("orchestrator.subprocess.run", side_effect=run_fixture) as runs:
                 try:
+                    self.assertTrue(desk("agent_mode", enabled=True)["enabled"])
                     jobs = desk("enqueue", tasks=["вопрос-1", "вопрос-2"], sources=sources, limit=2)["jobs"]
                     self.assertEqual([j["state"] for j in jobs], ["running", "running", "queued", "queued"])
+                    with self.assertRaisesRegex(Problem, "завершения"):
+                        manager.browser_request(dict(action="agent_mode", enabled=False))
                     cancelled = desk("cancel", job=jobs[-1]["id"])
                     self.assertEqual(cancelled["jobs"][-1]["state"], "cancelled")
                     self.assertEqual(desk("roster")["outstanding"], 3)

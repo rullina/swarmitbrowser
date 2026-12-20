@@ -10,7 +10,8 @@ import characters
 import proxy_book
 import taskbar
 # @full-only
-from orchestrator import TaskQueue, suggest_routes
+from orchestrator import TaskQueue, suggest_routes, check_codex, login_codex
+from handoff import handoff
 # @end-full
 import usage
 import rooms
@@ -301,7 +302,10 @@ class Profiles:
         self.layouts = Workspaces(self, field, Problem)
         self.book = proxy_book.ProxyBook(self, proxy_address, field, Problem)
         # @full-only
-        self.tasks = TaskQueue()
+        self.agent_lock = threading.Lock()
+        self.agent_enabled = False
+        self.agent_calls = 0
+        self.tasks = None
         # @end-full
         self.groups_process = None
         self.groups_lock = threading.Lock()
@@ -871,18 +875,30 @@ class Profiles:
         with self.groups_lock:
             if self.groups_process is not None and self.groups_process.poll() is None:
                 raise Problem("Доска или группы уже открыты. Закройте текущее окно для смены режима.")
+            # @full-only
+            # Each new board starts in browser mode. Explicitly submitted jobs
+            # can finish in the manager even after the old window has closed.
+            with self.agent_lock:
+                self.agent_enabled = False
+            # @end-full
             process = rooms.launch(self, Problem, proxy_address, **options)
             self.groups_process = process
             threading.Thread(target=process.wait, daemon=True).start()
         return {}
 
-    def browser_request(self, data):
-        if not isinstance(data, dict):
-            raise ValueError()
-        action = data.get("action")
-        # @full-only
-        if action == "relay_plan":
+    # @full-only
+    def _agent_request(self, action, data):
+        if action in ("handoff_read", "handoff_write"):
             try:
+                return {"value": handoff(data)}
+            except ValueError as exc:
+                raise Problem("Не синхронизировано. " + str(exc)) from None
+        if action in ("relay_plan", "relay_check", "relay_login"):
+            try:
+                if action == "relay_check":
+                    return {"value": check_codex()}
+                if action == "relay_login":
+                    return {"value": login_codex()}
                 return {"value": suggest_routes(data.get("text"), data.get("team"))}
             except RuntimeError as exc:
                 raise Problem(str(exc)) from None
@@ -891,6 +907,35 @@ class Profiles:
                 return self.tasks.request(data)
             except ValueError as exc:
                 raise Problem(str(exc) or "Проверьте задачи и число агентов.") from None
+    # @end-full
+
+    def browser_request(self, data):
+        if not isinstance(data, dict):
+            raise ValueError()
+        action = data.get("action")
+        # @full-only
+        if action == "agent_mode":
+            enabled = data.get("enabled")
+            if type(enabled) is not bool:
+                raise ValueError()
+            with self.agent_lock:
+                if not enabled and (self.agent_calls or (self.tasks and self.tasks.outstanding)):
+                    raise Problem("Дождитесь завершения операций Codex. Ожидающие задачи можно отменить в очереди.")
+                if enabled and self.tasks is None:
+                    self.tasks = TaskQueue()
+                self.agent_enabled = enabled
+                return {"enabled": enabled}
+        if action in ("handoff_read", "handoff_write", "relay_plan", "relay_check", "relay_login",
+                      "enqueue", "jobs", "retry", "clear", "cancel"):
+            with self.agent_lock:
+                if not self.agent_enabled:
+                    raise Problem("Сначала включите режим Codex на доске.")
+                self.agent_calls += 1
+            try:
+                return self._agent_request(action, data)
+            finally:
+                with self.agent_lock:
+                    self.agent_calls -= 1
         # @end-full
         if action == "roster":
             with self.tx(write=False) as c:
@@ -907,7 +952,8 @@ class Profiles:
                 profiles.append(item)
             result = {"profiles": profiles}
             # @full-only
-            result["outstanding"] = self.tasks.outstanding
+            if self.agent_enabled:
+                result["outstanding"] = self.tasks.outstanding
             # @end-full
             return result
         uid = field(data, "profile_id", 32, True)
@@ -1271,7 +1317,7 @@ def main():
                 uses_relay = panel.store.book.relays.servers and any(
                     panel.store.alive(row["pid"]) for row in rows)
                 # @full-only
-                if panel.store.tasks.running:
+                if panel.store.tasks and panel.store.tasks.outstanding:
                     workspace_open = True
                 # @end-full
                 if not workspace_open and not uses_relay:

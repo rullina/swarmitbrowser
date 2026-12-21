@@ -90,6 +90,14 @@ function layout() {
   if (lastLayout !== key) { lastLayout = key; send(body); }
 }
 const downloadPanel = $('#downloads'), downloadButton = $('#downloadButton');
+const clearDownloads = $('#clearDownloads');
+let copyNewestDownload = true;
+function setDownloadsUnread(unread) {
+  downloadButton.classList.toggle('unread',unread);
+  const label=unread?'Загрузки · Есть новая загрузка':'Загрузки';
+  downloadButton.setAttribute('aria-label',label);
+  downloadButton.title=label;
+}
 function closeDownloads(focus=false) {
   if (downloadPanel.hidden) return;
   downloadPanel.hidden=true;
@@ -102,12 +110,13 @@ downloadButton.onclick = ()=>{
   closeAgentDetails(false);
   downloadPanel.hidden=false;
   downloadButton.setAttribute('aria-expanded','true');
-  downloadButton.classList.remove('unread');
+  copyNewestDownload=true;
+  setDownloadsUnread(false);
   layout();
   send({type:'downloads'});
   downloadPanel.focus({preventScroll:true});
 };
-$('#clearDownloads').onclick = ()=>send({type:'clearDownloads'});
+clearDownloads.onclick = ()=>send({type:'clearDownloads'});
 document.addEventListener('pointerdown',event=>{
   if (!event.target.closest('#downloads,#downloadButton')) closeDownloads();
 },true);
@@ -128,8 +137,10 @@ downloadPanel.onkeydown = event=>{
     files[Math.max(0,Math.min(next,files.length-1))]?.focus();
   }
   if (event.ctrlKey && event.code==='KeyC') {
-    const row=event.target.closest('.downloadRow') || $('.downloadRow');
-    if (row) {event.preventDefault();row.querySelector('.file').click();}
+    event.preventDefault();
+    const row=event.target.closest('.downloadRow') ||
+      (copyNewestDownload && event.target===downloadPanel ? downloadPanel.querySelector('.downloadRow') : null);
+    row?.querySelector('.file').click();
   }
 };
 const fileSize = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
@@ -140,6 +151,7 @@ function formatBytes(bytes) {
 }
 function downloadRow(file) {
   const row=$('#downloadItem').content.firstElementChild.cloneNode(true);
+  row.dataset.id=file.id;
   decorate(row);
   const button=row.querySelector('.file'), reveal=row.querySelector('.reveal');
   const label=file.name.replace(/[\u202a-\u202e\u2066-\u2069]/g,'');
@@ -183,17 +195,27 @@ function downloadRow(file) {
 let lastFiles;
 function showDownloads({files,added}) {
   const recent=files.slice(0,4);
-  if (!recent.length) downloadButton.classList.remove('unread');
-  else if (added && downloadPanel.hidden) downloadButton.classList.add('unread');
+  if (!recent.length) setDownloadsUnread(false);
+  else if (added && downloadPanel.hidden) setDownloadsUnread(true);
   const key=JSON.stringify(recent);
   if (key===lastFiles) return;
   lastFiles=key;
-  const restore=downloadPanel.contains(document.activeElement);
-  $('#downloadList').replaceChildren(...recent.map(downloadRow));
+  const active=document.activeElement;
+  const focusedRow=active.closest('.downloadRow');
+  const rows=recent.map(downloadRow);
+  $('#downloadList').replaceChildren(...rows);
   $('#downloadEmpty').hidden=!!recent.length;
-  $('#downloadHint').hidden=$('#clearDownloads').hidden=!recent.length;
-  if (restore) downloadPanel.focus({preventScroll:true});
-  if (!downloadPanel.hidden) layout();
+  $('#downloadHint').hidden=clearDownloads.hidden=!recent.length;
+  if (downloadPanel.hidden) return;
+  if (focusedRow) {
+    const row=rows.find(row=>row.dataset.id===focusedRow.dataset.id);
+    const action=active.matches('.reveal') ? '.reveal' : '.file';
+    if (!row) copyNewestDownload=false;
+    (row?.querySelector(action) || downloadPanel).focus({preventScroll:true});
+  } else if (active===clearDownloads && clearDownloads.hidden) {
+    downloadPanel.focus({preventScroll:true});
+  }
+  layout();
 }
 // The native views must also follow changes inside a fixed-size card.
 const header = $('header'), windowControls = $('#windowControls');

@@ -100,13 +100,19 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python QA/launcher_smoke.py
       - uses: actions/upload-artifact@v6
-        # У PR сборка уже проверена запуском. Сбой хранения не блокирует слияние.
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        id: windows_archive
+        # При ручном запуске публикация входит в результат.
+        continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
         with:
           name: SwarmIt-Windows-x64
           retention-days: 7
           if-no-files-found: error
           path: QA/output/dist/SwarmItBrowser/
+      - name: Report Windows archive availability
+        if: ${{ !cancelled() && steps.windows_archive.outcome == 'failure' }}
+        run: |
+          Write-Output '::warning::GitHub did not store SwarmIt-Windows-x64. See the artifact upload step.'
+          'SwarmIt-Windows-x64 was built and tested. Artifact upload failed. See the upload step for details.' >> $env:GITHUB_STEP_SUMMARY
 
   multi:
     runs-on: windows-2025
@@ -144,9 +150,15 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python QA/launcher_smoke.py --browser-only
       - uses: actions/upload-artifact@v6
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        id: multi_archive
+        continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
         with:
           name: SwarmIt-Multi-Windows-x64
           retention-days: 7
           if-no-files-found: error
           path: QA/output/dist/SwarmItMulti/
+      - name: Report Multi archive availability
+        if: ${{ !cancelled() && steps.multi_archive.outcome == 'failure' }}
+        run: |
+          Write-Output '::warning::GitHub did not store SwarmIt-Multi-Windows-x64. See the artifact upload step.'
+          'SwarmIt-Multi-Windows-x64 was built and tested. Artifact upload failed. See the upload step for details.' >> $env:GITHUB_STEP_SUMMARY

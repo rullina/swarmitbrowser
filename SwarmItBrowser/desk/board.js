@@ -262,6 +262,7 @@ function activityLabel(state,p) {
   if (state==='limit' && p.unread>0) return 'Лимит · ✓ '+p.unread;
   return labels[state];
 }
+// @full-only
 function quotaTime(value) {
   return Number.isFinite(value) && value>0 && value<=8640000000000 ? dateTime.format(value*1000) : '—';
 }
@@ -271,6 +272,7 @@ function quotaCountdown(value) {
   const parts = [Math.floor(minutes/1440)+' дн',Math.floor(minutes/60)%24+' ч',minutes%60+' мин'];
   return 'Сброс через '+parts.filter(part=>!part.startsWith('0 ')).join(' ');
 }
+// @end-full
 function closeAgentDetails(updateLayout=true) {
   clearTimeout(detailTimer);
   if (!detailId) return;
@@ -284,25 +286,35 @@ function showAgentDetails(id) {
   if (!p || railItems.get(id)?.slot.hidden || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
   if (detailId!==id) closeAgentDetails(false);
   detailId = id;
-  const state = quotaState(p);
   const node = (tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
+  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p),p)));
+  // @full-only
+  const state = quotaState(p);
   const readings = document.createElement('dl');
+  let needsResetHint = false;
   for (const [key,title] of quotaWindows) {
     const window = quotaWindow(p,key);
-    readings.append(node('dt',window?.label || title),node('dd',window ? window.remaining+'%' : '—'));
-    const countdown = quotaCountdown(window?.resetAt);
-    if (window) {
-      const reset = node('dd',countdown ? 'Восстановление: '+quotaTime(window.resetAt) : 'Время сброса неизвестно');
-      reset.className = 'reset';
-      if (countdown) reset.append(node('span',countdown));
-      readings.append(reset);
+    if (!window) continue;
+    readings.append(node('dt',window.label || title),node('dd',window.remaining+'%'));
+    const time = quotaTime(window.resetAt);
+    if (time==='—') {
+      needsResetHint = true;
+      continue;
     }
+    const reset = node('dd','Восстановление: '+time);
+    const countdown = quotaCountdown(window.resetAt);
+    reset.className = 'reset';
+    if (countdown) reset.append(node('span',countdown));
+    readings.append(reset);
   }
+  if (readings.childElementCount) agentDetails.append(readings);
+  if (needsResetHint) agentDetails.append(node('p','Наведите на лимит в меню “Использование” ChatGPT'));
   const stamp = node('p',state==='missing' ? (p.limits?.message || 'Данные о лимитах отсутствуют') :
     (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
   stamp.className = 'quota-stamp';
-  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p),p)),readings,stamp);
+  agentDetails.append(stamp);
   agentDetails.dataset.quota = state;
+  // @end-full
   agentDetails.hidden = false;
   railItems.get(id).button.setAttribute('aria-describedby','agentDetails');
   layout();

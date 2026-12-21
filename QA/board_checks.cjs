@@ -262,23 +262,43 @@ async function run(browser) {
   const at = Math.floor(Date.now()/1000);
   const measured=profiles.map(p=>p.id==='0' ? {...p,limits:{updatedAt:at,
     short:{label:'5 часов',remaining:0,resetAt:at+9960},week:{label:'Неделя',remaining:64}}} :
-    p.id==='1' ? {...p,limits:{updatedAt:at-60,staleAt:at-1,week:{remaining:17}}} : p);
-  await send({type:'roster',profiles:measured});
+    p.id==='1' ? {...p,limits:{updatedAt:at-60,staleAt:at-1,week:{remaining:17}}} :
+    p.id==='2' ? {...p,limits:{message:'Откройте ChatGPT для замера лимитов'}} : p);
+  const multiProfiles=profiles.map(p=>p.id==='0'?{...p,state:'done',unread:12}:p);
+  await send({type:'roster',profiles:multi?multiProfiles:measured});
   await agent('0').hover();
-  await page.locator('#agentDetails').waitFor();
-  assert.match(await page.innerText('#agentDetails'),/5 часов\s+0%/);
-  assert.match(await page.innerText('#agentDetails'),/Восстановление: [\d.]+/);
-  assert.match(await page.innerText('#agentDetails'),/Сброс через 2 ч 46 мин/);
-  assert.match(await page.innerText('#agentDetails'),/64%/);
+  const tooltip = page.locator('#agentDetails');
+  await tooltip.waitFor();
   const details = await last('layout');
   assert.ok(details.overlay && details.views.length===6);
-  await agent('1').hover();
-  await page.locator('#agentDetails[data-quota=stale]').waitFor();
-  assert.match(await page.innerText('#agentDetails'),/Данные устарели/);
-  await agent('2').hover();
-  await page.locator('#agentDetails[data-quota=missing]').waitFor();
-  assert.match(await page.innerText('#agentDetails'),/Данные о лимитах отсутствуют/);
-  assert.equal(await agent('2').locator('.agent-meter.unknown').count(),2);
+  if (multi) {
+    assert.deepEqual(await tooltip.locator(':scope > *').allTextContents(),[profiles[0].name,'Готово ×12']);
+    assert.equal(await tooltip.locator('dl,.quota-stamp').count(),0);
+  } else {
+    const hint = tooltip.getByText('Наведите на лимит в меню “Использование” ChatGPT',{exact:true});
+    assert.match(await tooltip.innerText(),/5 часов\s+0%/);
+    assert.match(await tooltip.innerText(),/Восстановление: [\d.]+/);
+    assert.match(await tooltip.innerText(),/Сброс через 2 ч 46 мин/);
+    assert.match(await tooltip.innerText(),/64%/);
+    assert.equal(await hint.count(),1);
+    const updateResetTimes = (short,week)=>send({type:'roster',profiles:measured.map(p=>p.id==='0' ?
+      {...p,limits:{...p.limits,short:{...p.limits.short,resetAt:short},week:{...p.limits.week,resetAt:week}}} : p)});
+    await updateResetTimes(undefined,undefined);
+    assert.equal(await hint.count(),1);
+    assert.equal(await tooltip.locator('.reset').count(),0);
+    await updateResetTimes(at-60,at+86400);
+    assert.equal(await hint.count(),0);
+    assert.equal(await tooltip.locator('.reset').count(),2);
+    await agent('1').hover();
+    await page.locator('#agentDetails[data-quota=stale]').waitFor();
+    assert.deepEqual(await tooltip.locator('dt').allTextContents(),['Недельный']);
+    assert.match(await tooltip.innerText(),/17%[\s\S]*Данные устарели/);
+    await agent('2').hover();
+    await page.locator('#agentDetails[data-quota=missing]').waitFor();
+    assert.equal(await tooltip.locator('dl').count(),0);
+    assert.deepEqual(await tooltip.locator('.quota-stamp').allTextContents(),['Откройте ChatGPT для замера лимитов']);
+    assert.equal(await agent('2').locator('.agent-meter.unknown').count(),2);
+  }
   await page.locator('.agent-bookmark[data-bookmark="2"]').click();
   assert.equal(await page.locator('.agent-bookmark[data-bookmark="2"]').getAttribute('aria-pressed'),'true');
   await page.mouse.move(630,30);

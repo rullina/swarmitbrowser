@@ -788,7 +788,6 @@ const matchSelector = '.agent-slot:not([hidden]) .agent-button';
 const firstMatch = ()=>agentRail.querySelector(matchSelector);
 const filter = $('#filter');
 filter.oninput = filterProfiles;
-filter.title = '↑ ↓ выбрать · Enter открыть · Esc очистить';
 filter.setAttribute('aria-controls','profiles');
 function markMatch(button) {
   $('#profiles .match')?.classList.remove('match');
@@ -1049,10 +1048,16 @@ function syncKeys() {
   });
   send({type:'shortcuts',keys:keyDialog.open ? [] : keys,drawer:atlasDrawer.open});
   const title = (id,label)=>label+(shortcuts[id] ? ' · '+chordLabel(shortcuts[id]) : '');
+  $('#boardKeys').title = 'Настроить горячие клавиши доски';
   atlasTab.title = title('atlas','Открыть Atlas Live');
+  const atlasClose = $('#closeAtlas');
+  const atlasKey = chordLabel(shortcuts.atlas);
+  atlasClose.title = atlasClose.textContent = 'Закрыть · Esc'+(atlasKey ? ' / '+atlasKey : '');
   $('#prev').title = title('prev','Предыдущая страница');
   $('#next').title = title('next','Следующая страница');
-  filter.placeholder = $('#quickSearch').title = title('search','Поиск профиля');
+  const searchTitle = title('search','Поиск профиля');
+  filter.placeholder = $('#quickSearch').title = searchTitle;
+  filter.title = searchTitle+' · ↑ ↓ выбрать · Enter открыть · Esc очистить';
   syncSidebar();
 }
 function boardShortcut(key,event) {

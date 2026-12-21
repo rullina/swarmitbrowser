@@ -943,6 +943,16 @@ class Profiles:
             ],
         }
 
+    def _wait_for_board(self, process):
+        # The board has its own Windows AppUserModelID and can outlive the manager window.
+        watcher = taskbar.TaskbarWatcher(self, title="SWARM IT  ·  Доска", pid=process.pid, flash=False)
+        watcher.start()
+        try:
+            process.wait()
+        finally:
+            watcher.stop()
+            watcher.join(3)
+
     def open_workspace(self, *, browser_channel=None):
         board = browser_channel is not None
         with self.workspace_lock:
@@ -964,7 +974,10 @@ class Profiles:
             else:
                 process = rooms.launch(self, Problem, proxy_address)
                 self.groups_process = process
-            threading.Thread(target=process.wait, daemon=True).start()
+            if board:
+                threading.Thread(target=self._wait_for_board, args=(process,), daemon=True).start()
+            else:
+                threading.Thread(target=process.wait, daemon=True).start()
         return {}
 
     # @full-only
@@ -1033,7 +1046,9 @@ class Profiles:
                 item = dict(row)
                 del item["pid"]
                 item["running"] = row["id"] in running
-                item["state"] = status.get(row["id"], {}).get("state")
+                chat = status.get(row["id"], {})
+                item["state"] = chat.get("state")
+                item["unread"] = chat.get("unread", 0)
                 # @full-only
                 item["limits"] = self.limits(limits, item, readings.get(row["id"], {}))
                 # @end-full

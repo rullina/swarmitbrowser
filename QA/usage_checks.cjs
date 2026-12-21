@@ -56,6 +56,67 @@ const fixture='<!doctype html><aside id="app-shell-sidebar"><div inert><nav><but
       document.body.insertAdjacentHTML('beforeend','<div role="menu" id="new-menu" aria-labelledby="quota"><div role="menuitem"><span>5-hour limit</span><span>14% left</span></div><div role="menuitem"><span>Weekly limit</span><span>49% left</span></div><div role="menuitem">0 credits</div></div>');
     });
     assert.equal((await read()).week.remaining,49);
+    // The countdown is rendered on hover in a separate portal, sometimes
+    // between two WebView2 samples. Re-evaluate the script like the host does.
+    await page.evaluate(()=>{
+      const button=document.querySelector('#quota');
+      button.setAttribute('aria-description','5-часовой лимит: Осталось 89%. Недельный лимит: Осталось 98%');
+      document.querySelector('#new-menu').innerHTML=
+        '<div role="menuitem" id="short" style="width:250px">5-часовой лимит <span>Осталось 89%</span></div>'+
+        '<div role="menuitem" id="week" style="width:250px">Недельный лимит <span>Осталось 98%</span></div>'+
+        '<div role="menuitem">Кредиты: 0</div>';
+      document.body.insertAdjacentHTML('beforeend','<div id="resetHint" role="tooltip" hidden></div>');
+      const tip=document.querySelector('#resetHint');
+      const short=document.querySelector('#short');
+      short.onpointerenter=()=>{
+        short.firstElementChild.setAttribute('aria-describedby',tip.id);
+        tip.textContent='Сброс через 2 ч 46 мин';
+        tip.hidden=false;
+      };
+      short.onpointerleave=()=>{
+        short.firstElementChild.removeAttribute('aria-describedby');
+        tip.hidden=true;
+      };
+    });
+    const now=await page.evaluate(()=>Math.floor(Date.now()/1000));
+    const expected=now+166*60;
+    const short=page.locator('#short');
+    await short.hover();
+    await page.mouse.move(600,400);
+    const hovered=await read();
+    assert.ok(Math.abs(hovered.short.resetAt-expected)<=3,JSON.stringify(hovered));
+    assert.equal(hovered.week.resetAt,undefined);
+    await page.waitForFunction(t=>Math.abs(messages.at(-1)?.sample?.short?.resetAt-t)<=3,expected,{timeout:3000});
+    await page.evaluate(()=>{
+      const row=document.querySelector('#week');
+      const box=row.getBoundingClientRect(), tip=document.querySelector('#resetHint');
+      tip.style.cssText='position:fixed;left:'+(box.right+10)+'px;top:'+box.top+'px';
+      tip.hidden=false;
+      tip.textContent='Сброс через 3 дн. 4 ч 25 мин';
+    });
+    // An unlinked tooltip must line up with the hovered row.
+    await page.locator('#week').hover();
+    const weekly=await read();
+    assert.equal(weekly.short.resetAt,hovered.short.resetAt);
+    assert.ok(Math.abs(weekly.week.resetAt-(now+3*86400+4*3600+25*60))<=5,JSON.stringify(weekly));
+    await page.evaluate(()=>{
+      document.querySelector('#resetHint').remove();
+      document.querySelector('#quota').setAttribute('aria-expanded','false');
+    });
+    assert.deepEqual(await read(),weekly);
+    await page.evaluate(()=>document.querySelector('#quota').setAttribute('aria-description',
+      '5-часовой лимит: Осталось 80%. Недельный лимит: Осталось 98%'));
+    assert.equal((await read()).short.resetAt,undefined);
+    await page.evaluate(()=>{
+      document.querySelector('aside').insertAdjacentHTML('beforeend','<button data-testid="profile-button">Fixture</button>');
+      document.querySelector('main').insertAdjacentHTML('beforeend','<span role="tooltip" id="other-tip">Сброс через 2 ч</span>');
+      document.querySelector('#week').setAttribute('aria-describedby','other-tip');
+      document.querySelector('#quota').setAttribute('aria-expanded','true');
+    });
+    assert.equal((await read()).week.resetAt,undefined);
+    await page.evaluate(()=>document.querySelector('#quota').setAttribute('aria-description',
+      '5-hour usage: 0% left. Weekly usage: 59% left'));
+
     await page.evaluate(()=>document.querySelector('#new-menu').setAttribute('aria-labelledby','other'));
     assert.equal((await read()).week.remaining,59);
     await page.evaluate(()=>document.querySelector('#quota').hidden=true);

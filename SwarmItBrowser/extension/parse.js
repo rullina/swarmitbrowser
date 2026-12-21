@@ -29,6 +29,16 @@ function readAllowance(text) {
 }
 if(typeof module!=='undefined') module.exports={readAllowance};
 
+// Parse the whole countdown. Accepting just the first unit would silently drop
+// the minutes in “Сброс через 2 ч 46 мин”, or the hours in a weekly reset.
+function resetDelay(text) {
+  const parts = text.trim().match(/^(?:через|in)\s+(?:(\d{1,2})\s*(?:дней|дня|день|дн?|days?|d)\.?\s*)?(?:(\d{1,3})\s*(?:час(?:а|ов)?|ч|hours?|hrs?|h)\.?\s*)?(?:(\d{1,4})\s*(?:минут(?:а|ы|у)?|мин|м|minutes?|mins?|m)\.?)?\s*[.,]?$/);
+  if (!parts) return 0;
+  const [,d,h,m] = parts;
+  if ((d && +h>=24) || ((d || h) && +m>=60)) return 0;
+  return ((Number(d||0)*24 + Number(h||0))*60 + Number(m||0))*60000;
+}
+
 // Shared by the isolated MV3 world and the native host. Only numeric fields
 // and a fixed state code leave the page. Never scan the conversation.
 function webQuotaText(raw, now = Date.now()) {
@@ -36,7 +46,7 @@ function webQuotaText(raw, now = Date.now()) {
     .replace(/[–—‑‐]/g,'-').replace(/％/g,'%').replace(/\r/g,'');
   if (/codex|code review|ревью|проверк[аи] кода|контекст|context window/.test(text)) return {};
   const windows = [...text.matchAll(/(?:^|[^\d\p{L}])(?:(\d{1,2})\s*[- ]?\s*(?:hours?|hrs?|h|час[а-я]*|ч|horas?|heures?|stunden?)|пятичасов[а-я]*|five[- ]hour|week(?:ly)?|недел[а-я]*|semanal|hebdomadaire|wöchentlich)(?![\p{L}\d])/gu)]
-    .filter(m => !/(?:reset(?:s)?(?: in)?|сброс(?: через)?|обнов\p{L}* через)\s*$/u.test(text.slice(0,m.index+1)));
+    .filter(m => !m[1] || !/(?:(?:resets? in|(?:сброс\p{L}*|обнов\p{L}*|восстанов\p{L}*) через)(?:[ \t]+\d+\s*\p{L}+\.?){0,3}|resets?|сброс)[ \t]*$/u.test(text.slice(0,m.index+1)));
   const out = {}, seen = new Set();
   windows.forEach((m,i) => {
     const weekly = /week|недел|semanal|hebdomadaire|wöchentlich/.test(m[0]);
@@ -55,10 +65,10 @@ function webQuotaText(raw, now = Date.now()) {
     if (reset) {
       const iso = reset.match(/\d{4}-\d\d-\d\dt\d\d:\d\d(?::\d\d)?(?:z|[+-]\d\d:\d\d)/);
       const clock = reset.trim().match(/^(?:at|в)?\s*(\d{1,2}):([0-5]\d)\s*(am|pm)?\s*$/);
-      const after = reset.trim().match(/^(?:через|in)\s+(\d{1,4})\s*(min(?:utes?)?|мин[а-я]*|h(?:ours?)?|ч[а-я]*)/);
+      const delay = resetDelay(reset);
       let when;
       if (iso) when=Date.parse(iso[0]);
-      else if (after) when=now+Number(after[1])*(/^[hч]/.test(after[2])?3600000:60000);
+      else if (delay) when=now+delay;
       else if (clock && !weekly && +clock[1]<24 && (!clock[3]||(+clock[1]>0 && +clock[1]<=12))) {
         const date=new Date(now);
         date.setHours(clock[3]?+clock[1]%12+(clock[3]==='pm'?12:0):+clock[1], +clock[2],0,0);
@@ -76,9 +86,95 @@ function webQuotaText(raw, now = Date.now()) {
 
 const WEB_SIDEBAR = '#app-shell-sidebar,aside,nav,[role="navigation"],[data-testid*="sidebar" i],#stage-slideover-sidebar';
 
+// A tooltip may live in a portal outside its row. Prefer an explicit link.
+// For a portal without a link require one hovered row and a single adjacent tip.
+function quotaHint(row, visible, exclude) {
+  const marker = /^(?:сброс[а-я]*|обнов[а-я]*|восстанов[а-я]*|resets?)\s+/i;
+  const text = node => {
+    if (!visible(node) || node.closest(exclude) || !node.innerText) return '';
+    const hint = node.innerText.trim();
+    return hint.length<=100 && marker.test(hint) ? hint : '';
+  };
+  const hints = new Set();
+  const linked = [row,...row.querySelectorAll('[aria-describedby],[aria-description],[title]')];
+  for (const node of linked) {
+    if (!visible(node)) continue;
+    for (const attr of ['aria-description','title']) {
+      const hint = node.getAttribute(attr)?.trim();
+      if (hint && hint.length<=100 && marker.test(hint)) hints.add(hint);
+    }
+    for (const id of (node.getAttribute('aria-describedby')||'').split(/\s+/)) {
+      const hint = id && text(document.getElementById(id));
+      if (hint) hints.add(hint);
+    }
+  }
+  if (!hints.size && row.matches(':hover')) {
+    const rect = row.getBoundingClientRect();
+    for (const tip of document.querySelectorAll('[role="tooltip"],[data-radix-popper-content-wrapper]')) {
+      if (tip.contains(row) || tip.closest('[role="menu"]') || !visible(tip)) continue;
+      if (tip.id && document.querySelector('[aria-describedby~="'+CSS.escape(tip.id)+'"]')) continue;
+      const box = tip.getBoundingClientRect();
+      if (Math.abs((box.top+box.bottom-rect.top-rect.bottom)/2)>rect.height/2 ||
+          Math.min(Math.abs(box.left-rect.right),Math.abs(rect.left-box.right))>36) continue;
+      const hint = text(tip);
+      if (hint) hints.add(hint);
+    }
+  }
+  return hints.size===1 ? [...hints][0] : '';
+}
+
+// WebView2 evaluates the parser anew every few seconds. Capture short hovers
+// between polls without opening the menu or synthesizing any input.
+function quotaMemory() {
+  const key = Symbol.for('swarmit.quota.v1');
+  if (!document[key]) {
+    let previousLabel;
+    const memory = document[key] = {
+      byButton:new WeakMap(),
+      checkAccount(label) {
+        if (label!==previousLabel) memory.byButton = new WeakMap();
+        previousLabel = label;
+      }
+    };
+    const observe = event=>{
+      const row = event.target.closest?.('[role="menuitem"]');
+      const menu = row?.closest('[role="menu"][aria-labelledby]');
+      if (!menu || row.contains(event.relatedTarget)) return;
+      const button = document.getElementById(menu.getAttribute('aria-labelledby'));
+      if (!button?.closest(WEB_SIDEBAR) || button.getAttribute('aria-controls')!==menu.id) return;
+      const sample = ()=>{if (row.isConnected && !document.hidden) readWebQuota();};
+      if (event.type==='pointerout' || event.type==='focusout') sample();
+      else for (const delay of [150,550,1000]) setTimeout(()=>{
+        if (row.matches(':hover,:focus-within')) sample();
+      },delay);
+    };
+    for (const type of ['pointerover','pointerout','focusin','focusout'])
+      document.addEventListener(type,observe,true);
+  }
+  return document[key];
+}
+
+function rememberResets(memory,button,values,now) {
+  let cache = memory.byButton.get(button);
+  if (!cache) memory.byButton.set(button,cache={});
+  for (const key of ['short','week']) {
+    const current = values[key], old = cache[key];
+    if (!current || !old || current.durationSeconds!==old.durationSeconds ||
+        current.remaining!==old.remaining || old.resetAt*1000<=now) delete cache[key];
+    if (current?.resetAt) {
+      // A minute-resolution tooltip can remain unchanged across several polls.
+      if (cache[key] && Math.abs(old.resetAt-current.resetAt)<60) current.resetAt=old.resetAt;
+      cache[key]={...current};
+    } else if (cache[key]) current.resetAt=old.resetAt;
+  }
+}
+
 function readWebQuota() {
   if (location.origin!=='https://chatgpt.com' || /^\/(?:codex(?:\/|$)|settings\/usage)/.test(location.pathname))
     return {status:'unavailable'};
+  const memory = quotaMemory(), now = Date.now();
+  const account = document.querySelector('[data-testid="accounts-profile-button"],[data-testid="profile-button"]');
+  memory.checkAccount(account?.innerText);
   const visible = node => {
     if (!node || node.closest('[hidden],[inert],[aria-hidden="true"]') ||
         node.checkVisibility && !node.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false;
@@ -86,7 +182,10 @@ function readWebQuota() {
     return box.width>0 && box.height>0 && getComputedStyle(node).visibility==='visible';
   };
   if (/^\/auth\/(?:login|logout)/.test(location.pathname) ||
-      [...document.querySelectorAll('[data-testid="login-button"],a[href="/auth/login"]')].some(visible)) return {status:'login'};
+      [...document.querySelectorAll('[data-testid="login-button"],a[href="/auth/login"]')].some(visible)) {
+    memory.byButton = new WeakMap();
+    return {status:'login'};
+  }
   const selector = WEB_SIDEBAR;
   const exclude = 'main,article,[role="main"],[data-message-author-role],[contenteditable],a[href*="/c/"]';
   // The collapsed rail can hold a second, stale Usage trigger. Follow only
@@ -98,17 +197,23 @@ function readWebQuota() {
     const desc=button.getAttribute('aria-description')||'';
     const label=button.getAttribute('aria-label')||'';
     if (/codex|code review|ревью/i.test(label) || desc.length>480) continue;
-    let values=webQuotaText(desc);
+    let values=webQuotaText(desc,now);
     if (button.getAttribute('aria-expanded')==='true') {
       const menu=document.getElementById(button.getAttribute('aria-controls'));
       if (menu && visible(menu) && menu.getAttribute('role')==='menu' && button.id &&
           menu.getAttribute('aria-labelledby')===button.id && !menu.closest(exclude)) {
         const lines=[...menu.querySelectorAll('[role="menuitem"]')].filter(visible)
-          .map(row=>row.innerText.trim()).filter(t=>t.length<=180 && /[%％]/.test(t));
-        const open=webQuotaText(lines.join('\n'));
+          .map(row=>{
+            const line = row.innerText.trim();
+            if (line.length>180 || !/[%％]/.test(line)) return '';
+            const hint = quotaHint(row,visible,exclude);
+            return hint ? line+'\n'+hint : line;
+          }).filter(Boolean);
+        const open=webQuotaText(lines.join('\n'),now);
         if (open.short || open.week) values=open;
       }
     }
+    rememberResets(memory,button,values,now);
     if (values.short||values.week) {
       const target = /^(usage|использование)$/i.test(label.trim()) ? usage : fallback;
       target.push(values);

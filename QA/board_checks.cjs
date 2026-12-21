@@ -11,11 +11,14 @@ async function run(browser) {
   const app = path.resolve(__dirname, multi ? 'output/browser-source' : '../SwarmItBrowser');
   const output = path.join(__dirname, 'output');
   fs.mkdirSync(output, {recursive:true});
-  let atlasLoads=0;
-  await page.route('**/*', route => {
+  let atlasLoads=0, releaseAtlas;
+  const firstAtlasLoad = new Promise(resolve=>releaseAtlas=resolve);
+  await page.route('**/*', async route => {
     const url = new URL(route.request().url());
-    if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/')
+    if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/') {
+      if (!atlasLoads) await firstAtlasLoad;
       return route.fulfill({contentType:'text/html',body:`<main data-load="${++atlasLoads}">Атлас Live</main>`});
+    }
     const name = url.pathname.slice(1);
     if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','board.svg','logo.svg'].includes(name))
       return route.abort();
@@ -35,6 +38,7 @@ async function run(browser) {
     };
   });
   await page.goto('https://swarmit.example/board.html');
+  const windowTitle = await page.title();
   const send = data=>page.evaluate(data=>window.reply(data),data);
   await send({type:'roster',profiles});
   for (let i=0;i<6;i++) await send({
@@ -55,7 +59,13 @@ async function run(browser) {
   assert.ok(await page.isHidden('#downloads'));
   await send({type:'downloads',files,added:true});
   assert.ok(await page.isVisible('#downloadButton.unread'));
+  assert.equal(await page.title(),windowTitle);
+  assert.equal(await page.getByRole('button',{name:'Загрузки · Есть новая загрузка',exact:true}).count(),1);
+  assert.equal(await page.getAttribute('#downloadButton','title'),'Загрузки · Есть новая загрузка');
   await page.click('#downloadButton');
+  assert.equal(await page.getByRole('button',{name:'Загрузки',exact:true}).count(),1);
+  assert.equal(await page.getAttribute('#downloadButton','title'),'Загрузки');
+  assert.equal(await page.locator('#downloadButton.unread').count(),0);
   assert.deepEqual(await page.locator('.fileName').allTextContents(),files.slice(0,4).map(f=>f.name));
   const openLayout=await last('layout');
   assert.equal(openLayout.views.length,6);
@@ -100,6 +110,62 @@ async function run(browser) {
   assert.ok(await page.isVisible('#downloadEmpty'));
   await page.click('header img');
   assert.ok(await page.isHidden('#downloads'));
+  await page.focus('#boardKeys');
+  await send({type:'downloads',files,added:true});
+  assert.equal(await page.locator('#boardKeys:focus').count(),1);
+  await page.click('#downloadButton');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.locator('.file:focus .fileName').textContent(),files[3].name);
+  await page.locator('.reveal').nth(2).focus();
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.locator('.file:focus .fileName').textContent(),files[1].name);
+  const newFile={...files[1],id:'new-file'};
+  await send({type:'downloads',files:[newFile,...files],added:true});
+  assert.equal(await page.locator('.file').nth(2).evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Control+c');
+  assert.deepEqual(await last('copyDownload'),{type:'copyDownload',id:files[1].id});
+  await page.click('#downloadButton');
+  await page.locator('.reveal').nth(2).focus();
+  const anotherFile={...newFile,id:'another-file'};
+  await send({type:'downloads',files:[anotherFile,newFile,...files],added:true});
+  assert.equal(await page.locator('.reveal').nth(3).evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await last('revealDownload'),{type:'revealDownload',id:files[1].id});
+  await page.click('#downloadButton');
+  await page.keyboard.press('ArrowUp');
+  const latestFile={...newFile,id:'latest-file'};
+  const recentFiles=[latestFile,anotherFile,newFile,...files];
+  await send({type:'downloads',files:recentFiles,added:true});
+  assert.equal(await page.locator('#downloads:focus').count(),1);
+  const commandCount=()=>page.evaluate(()=>window.requests.length);
+  const beforeCopy=await commandCount();
+  await page.keyboard.press('Control+c');
+  assert.equal(await commandCount(),beforeCopy);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.locator('.file').first().evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Control+c');
+  assert.deepEqual(await last('copyDownload'),{type:'copyDownload',id:latestFile.id});
+  await page.click('#downloadButton');
+  await page.focus('#clearDownloads');
+  await send({type:'downloads',files:recentFiles.slice(1)});
+  assert.equal(await page.locator('#clearDownloads:focus').count(),1);
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await last('clearDownloads'),{type:'clearDownloads'});
+  await send({type:'downloads',files:[]});
+  assert.equal(await page.locator('#downloads:focus').count(),1);
+  const beforeEmptyKeys=await commandCount();
+  for (const key of ['ArrowUp','ArrowDown','Control+c','Enter']) await page.keyboard.press(key);
+  assert.equal(await commandCount(),beforeEmptyKeys);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isHidden('#downloads'));
+  assert.equal(await page.locator('#downloadButton:focus').count(),1);
+  await send({type:'downloads',files,added:true});
+  await send({type:'downloads',files:[]});
+  assert.equal(await page.getByRole('button',{name:'Загрузки',exact:true}).count(),1);
+  assert.equal(await page.getAttribute('#downloadButton','title'),'Загрузки');
+  assert.equal(await page.locator('#downloadButton.unread').count(),0);
   async function enable() {
     assert.equal(await page.locator('.codex:visible,#agents:visible,#bridgeToggle:visible').count(),0);
     await page.click('#agentMode');
@@ -132,7 +198,13 @@ async function run(browser) {
   await page.hover('#atlasTab');
   await page.waitForSelector('#atlasDrawer[open]');
   assert.equal((await last('layout')).views.length,0);
+  assert.ok(await page.isVisible('#atlasStatus'));
+  const frame = page.locator('#atlasView iframe');
+  assert.equal(await frame.getAttribute('src'),'https://rullina.github.io/kvartal01/#development?worldId=kvartal01');
+  assert.ok((await frame.boundingBox()).width>1880);
+  releaseAtlas();
   await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();
+  await page.waitForSelector('#atlasStatus',{state:'hidden'});
   await send({type:'shortcut',text:'Escape'});
   await page.waitForSelector('#atlasDrawer',{state:'hidden'});
   // Keep the mouse over the trigger for longer than the 350 ms hover delay.
@@ -140,6 +212,12 @@ async function run(browser) {
   assert.equal(await page.locator('#atlasDrawer').isVisible(),false);
   assert.equal(atlasLoads,1);
   assert.equal((await last('layout')).views.length,6);
+  const keysButton = page.locator('#boardKeys');
+  const atlasClose = page.locator('#closeAtlas');
+  const searchInput = page.locator('#filter');
+  assert.equal(await keysButton.getAttribute('title'),'Настроить горячие клавиши доски');
+  assert.equal(await atlasClose.getAttribute('title'),'Закрыть · Esc / F8');
+  assert.match(await searchInput.getAttribute('title'),/Ctrl\+K/);
   await page.click('#boardKeys');
   await page.getByRole('button',{name:'Atlas Live',exact:true}).click();
   await page.keyboard.press('F9');
@@ -148,10 +226,20 @@ async function run(browser) {
   await page.click('#closeKeys');
   await page.keyboard.press('F7');
   await page.waitForSelector('#atlasDrawer[open]');
+  assert.equal(await atlasClose.getAttribute('title'),'Закрыть · Esc / F7');
+  assert.equal(await atlasClose.textContent(),'Закрыть · Esc / F7');
   const atlas=page.frameLocator('#atlasDrawer iframe');
   await atlas.locator('main[data-load="1"]').waitFor();
   await page.click('#reloadAtlas');
   await atlas.locator('main[data-load="2"]').waitFor();
+  const failed = {type:'atlasError',name:await frame.getAttribute('name')};
+  await send(failed);
+  assert.match(await page.innerText('#atlasStatus'),/Не удалось открыть/);
+  await page.click('#retryAtlas');
+  await atlas.locator('main[data-load="3"]').waitFor();
+  await send(failed); // A delayed failure of the old frame cannot cover the new map.
+  assert.equal(await frame.count(),1);
+  assert.ok(await page.isHidden('#atlasStatus'));
   await page.locator('#atlasGrip').hover();
   await page.mouse.wheel(-16,160);
   assert.ok(await page.isVisible('#atlasDrawer'));
@@ -164,6 +252,23 @@ async function run(browser) {
   await page.mouse.down();
   await page.mouse.move(grip.x+grip.width/2-95,grip.y+grip.height/2,{steps:6});
   await page.mouse.up();
+  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
+  await keysButton.click();
+  await page.locator('#keyDialog').getByRole('button',{name:'Поиск профиля',exact:true}).click();
+  await page.keyboard.press('Control+Shift+k');
+  assert.match(await searchInput.getAttribute('title'),/Ctrl\+Shift\+K/);
+  await page.getByRole('button',{name:'Снять сочетание · Поиск профиля',exact:true}).click();
+  await page.getByRole('button',{name:'Снять сочетание · Atlas Live',exact:true}).click();
+  assert.equal(await atlasClose.getAttribute('title'),'Закрыть · Esc');
+  assert.equal(await searchInput.getAttribute('placeholder'),'Поиск профиля');
+  assert.doesNotMatch(await searchInput.getAttribute('title'),/Ctrl\+/);
+  await page.click('#resetKeys');
+  assert.equal(await atlasClose.getAttribute('title'),'Закрыть · Esc / F8');
+  assert.match(await searchInput.getAttribute('title'),/Ctrl\+K/);
+  await page.click('#closeKeys');
+  await page.keyboard.press('F8');
+  await page.waitForSelector('#atlasDrawer[open]');
+  await page.keyboard.press('Escape');
   await page.waitForSelector('#atlasDrawer',{state:'hidden'});
   await page.click('#boardKeys');
   await page.locator('#safeRight').fill('160');
@@ -180,27 +285,49 @@ async function run(browser) {
   assert.deepEqual(await last('window'),{type:'window',text:'minimize'});
   const agent = id=>page.locator('.agent-button[data-id="'+id+'"]');
   assert.equal(await page.locator('.agent-button').count(),profiles.length);
+  await require('./board_sidebar_checks.cjs')(page,profiles,send,last,output,multi);
   const at = Math.floor(Date.now()/1000);
   const measured=profiles.map(p=>p.id==='0' ? {...p,limits:{updatedAt:at,
-    short:{label:'5 часов',remaining:0,resetAt:at+3600},week:{label:'Неделя',remaining:64}}} :
-    p.id==='1' ? {...p,limits:{updatedAt:at-60,staleAt:at-1,week:{remaining:17}}} : p);
-  await send({type:'roster',profiles:measured});
+    short:{label:'5 часов',remaining:0,resetAt:at+9960},week:{label:'Неделя',remaining:64}}} :
+    p.id==='1' ? {...p,limits:{updatedAt:at-60,staleAt:at-1,week:{remaining:17}}} :
+    p.id==='2' ? {...p,limits:{message:'Откройте ChatGPT для замера лимитов'}} : p);
+  const multiProfiles=profiles.map(p=>p.id==='0'?{...p,state:'done',unread:12}:p);
+  await send({type:'roster',profiles:multi?multiProfiles:measured});
   await agent('0').hover();
-  await page.locator('#agentDetails').waitFor();
-  assert.match(await page.innerText('#agentDetails'),/5 часов\s+0%/);
-  assert.match(await page.innerText('#agentDetails'),/Восстановление: [\d.]+/);
-  assert.match(await page.innerText('#agentDetails'),/64%/);
+  const tooltip = page.locator('#agentDetails');
+  await tooltip.waitFor();
   const details = await last('layout');
   assert.ok(details.overlay && details.views.length===6);
-  await agent('1').hover();
-  await page.locator('#agentDetails[data-quota=stale]').waitFor();
-  assert.match(await page.innerText('#agentDetails'),/Данные устарели/);
-  await agent('2').hover();
-  await page.locator('#agentDetails[data-quota=missing]').waitFor();
-  assert.match(await page.innerText('#agentDetails'),/Данные о лимитах отсутствуют/);
-  assert.equal(await agent('2').locator('.agent-meter.unknown').count(),2);
+  if (multi) {
+    assert.deepEqual(await tooltip.locator(':scope > *').allTextContents(),[profiles[0].name,'Готово ×12']);
+    assert.equal(await tooltip.locator('dl,.quota-stamp').count(),0);
+  } else {
+    const hint = tooltip.getByText('Наведите на лимит в меню “Использование” ChatGPT',{exact:true});
+    assert.match(await tooltip.innerText(),/5 часов\s+0%/);
+    assert.match(await tooltip.innerText(),/Восстановление: [\d.]+/);
+    assert.match(await tooltip.innerText(),/Сброс через 2 ч 46 мин/);
+    assert.match(await tooltip.innerText(),/64%/);
+    assert.equal(await hint.count(),1);
+    const updateResetTimes = (short,week)=>send({type:'roster',profiles:measured.map(p=>p.id==='0' ?
+      {...p,limits:{...p.limits,short:{...p.limits.short,resetAt:short},week:{...p.limits.week,resetAt:week}}} : p)});
+    await updateResetTimes(undefined,undefined);
+    assert.equal(await hint.count(),1);
+    assert.equal(await tooltip.locator('.reset').count(),0);
+    await updateResetTimes(at-60,at+86400);
+    assert.equal(await hint.count(),0);
+    assert.equal(await tooltip.locator('.reset').count(),2);
+    await agent('1').hover();
+    await page.locator('#agentDetails[data-quota=stale]').waitFor();
+    assert.deepEqual(await tooltip.locator('dt').allTextContents(),['Недельный']);
+    assert.match(await tooltip.innerText(),/17%[\s\S]*Данные устарели/);
+    await agent('2').hover();
+    await page.locator('#agentDetails[data-quota=missing]').waitFor();
+    assert.equal(await tooltip.locator('dl').count(),0);
+    assert.deepEqual(await tooltip.locator('.quota-stamp').allTextContents(),['Откройте ChatGPT для замера лимитов']);
+    assert.equal(await agent('2').locator('.agent-meter.unknown').count(),2);
+  }
   await page.locator('.agent-bookmark[data-bookmark="2"]').click();
-  assert.equal(await page.locator('.profile-bookmark[data-bookmark="2"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.agent-bookmark[data-bookmark="2"]').getAttribute('aria-pressed'),'true');
   await page.mouse.move(630,30);
   const firstWidth = await page.locator('article[data-id="0"]').evaluate(node=>node.offsetWidth);
   const secondWidth = await page.locator('article[data-id="1"]').evaluate(node=>node.offsetWidth);
@@ -359,7 +486,8 @@ async function run(browser) {
   await page.locator('.expand').click();
   await page.locator('.handle').first().dragTo(page.locator('article').nth(3));
   assert.equal((await last('layout')).views[3].id,'0');
-  await page.locator('.row>button:last-child').first().click();
+  if (!await page.isVisible('#filter')) await page.click('#sidebar');
+  await page.locator('.agent-slot .separate').first().click();
   assert.equal((await last('external')).id,'3');
   await page.locator('.chip').last().click();
   assert.equal((await last('external')).id,'13');
@@ -450,6 +578,7 @@ async function run(browser) {
   await page.setViewportSize({width:1920,height:1080});
   if (!multi) await enable();
   await page.click('[data-size="2"]');
+  await require('./sol_board_checks.cjs')(page,profiles,files,send,last,output,multi);
 
   if (multi) {
     assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);

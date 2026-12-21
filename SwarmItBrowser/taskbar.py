@@ -215,11 +215,12 @@ def pick_badge_state(chat_statuses: dict, now: float | None = None) -> str:
 class TaskbarWatcher(threading.Thread):
     """Background watcher that paints a live status dot on the SwarmIt Browser taskbar icon."""
 
-    def __init__(self, store, title: str = "SwarmIt Browser", interval: float = 2.0, pid=None):
+    def __init__(self, store, title: str = "SwarmIt Browser", interval: float = 2.0, pid=None, flash=True):
         super().__init__(daemon=True)
         self.store = store
         self.title = title
         self.pid = pid
+        self.flash = flash
         self.interval = interval
         self._stopping = threading.Event()
 
@@ -269,7 +270,7 @@ class TaskbarWatcher(threading.Thread):
                     _release_taskbar(tbl)
                     tbl = None
                     continue
-                if not same and state in ("done", "limit"):
+                if self.flash and not same and state in ("done", "limit"):
                     _flash_once(hwnd)
                 last = hwnd, state, size
                 applied = time.monotonic()

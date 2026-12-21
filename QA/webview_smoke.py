@@ -11,6 +11,7 @@ import sys
 from browser_edition import BROWSER, SOURCE, stage
 from tempfile import TemporaryDirectory
 import threading
+import time
 
 
 class FixtureBroker(BaseHTTPRequestHandler):
@@ -39,8 +40,14 @@ class FixtureBroker(BaseHTTPRequestHandler):
         if action == "roster":
             result = {"profiles": self.server.profiles}
         elif action == "web_limits" and not self.server.multi:
+            profile = next(p for p in self.server.profiles if p["id"] == data["profile_id"])
+            state = data["activity"]
+            profile.update(state=None if state == "open" else state, unread=int(state == "done"))
             if data["sample"]["status"] == "current":
-                assert data["sample"]["short"]["remaining"] == 11 and data["sample"]["week"]["remaining"] == 82
+                short, week = data["sample"]["short"], data["sample"]["week"]
+                assert short["remaining"] == 11 and week["remaining"] == 82
+                assert 0 < short["resetAt"] - time.time() <= 166 * 60 and not week.get("resetAt")
+                profile["limits"] = data["sample"]
                 self.server.checked_limits = True
             result = {}
         elif action == "agent_mode" and not self.server.multi:

@@ -4,6 +4,7 @@ const bridge = window.chrome.webview;
 const send = data => bridge.postMessage(data);
 const framePath='M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z';
 const icons = {
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   keys:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.2h.1M10 12.2h.1M14 12.2h.1M18 12.2h.1M8 15.5h8',
   download:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6.5v11m-4.5-4.6 4.5 4.6 4.5-4.6',
   reveal:'M2 8V6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8h20',
@@ -21,7 +22,8 @@ const icons = {
   addon:'M4 4h5a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v5h-5a3 3 0 1 0-6 0H4z',
   expand:'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6', restore:'M10 4v6H4m10-6v6h6M10 20v-6H4m10 6v-6h6',
   key:'M13 11a5 5 0 1 0-1-2L3 18v3h4v-3h3v-3z', copy:'M9 9h11v12H9zM15 6V3H4v12h2',
-  outside:'M14 3h7v7M21 3L10 14M10 5H4v15h15v-6'
+  outside:'M14 3h7v7M21 3L10 14M10 5H4v15h15v-6',
+  detach:'M8 8h12v12H8zM8 16H4V4h12v4M8 12h12'
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -34,7 +36,8 @@ function decorate(root) {
   for (const button of root.querySelectorAll('[data-icon]')) button.prepend(icon(button.dataset.icon));
 }
 decorate(document);
-const labels = {generating:'◌ Генерирует',done:'✓ Готово',limit:'! Лимит',idle:'○ Свободен',login:'⚿ Вход',browser:'▣ Браузер'};
+const labels = {generating:'Генерирует',done:'Готово',limit:'Лимит',idle:'Свободен',login:'Нужен вход',
+  browser:'Браузер',open:'Открыт',loading:'Загрузка',waiting:'Не открыт',error:'Ошибка загрузки'};
 let order = [], active, dragged, columns, timer, lastLayout, expanded = false;
 let bookmarks = new Set(), safeRight = 144;
 let size = innerWidth >= 1800 ? 6 : 4;
@@ -44,7 +47,7 @@ try {
   if ([1,2,3,4,6].includes(saved?.size)) size = saved.size;
   if (Array.isArray(saved?.bookmarks)) bookmarks = new Set(saved.bookmarks.filter(id=>typeof id==='string'));
   if (Number.isInteger(saved?.safeRight) && saved.safeRight>=0 && saved.safeRight<=320) safeRight = saved.safeRight;
-  document.body.classList.toggle('collapsed', saved?.collapsed ?? innerWidth < 1150);
+  document.body.classList.toggle('collapsed', saved?.collapsed ?? true);
 } catch {}
 const roster = new Map(), pages = new Map(), cards = new Map();
 const main = $('main');
@@ -66,12 +69,15 @@ function layout() {
   });
   const body = {type:'layout',views,ratio:devicePixelRatio};
   if (!agentDetails.hidden) {
-    const anchor = railItems.get(detailId)?.button.getBoundingClientRect();
-    const rail = agentRail.getBoundingClientRect();
-    if (!anchor || anchor.bottom<=rail.top || anchor.top>=rail.bottom) closeAgentDetails(false);
-    else {
-      agentDetails.style.left = Math.round(rail.right+8)+'px';
-      agentDetails.style.top = Math.round(Math.min(innerHeight-agentDetails.offsetHeight-8, Math.max(8,anchor.top)))+'px';
+    const anchor = (detailAnchor.closest('.identity') || detailAnchor).getBoundingClientRect();
+    const rail = agentRail.contains(detailAnchor) ? agentRail.getBoundingClientRect() : null;
+    if (!anchor.width || !anchor.height || (rail && (anchor.bottom<=rail.top || anchor.top>=rail.bottom))) {
+      closeAgentDetails(false);
+    } else {
+      const x = rail ? rail.right+8 : anchor.left;
+      const y = rail ? anchor.top : anchor.bottom+6;
+      agentDetails.style.left = Math.round(Math.max(8,Math.min(innerWidth-agentDetails.offsetWidth-8,x)))+'px';
+      agentDetails.style.top = Math.round(Math.max(8,Math.min(innerHeight-agentDetails.offsetHeight-8,y)))+'px';
       const {left,top,width,height} = agentDetails.getBoundingClientRect();
       body.overlay = {left,top,width,height};
     }
@@ -88,6 +94,14 @@ function layout() {
   if (lastLayout !== key) { lastLayout = key; send(body); }
 }
 const downloadPanel = $('#downloads'), downloadButton = $('#downloadButton');
+const clearDownloads = $('#clearDownloads');
+let copyNewestDownload = true;
+function setDownloadsUnread(unread) {
+  downloadButton.classList.toggle('unread',unread);
+  const label=unread?'Загрузки · Есть новая загрузка':'Загрузки';
+  downloadButton.setAttribute('aria-label',label);
+  downloadButton.title=label;
+}
 function closeDownloads(focus=false) {
   if (downloadPanel.hidden) return;
   downloadPanel.hidden=true;
@@ -100,12 +114,13 @@ downloadButton.onclick = ()=>{
   closeAgentDetails(false);
   downloadPanel.hidden=false;
   downloadButton.setAttribute('aria-expanded','true');
-  downloadButton.classList.remove('unread');
+  copyNewestDownload=true;
+  setDownloadsUnread(false);
   layout();
   send({type:'downloads'});
   downloadPanel.focus({preventScroll:true});
 };
-$('#clearDownloads').onclick = ()=>send({type:'clearDownloads'});
+clearDownloads.onclick = ()=>send({type:'clearDownloads'});
 document.addEventListener('pointerdown',event=>{
   if (!event.target.closest('#downloads,#downloadButton')) closeDownloads();
 },true);
@@ -126,8 +141,10 @@ downloadPanel.onkeydown = event=>{
     files[Math.max(0,Math.min(next,files.length-1))]?.focus();
   }
   if (event.ctrlKey && event.code==='KeyC') {
-    const row=event.target.closest('.downloadRow') || $('.downloadRow');
-    if (row) {event.preventDefault();row.querySelector('.file').click();}
+    event.preventDefault();
+    const row=event.target.closest('.downloadRow') ||
+      (copyNewestDownload && event.target===downloadPanel ? downloadPanel.querySelector('.downloadRow') : null);
+    row?.querySelector('.file').click();
   }
 };
 const fileSize = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
@@ -138,6 +155,7 @@ function formatBytes(bytes) {
 }
 function downloadRow(file) {
   const row=$('#downloadItem').content.firstElementChild.cloneNode(true);
+  row.dataset.id=file.id;
   decorate(row);
   const button=row.querySelector('.file'), reveal=row.querySelector('.reveal');
   const label=file.name.replace(/[\u202a-\u202e\u2066-\u2069]/g,'');
@@ -181,17 +199,27 @@ function downloadRow(file) {
 let lastFiles;
 function showDownloads({files,added}) {
   const recent=files.slice(0,4);
-  if (!recent.length) downloadButton.classList.remove('unread');
-  else if (added && downloadPanel.hidden) downloadButton.classList.add('unread');
+  if (!recent.length) setDownloadsUnread(false);
+  else if (added && downloadPanel.hidden) setDownloadsUnread(true);
   const key=JSON.stringify(recent);
   if (key===lastFiles) return;
   lastFiles=key;
-  const restore=downloadPanel.contains(document.activeElement);
-  $('#downloadList').replaceChildren(...recent.map(downloadRow));
+  const active=document.activeElement;
+  const focusedRow=active.closest('.downloadRow');
+  const rows=recent.map(downloadRow);
+  $('#downloadList').replaceChildren(...rows);
   $('#downloadEmpty').hidden=!!recent.length;
-  $('#downloadHint').hidden=$('#clearDownloads').hidden=!recent.length;
-  if (restore) downloadPanel.focus({preventScroll:true});
-  if (!downloadPanel.hidden) layout();
+  $('#downloadHint').hidden=clearDownloads.hidden=!recent.length;
+  if (downloadPanel.hidden) return;
+  if (focusedRow) {
+    const row=rows.find(row=>row.dataset.id===focusedRow.dataset.id);
+    const action=active.matches('.reveal') ? '.reveal' : '.file';
+    if (!row) copyNewestDownload=false;
+    (row?.querySelector(action) || downloadPanel).focus({preventScroll:true});
+  } else if (active===clearDownloads && clearDownloads.hidden) {
+    downloadPanel.focus({preventScroll:true});
+  }
+  layout();
 }
 // The native views must also follow changes inside a fixed-size card.
 const header = $('header'), windowControls = $('#windowControls');
@@ -211,10 +239,10 @@ viewSizes.observe(downloadPanel);
 viewSizes.observe(header);
 window.addEventListener('resize',layout);
 function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
-const agentRail = $('#agentRail'), agentDetails = $('#agentDetails');
+const agentRail = $('#profiles'), agentDetails = $('#agentDetails');
 const railItems = new Map();
 const dateTime = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
-let detailId, detailTimer;
+let detailId, detailAnchor, detailTimer;
 const quotaWindows = [['short','Краткосрочный'],['week','Недельный']];
 function quotaWindow(profile,key) {
   const window = profile.limits?.[key];
@@ -228,49 +256,87 @@ function quotaState(profile) {
 }
 function activity(profile) {
   const page = pages.get(profile.id);
-  if (profile.state && profile.state!=='idle') return profile.state;
-  return profile.running ? profile.state || 'browser' :
-    page?.error ? 'error' : page?.loading ? 'loading' : page ? 'open' : 'waiting';
+  if (profile.state && Object.hasOwn(labels,profile.state)) return profile.state;
+  if (profile.running) return 'browser';
+  return page?.error ? 'error' : page?.loading ? 'loading' : page ? 'open' : 'waiting';
 }
-function activityLabel(state) {
-  return {open:'Открыт на доске',loading:'Загрузка',waiting:'Ожидает открытия',error:'Ошибка загрузки'}[state] ||
-    (labels[state] || labels.browser).slice(2);
+function activityLabel(state,p) {
+  if (state==='done' && p.unread>1) return 'Готово ×'+p.unread;
+  if (state==='limit' && p.unread>0) return 'Лимит · ✓ '+p.unread;
+  return labels[state];
 }
+// @full-only
 function quotaTime(value) {
   return Number.isFinite(value) && value>0 && value<=8640000000000 ? dateTime.format(value*1000) : '—';
 }
+function quotaCountdown(value) {
+  const minutes = Math.ceil((value*1000-Date.now())/60000);
+  if (!Number.isFinite(minutes) || minutes<=0) return '';
+  const parts = [Math.floor(minutes/1440)+' дн',Math.floor(minutes/60)%24+' ч',minutes%60+' мин'];
+  return 'Сброс через '+parts.filter(part=>!part.startsWith('0 ')).join(' ');
+}
+// @end-full
 function closeAgentDetails(updateLayout=true) {
   clearTimeout(detailTimer);
-  if (!detailId) return;
-  railItems.get(detailId)?.button.removeAttribute('aria-describedby');
-  detailId = null;
+  if (!detailAnchor) return;
+  detailAnchor.removeAttribute('aria-describedby');
+  detailId = detailAnchor = null;
   agentDetails.hidden = true;
   if (updateLayout) layout();
 }
-function showAgentDetails(id) {
+function showAgentDetails(id,anchor) {
   const p = roster.get(id);
-  if (!p || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
-  if (detailId!==id) closeAgentDetails(false);
+  if (!p || !anchor.offsetWidth || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
+  if (detailAnchor!==anchor) closeAgentDetails(false);
   detailId = id;
-  const state = quotaState(p);
+  detailAnchor = anchor;
   const node = (tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
-  const readings = document.createElement('dl');
-  for (const [key,title] of quotaWindows) {
-    const window = quotaWindow(p,key);
-    readings.append(node('dt',window?.label || title),node('dd',window ? window.remaining+'%' : '—'));
-    const when = quotaTime(window?.resetAt);
-    const reset = node('dd','Восстановление: '+when);
-    reset.className = 'reset';
-    readings.append(reset);
+  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p),p)));
+  // @full-only
+  delete agentDetails.dataset.quota;
+  if (agentRail.contains(anchor)) {
+    const state = quotaState(p);
+    const readings = document.createElement('dl');
+    let needsResetHint = false;
+    for (const [key,title] of quotaWindows) {
+      const window = quotaWindow(p,key);
+      if (!window) continue;
+      readings.append(node('dt',window.label || title),node('dd',window.remaining+'%'));
+      const time = quotaTime(window.resetAt);
+      if (time==='—') {
+        needsResetHint = true;
+        continue;
+      }
+      const reset = node('dd','Восстановление: '+time);
+      const countdown = quotaCountdown(window.resetAt);
+      reset.className = 'reset';
+      if (countdown) reset.append(node('span',countdown));
+      readings.append(reset);
+    }
+    if (readings.childElementCount) agentDetails.append(readings);
+    if (needsResetHint) agentDetails.append(node('p','Наведите на лимит в меню “Использование” ChatGPT'));
+    const stamp = node('p',state==='missing' ? (p.limits?.message || 'Данные о лимитах отсутствуют') :
+      (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
+    stamp.className = 'quota-stamp';
+    agentDetails.append(stamp);
+    agentDetails.dataset.quota = state;
   }
-  const stamp = node('p',state==='missing' ? (p.limits?.message || 'Данные о лимитах отсутствуют') :
-    (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
-  stamp.className = 'quota-stamp';
-  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p))),readings,stamp);
-  agentDetails.dataset.quota = state;
+  // @end-full
   agentDetails.hidden = false;
-  railItems.get(id).button.setAttribute('aria-describedby','agentDetails');
+  anchor.setAttribute('aria-describedby','agentDetails');
   layout();
+}
+function bindAgentDetails(id,anchor,hoverTarget=anchor) {
+  hoverTarget.onpointerenter = ()=>{
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(()=>showAgentDetails(id,anchor),400);
+  };
+  hoverTarget.onpointerleave = ()=>{
+    clearTimeout(detailTimer);
+    if (detailAnchor===anchor && !anchor.matches(':focus-visible')) closeAgentDetails();
+  };
+  anchor.onfocus = ()=>{if (anchor.matches(':focus-visible')) showAgentDetails(id,anchor);};
+  anchor.onblur = ()=>{if (detailAnchor===anchor) closeAgentDetails();};
 }
 function setBookmark(button,id) {
   const marked = bookmarks.has(id);
@@ -284,27 +350,46 @@ function toggleBookmark(id) {
   if (bookmarks.has(id)) bookmarks.delete(id);
   else bookmarks.add(id);
   save();
-  for (const button of document.querySelectorAll('[data-bookmark]'))
-    if (button.dataset.bookmark===id) setBookmark(button,id);
+  setBookmark(railItems.get(id).bookmark,id);
 }
-function bookmarkButton(id,style) {
-  const button = document.createElement('button');
-  button.className = style;
-  button.dataset.bookmark = id;
-  button.append(icon('bookmark'));
-  button.onclick = ()=>toggleBookmark(id);
-  setBookmark(button,id);
-  return button;
+function createAgent(id) {
+  const slot = $('#profileItem').content.firstElementChild.cloneNode(true);
+  decorate(slot);
+  const button = slot.querySelector('.agent-button'), bookmark = slot.querySelector('.agent-bookmark');
+  const separate = slot.querySelector('.separate');
+  const face = button.querySelector('.agent-face');
+  button.dataset.id = bookmark.dataset.bookmark = id;
+  button.id = 'profile-'+id;
+  button.onclick = ()=>{
+    closeAgentDetails();
+    if (roster.get(id).running) external(roster.get(id));
+    else select(id);
+  };
+  button.ondblclick = ()=>{if (!roster.get(id).running) expand(id);};
+  draggable(button,id);
+  bookmark.onclick = ()=>toggleBookmark(id);
+  separate.onclick = ()=>external(roster.get(id));
+  bindAgentDetails(id,button);
+  return {slot,button,bookmark,separate,face,img:face.querySelector('img'),
+    name:button.querySelector('.agent-name'),status:button.querySelector('.agent-status'),
+    meters:button.querySelectorAll('.agent-meter')};
 }
 function updateAgent(id) {
   const item = railItems.get(id), p = roster.get(id);
   if (!item || !p) return;
-  item.button.setAttribute('aria-label',p.name+' · '+activityLabel(activity(p)));
-  item.face.firstChild.nodeValue = p.name.trim().slice(0,1).toUpperCase();
+  const state = activity(p), text = activityLabel(state,p);
+  item.name.textContent = p.name;
+  item.status.textContent = text;
+  item.button.setAttribute('aria-label',p.name+' · '+text);
+  item.button.setAttribute('aria-current',id===active);
+  item.face.firstElementChild.textContent = p.name.trim().slice(0,1).toUpperCase();
   if (p.photo && item.img.getAttribute('src')!==p.photo) item.img.src = p.photo;
   item.img.hidden = !p.photo;
-  item.button.dataset.activity = activity(p);
+  item.button.dataset.activity = state;
   item.button.dataset.quota = quotaState(p);
+  item.separate.hidden = !!p.running;
+  item.separate.title = 'Открыть отдельный браузер';
+  item.separate.setAttribute('aria-label',item.separate.title+' · '+p.name);
   setBookmark(item.bookmark,id);
   quotaWindows.forEach(([key],i)=>{
     const remaining = quotaWindow(p,key)?.remaining;
@@ -314,125 +399,124 @@ function updateAgent(id) {
     meter.firstChild.style.width = (remaining ?? 0)+'%';
   });
 }
+function profilePage(ids,number) {
+  const section = document.createElement('section');
+  section.className = 'profile-page';
+  const heading = document.createElement('div');
+  heading.className = 'page-heading';
+  const label = !number ? 'Отдельные окна' : size===1 ? 'Профили' : 'Страница '+number;
+  const caption = document.createElement('span');
+  caption.textContent = label;
+  const count = document.createElement('span');
+  count.className = 'page-count';
+  heading.append(icon(!number?'outside':({1:'single',2:'split',3:'stack',4:'grid',6:'six'})[size]),caption,count);
+  if (number && size>1) heading.dataset.page = number;
+  heading.title = label;
+  section.setAttribute('aria-label',label);
+  section.append(heading,...ids.map(id=>railItems.get(id).slot));
+  return section;
+}
+let groupKey;
 function renderRail() {
-  for (const [id,item] of railItems) if (!roster.has(id)) {
+  for (const id of railItems.keys()) if (!roster.has(id)) {
     if (detailId===id) closeAgentDetails(false);
-    item.slot.remove();
     railItems.delete(id);
   }
-  order.forEach((id,index)=>{
-    if (!railItems.has(id)) {
-      const slot = document.createElement('div'), button = document.createElement('button');
-      slot.className = 'agent-slot';
-      button.className = 'agent-button';
-      button.dataset.id = id;
-      const face = document.createElement('span'), img = document.createElement('img'), dot = document.createElement('i');
-      face.className = 'agent-face';
-      face.setAttribute('aria-hidden','true');
-      img.alt = '';
-      dot.className = 'agent-dot';
-      face.append(document.createTextNode(''),img,dot);
-      const meters = quotaWindows.map(([key])=>{
-        const meter = document.createElement('span');
-        meter.className = 'agent-meter '+key;
-        meter.setAttribute('aria-hidden','true');
-        meter.append(document.createElement('i'));
-        return meter;
-      });
-      button.append(face,...meters);
-      const bookmark = bookmarkButton(id,'agent-bookmark');
-      slot.append(button,bookmark);
-      button.onclick = ()=>{
-        closeAgentDetails();
-        const p = roster.get(id);
-        if (p.running) external(p);
-        else select(id);
-      };
-      slot.onpointerenter = ()=>{clearTimeout(detailTimer);detailTimer=setTimeout(()=>showAgentDetails(id),250);};
-      slot.onpointerleave = ()=>closeAgentDetails();
-      button.onfocus = ()=>{if (button.matches(':focus-visible')) showAgentDetails(id);};
-      button.onblur = ()=>closeAgentDetails();
-      railItems.set(id,{slot,button,face,img,meters,bookmark});
-    }
-    const {slot} = railItems.get(id);
-    if (agentRail.children[index]!==slot) agentRail.insertBefore(slot,agentRail.children[index] || null);
+  const externalIds = order.filter(id=>roster.get(id).running);
+  for (const id of order) {
+    if (!railItems.has(id)) railItems.set(id,createAgent(id));
     updateAgent(id);
-  });
-  if (detailId) showAgentDetails(detailId);
+  }
+  // Keep focus, scroll, drag targets and search selection stable on live updates.
+  const key = JSON.stringify([size,rows,externalIds]);
+  const changed = key!==groupKey;
+  if (changed) {
+    groupKey = key;
+    closeAgentDetails(false);
+    const groups = [], stride = size===1 ? rows.length : size;
+    for (let i=0;i<rows.length;i+=stride) groups.push(profilePage(rows.slice(i,i+stride),groups.length+1));
+    if (externalIds.length) groups.push(profilePage(externalIds));
+    agentRail.replaceChildren(...groups);
+  }
+  const current = railItems.get(active)?.slot.parentElement;
+  const previous = agentRail.querySelector('.current-page');
+  previous?.classList.remove('current-page');
+  if (current && size>1 && !expanded) current.classList.add('current-page');
+  filterProfiles();
+  if (!filter.value && (changed || previous!==current) && !expanded && size>1) revealPage();
+  if (detailAnchor) showAgentDetails(detailId,detailAnchor);
+  renderDock(externalIds);
+  const states = new Set(order.map(id=>roster.get(id).state));
+  const priority = ['limit','done','login','generating'].find(s=>states.has(s));
+  const brand = $('#boardBrand');
+  brand.dataset.activity = priority || '';
+  brand.querySelector('i').hidden = !priority;
+  brand.title = priority ? 'SWARM IT · '+labels[priority] : 'SWARM IT';
+}
+function revealPage() {
+  const page = agentRail.querySelector('.current-page');
+  const target = page && page.offsetHeight<=agentRail.clientHeight ? page : railItems.get(active)?.slot;
+  target?.scrollIntoView({block:'nearest'});
 }
 function refreshQuotaAge() {
   for (const id of railItems.keys()) updateAgent(id);
-  if (detailId) showAgentDetails(detailId);
+  if (detailAnchor) showAgentDetails(detailId,detailAnchor);
 }
 agentRail.addEventListener('scroll',()=>layout());
 document.addEventListener('pointerdown',event=>{
-  if (!event.target.closest('#agentRail')) closeAgentDetails();
+  if (!event.target.closest('#profiles,.identity')) closeAgentDetails();
 },true);
 setInterval(refreshQuotaAge,30000);
 
-function person(p, dock) {
-  const button = document.createElement('button');
-  button.className = dock ? 'chip' : 'person';
-  const face = document.createElement('img');
-  face.alt = '';
-  face.src = p.photo;
-  const name = document.createElement('span');
-  name.textContent = p.name;
-  button.append(face,name);
-  button.dataset.id = p.id;
-  button.title = p.name;
-  if (dock) {
+let dockKey;
+function renderDock(ids) {
+  const profiles = ids.map(id=>roster.get(id));
+  const key = JSON.stringify(profiles.map(p=>[p.id,p.name,p.photo,p.state,p.unread]));
+  if (key===dockKey) return;
+  dockKey = key;
+  $('footer').hidden = !ids.length;
+  $('footer').replaceChildren(...profiles.map(p=>{
+    const button = document.createElement('button');
+    button.className = 'chip';
+    button.dataset.id = p.id;
+    button.title = p.name;
+    const face = document.createElement('img');
+    face.alt = '';
+    face.src = p.photo;
+    const name = document.createElement('span');
+    name.textContent = p.name;
     const signal = document.createElement('strong');
-    signal.textContent = labels[p.state] || labels.browser;
-    signal.className = p.state || 'browser';
-    button.append(signal);
-    button.onclick = ()=>external(p);
-  } else {
-    button.id = 'profile-'+p.id;
-    button.setAttribute('aria-current',p.id===active);
-    if (cards.get(p.id)?.isConnected) button.append(document.createElement('i'));
-    button.onclick = ()=>p.running ? external(p) : select(p.id);
-    if (!p.running) button.ondblclick = ()=>expand(p.id);
-    draggable(button,p.id);
-  }
-  return button;
+    signal.textContent = activityLabel(activity(p),p);
+    signal.className = activity(p);
+    button.append(face,name,signal);
+    button.onclick = ()=>external(roster.get(p.id));
+    return button;
+  }));
 }
-function sidebar(event) {
+function filterProfiles(event) {
   const normalize = text=>text.toLowerCase().replaceAll('ё','е').trim();
   const query = normalize(filter.value);
-  const target = event?.type==='input' ? null : $('#profiles .match')?.id;
-  const profiles = order.map(id=>roster.get(id));
-  const buttons = profiles.filter(p=>normalize(p.name+' '+(p.character||'')).includes(query)).map(p=>{
-    const row = document.createElement('div');
-    row.className = 'row';
-    const separate = document.createElement('button');
-    separate.append(icon('outside'));
-    separate.title = p.running ? 'Перейти к отдельному окну' : 'Открыть отдельно · сеанс обычного браузера';
-    separate.setAttribute('aria-label',separate.title+' · '+p.name);
-    separate.onclick = ()=>external(p);
-    row.append(person(p,false),bookmarkButton(p.id,'profile-bookmark'),separate);
-    return row;
-  });
-  if (!buttons.length && query) {
-    const empty = document.createElement('div');
-    empty.className = 'no-match';
-    empty.setAttribute('role','status');
-    empty.textContent = 'Профиль не найден';
-    buttons.push(empty);
+  const previous = event ? null : $('#profiles .match');
+  agentRail.classList.toggle('filtering',!!query);
+  for (const [id,item] of railItems) {
+    const p = roster.get(id);
+    item.slot.hidden = !normalize(p.name+' '+(p.character||'')).includes(query);
   }
-  $('#profiles').replaceChildren(...buttons);
-  if (filter===document.activeElement) {
-    const previous = target && document.getElementById(target);
-    markMatch(previous || $('#profiles .person'));
+  for (const page of agentRail.children) {
+    const total = page.querySelectorAll('.agent-slot').length;
+    const matches = page.querySelectorAll('.agent-slot:not([hidden])').length;
+    page.querySelector('.page-count').textContent = query ? `${matches} из ${total}` : total;
+    page.hidden = !matches;
   }
-  const externalWindows = profiles.filter(p=>p.running);
-  $('footer').hidden = !externalWindows.length;
-  $('footer').replaceChildren(...externalWindows.map(p=>person(p,true)));
+  const first = firstMatch();
+  $('.no-match').hidden = !query || !!first;
+  if (filter===document.activeElement) markMatch(previous && !previous.parentElement.hidden ? previous : first);
 }
 function select(id) {
   active = id;
+  filter.value = '';
   render();
-  $('#profiles [aria-current=true]')?.scrollIntoView({block:'nearest'});
+  revealPage();
 }
 function expand(id) {
   expanded = !expanded;
@@ -495,7 +579,9 @@ function createCard(id) {
   const action = (type,extra={})=>send({type,id,epoch:pages.get(id)?.epoch||0,...extra});
   find('.expand').onclick = ()=>expand(id);
   const title = find('.name');
+  bindAgentDetails(id,title,find('.identity'));
   title.onclick = ()=>{
+    closeAgentDetails();
     const p = roster.get(id);
     const input = document.createElement('input');
     input.className = 'rename';
@@ -552,7 +638,7 @@ function highlight(id) {
   if (!cards.get(id)?.isConnected) return;
   active = id;
   for (const card of main.children) card.classList.toggle('active',card.dataset.id===id);
-  for (const item of document.querySelectorAll('.person,.agent-button')) item.setAttribute('aria-current',item.dataset.id===id);
+  for (const item of agentRail.querySelectorAll('.agent-button')) item.setAttribute('aria-current',item.dataset.id===id);
   const tiles = [...main.children];
   const index = tiles.indexOf(cards.get(id));
   const rowCount = Math.ceil(tiles.length/columns);
@@ -610,8 +696,13 @@ function updateCard(id) {
   const address = find('.address');
   find('img').src = p.photo;
   card.setAttribute('aria-label',p.name);
-  find('.name').textContent = p.name;
-  find('.name').title = p.name+' · Переименовать';
+  const title = find('.name');
+  title.textContent = p.name;
+  title.setAttribute('aria-label',p.name+' · Переименовать профиль');
+  const signal = find('.panel-state');
+  signal.hidden = !p.state || !Object.hasOwn(labels,p.state);
+  signal.textContent = signal.hidden ? '' : activityLabel(p.state,p);
+  find('.identity').dataset.activity = signal.hidden ? '' : p.state;
   find('.view').textContent = page.error || (page.loading?'Открываем профиль…':'');
   if (document.activeElement!==address) address.value=page.url||'';
   address.title = page.url || 'Адрес';
@@ -704,14 +795,14 @@ function render() {
   if (agentEnabled) relay.refresh();
   updateSelection();
   // @end-full
-  sidebar();
   renderRail();
   highlight(active);
   layout();
 }
-$('#filter').oninput = sidebar;
+const matchSelector = '.agent-slot:not([hidden]) .agent-button';
+const firstMatch = ()=>agentRail.querySelector(matchSelector);
 const filter = $('#filter');
-filter.title = '↑ ↓ выбрать · Enter открыть · Esc очистить';
+filter.oninput = filterProfiles;
 filter.setAttribute('aria-controls','profiles');
 function markMatch(button) {
   $('#profiles .match')?.classList.remove('match');
@@ -723,7 +814,7 @@ function markMatch(button) {
   filter.setAttribute('aria-activedescendant',button.id);
   button.scrollIntoView({block:'nearest'});
 }
-filter.onfocus = ()=>markMatch($('#profiles .person'));
+filter.onfocus = ()=>markMatch(firstMatch());
 filter.onblur = ()=>markMatch(null);
 filter.onkeydown = event=>{
   if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
@@ -733,7 +824,7 @@ filter.onkeydown = event=>{
   if (event.key==='Escape') {
     if (!filter.value) return filter.blur();
     filter.value = '';
-    sidebar();
+    filterProfiles(event);
     return;
   }
   const match = $('#profiles .match');
@@ -743,8 +834,9 @@ filter.onkeydown = event=>{
     match.click();
     return;
   }
-  const next = event.key==='ArrowDown' ? match.parentElement.nextElementSibling : match.parentElement.previousElementSibling;
-  if (next) markMatch(next.querySelector('.person'));
+  const matches = [...agentRail.querySelectorAll(matchSelector)];
+  const next = matches[matches.indexOf(match)+(event.key==='ArrowDown' ? 1 : -1)];
+  if (next) markMatch(next);
 };
 function focusSearch() {
   if (document.body.classList.contains('collapsed')) $('#sidebar').click();
@@ -752,10 +844,23 @@ function focusSearch() {
   filter.select();
 }
 const sidebarButton = $('#sidebar');
-sidebarButton.setAttribute('aria-expanded',!document.body.classList.contains('collapsed'));
-sidebarButton.onclick = ()=>{
-  const collapsed = document.body.classList.toggle('collapsed');
+$('#quickSearch').onclick = focusSearch;
+function syncSidebar() {
+  const collapsed = document.body.classList.contains('collapsed');
+  const label = (collapsed ? 'Развернуть' : 'Свернуть')+' панель профилей';
   sidebarButton.setAttribute('aria-expanded',!collapsed);
+  sidebarButton.setAttribute('aria-label',label);
+  sidebarButton.title = label+(shortcuts.sidebar ? ' · '+chordLabel(shortcuts.sidebar) : '');
+}
+sidebarButton.onclick = ()=>{
+  closeAgentDetails(false);
+  document.body.classList.toggle('collapsed');
+  if (filter.value) {
+    filter.value = '';
+    filterProfiles();
+  }
+  syncSidebar();
+  revealPage();
   save();
   layout();
 };
@@ -764,30 +869,55 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
 };
 document.addEventListener('keydown',e=>{
   if ($('dialog[open]')) return;
+  if (e.key==='Escape' && detailAnchor) {closeAgentDetails();return;}
   // @full-only
   if (e.target.closest('#relayPanel')) return;
   if (e.key==='Escape'&&!$('#selection').hidden) {resetPages();return;}
   // @end-full
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
 });
-const atlasUrl = 'https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first';
-const atlasDrawer = $('#atlasDrawer'), atlasTab = $('#atlasTab'), atlasTrigger = $('#atlasTrigger');
+const atlasUrl = 'https://rullina.github.io/kvartal01/#development?worldId=kvartal01';
+const atlasDrawer = $('#atlasDrawer'), atlasTab = $('#atlasTab');
 const atlasGrip = $('#atlasGrip'), keyDialog = $('#keyDialog');
-let atlasHover, hoverPoint, hoverBlockedUntil = 0, atlasClosing = false;
+const atlasStatus = $('#atlasStatus'), atlasView = $('#atlasView');
+let atlasHover, atlasTimeout, atlasAttempt = 0, hoverBlockedUntil = 0, atlasClosing = false;
 function cancelAtlasHover() {
   clearTimeout(atlasHover);
-  atlasHover = null;
-  hoverPoint = null;
+}
+function atlasState(state) {
+  clearTimeout(atlasTimeout);
+  atlasView.dataset.state = state;
+  atlasView.setAttribute('aria-busy',state==='loading' || state==='slow');
+  atlasStatus.hidden = state==='ready';
+  atlasStatus.querySelector('strong').textContent = {
+    loading:'Открываем Atlas…',slow:'Atlas загружается дольше обычного',
+    error:'Не удалось открыть Atlas',ready:''
+  }[state];
+  $('#retryAtlas').hidden = state==='loading' || state==='ready';
+}
+function loadAtlas() {
+  const frame = $('#atlasFrame').content.firstElementChild.cloneNode(true);
+  frame.name = 'atlas-'+(++atlasAttempt);
+  frame.onload = ()=>{
+    // Chromium can also fire load on an error document. The WebView2
+    // navigation result is authoritative, even if it arrives first.
+    if (frame.isConnected && atlasView.dataset.state!=='error') atlasState('ready');
+  };
+  frame.src = atlasUrl;
+  if (document.activeElement===$('#retryAtlas')) $('#reloadAtlas').focus();
+  atlasState('loading');
+  atlasTimeout = setTimeout(()=>atlasState('slow'),8000);
+  atlasView.querySelector('iframe')?.remove();
+  atlasView.prepend(frame);
 }
 function openAtlas() {
-  if ($('dialog[open]')) return;
   cancelAtlasHover();
+  if ($('dialog[open]') || dragged) return;
   closeDownloads();
   closeAgentDetails(false);
   atlasDrawer.showModal();
   layout();
-  const frame = atlasDrawer.querySelector('iframe');
-  if (!frame.hasAttribute('src')) frame.src = atlasUrl;
+  if (!atlasAttempt || ['error','slow'].includes(atlasView.dataset.state)) loadAtlas();
   atlasDrawer.getBoundingClientRect();
   atlasDrawer.classList.add('visible');
   atlasTab.setAttribute('aria-expanded','true');
@@ -800,21 +930,18 @@ async function hideAtlas() {
   await Promise.allSettled(atlasDrawer.getAnimations().map(animation=>animation.finished));
   atlasDrawer.close();
 }
-atlasTrigger.onpointermove = event=>{
-  if (event.pointerType!=='mouse' || event.buttons || performance.now()<hoverBlockedUntil ||
-      !downloadPanel.hidden || $('dialog[open]') || dragged) return;
-  const {clientX:x,clientY:y} = event;
-  if (hoverPoint && Math.hypot(x-hoverPoint.x,y-hoverPoint.y)<7) return;
+atlasTab.onpointerenter = event=>{
+  if (event.pointerType!=='mouse' || event.buttons || performance.now()<hoverBlockedUntil) return;
   cancelAtlasHover();
-  hoverPoint = {x,y};
-  atlasHover = setTimeout(openAtlas,360);
+  atlasHover = setTimeout(()=>{
+    if (downloadPanel.hidden && !document.hidden && atlasTab.matches(':hover')) openAtlas();
+  },360);
 };
-atlasTrigger.onpointerleave = cancelAtlasHover;
+atlasTab.onpointerleave = cancelAtlasHover;
+atlasTab.onpointerdown = cancelAtlasHover;
+window.addEventListener('blur',cancelAtlasHover);
 atlasTab.onclick = openAtlas;
-$('#reloadAtlas').onclick = ()=>{
-  const frame = atlasDrawer.querySelector('iframe');
-  frame.replaceWith(frame.cloneNode(false));
-};
+$('#reloadAtlas').onclick = $('#retryAtlas').onclick = loadAtlas;
 $('#closeAtlas').onclick = hideAtlas;
 atlasDrawer.oncancel = event=>{event.preventDefault();hideAtlas();};
 atlasDrawer.onclose = ()=>{
@@ -858,7 +985,7 @@ function stepProfile(offset) {
 const clickCard = selector=>cards.get(active)?.querySelector(selector)?.click();
 const keyActions = {
   atlas:['Atlas Live',openAtlas,'F8',true],
-  sidebar:['Список профилей',()=>$('#sidebar').click(),'F9',true],
+  sidebar:['Панель профилей',()=>$('#sidebar').click(),'F9',true],
   prev:['Предыдущая страница',()=>$('#prev').click(),'Ctrl+PageUp',true],
   next:['Следующая страница',()=>$('#next').click(),'Ctrl+PageDown',true],
   prevProfile:['Предыдущий профиль',()=>stepProfile(-1)],
@@ -937,10 +1064,17 @@ function syncKeys() {
   });
   send({type:'shortcuts',keys:keyDialog.open ? [] : keys,drawer:atlasDrawer.open});
   const title = (id,label)=>label+(shortcuts[id] ? ' · '+chordLabel(shortcuts[id]) : '');
+  $('#boardKeys').title = 'Настроить горячие клавиши доски';
   atlasTab.title = title('atlas','Открыть Atlas Live');
+  const atlasClose = $('#closeAtlas');
+  const atlasKey = chordLabel(shortcuts.atlas);
+  atlasClose.title = atlasClose.textContent = 'Закрыть · Esc'+(atlasKey ? ' / '+atlasKey : '');
   $('#prev').title = title('prev','Предыдущая страница');
   $('#next').title = title('next','Следующая страница');
-  filter.placeholder = title('search','Поиск профиля');
+  const searchTitle = title('search','Поиск профиля');
+  filter.placeholder = $('#quickSearch').title = searchTitle;
+  filter.title = searchTitle+' · ↑ ↓ выбрать · Enter открыть · Esc очистить';
+  syncSidebar();
 }
 function boardShortcut(key,event) {
   if (atlasDrawer.open) {
@@ -1075,6 +1209,10 @@ bridge.addEventListener('message',({data})=>{
     }
     return;
   }
+  if (data.type==='atlasError') {
+    if (data.name===atlasView.querySelector('iframe')?.name && data.name) atlasState('error');
+    return;
+  }
   if (data.type==='shortcut') { boardShortcut(data.text); return; }
   if (data.type==='window') {
     windowControls.hidden = false;
@@ -1099,7 +1237,7 @@ bridge.addEventListener('message',({data})=>{
     pages.set(data.id,data);
     updateCard(data.id);
     updateAgent(data.id);
-    if (detailId===data.id) showAgentDetails(data.id);
+    if (detailId===data.id) showAgentDetails(data.id,detailAnchor);
     // @full-only
     updateSelection();
     if (agentEnabled) relay.refresh();

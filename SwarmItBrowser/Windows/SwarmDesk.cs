@@ -420,7 +420,7 @@ class DeskTab {
     public DateTime NextLookup=DateTime.MinValue;
     public CoreWebView2Environment Environment;
     public DeskSurface Main, Popup;
-    public bool Opening, OpeningPopup;
+    public bool Opening, OpeningPopup, DetachWhenReady;
     public Form Floating;
     public string Lifecycle {
         get {
@@ -769,14 +769,15 @@ class BrowserWindow:Form {
         }
         DeskTab tab;
         if(command.id==null||!Profiles.TryGetValue(command.id,out tab))return;
-        if(command.type=="external"){
+        if(command.type=="detach"||command.type=="external"){
             if(tab.Floating!=null){
                 if(tab.Floating.WindowState==FormWindowState.Minimized)tab.Floating.WindowState=FormWindowState.Normal;
                 tab.Floating.Activate();
-            }else OpenExternal(tab,command.epoch);
+            }else if(command.type=="detach")Detach(tab);
+            else if(tab.Profile.running)OpenExternal(tab,command.epoch);
             return;
         }
-        if(!tab.Visible)return;
+        if(!tab.Visible||tab.Floating!=null)return;
         if(command.type=="addons"){
             var addons=tab.Extensions.Length==0?"Нет подключённых расширений":String.Join(Environment.NewLine,tab.Extensions);
             var help="Для управления вкладками через ChatGPT откройте отдельное окно профиля и выберите «Расширения → ChatGPT». Вход на доске и в браузере раздельный.\n\nОткрыть отдельное окно?";
@@ -793,7 +794,6 @@ class BrowserWindow:Form {
         switch(command.type){
             case "back": if(core.CanGoBack)core.GoBack();break;
             case "forward": if(core.CanGoForward)core.GoForward();break;
-            case "detach": Detach(tab);break;
             case "home": NavigateHome(tab,page);break;
             case "reload": core.Reload();break;
             case "close": ClosePopup(tab);break;
@@ -922,9 +922,16 @@ class BrowserWindow:Form {
         }
     }
 #endif
-    // Move the existing parent HWND. Never navigate or reopen the user-data folder.
-    internal void Detach(DeskTab tab){
-        if(!IsLive(tab)||!tab.Visible||!Present(tab.Current)||tab.Floating!=null)return;
+    // The sidebar can also target a hidden panel or one still starting up.
+    void Detach(DeskTab tab){
+        if(!IsLive(tab)||tab.Profile.running||tab.Floating!=null)return;
+        if(tab.Main==null){
+            tab.DetachWhenReady=true;
+            if(!tab.Opening)OpenTab(tab);
+            return;
+        }
+        // Move the existing parent HWND, including any login popup.
+        if(!Present(tab.Current))return;
         var window=new Form{Text=tab.Profile.name+" · WebView2 · Закройте окно для возврата на доску",
             Icon=Icon,ClientSize=new Size(1060,780),MinimumSize=new Size(460,320),StartPosition=FormStartPosition.CenterScreen};
         window.FormClosing+=(s,e)=>{
@@ -937,17 +944,22 @@ class BrowserWindow:Form {
             InvalidateCredentials(tab);
             rosterVersion++;
             BeginInvoke((Action)(()=>{
+                if(!IsLive(tab)||tab.Floating!=null)return;
+                Send(new{type="floating",tab.Profile.id,tab.Profile.running});
                 PollRoster();
-                Send(new{type="reattach",tab.Profile.id});
             }));
         };
         tab.Floating=window;
         tab.Frame.Region=null;
         window.Controls.Add(tab.Frame);
         tab.Frame.Dock=DockStyle.Fill;
+        tab.Visible=true;
+        tab.Frame.Visible=true;
+        MemoryTarget(tab,true);
         window.Show(this);
         tab.Current.View.Focus();
         rosterVersion++;
+        Send(new{type="floating",tab.Profile.id,running=true});
         PollRoster();
     }
     static void MemoryTarget(DeskTab tab,bool visible){
@@ -1123,6 +1135,11 @@ class BrowserWindow:Form {
             if(web!=null)web.Dispose();
             tab.Opening=false;
             Publish(tab);
+            if(tab.DetachWhenReady&&IsLive(tab)){
+                tab.DetachWhenReady=false;
+                if(tab.Main!=null)Detach(tab);
+                else Notice(tab.Error);
+            }
         }
     }
     async Task LoadExtensions(DeskTab tab,CoreWebView2Profile profile){

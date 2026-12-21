@@ -194,17 +194,31 @@ namespace SwarmIt {
                     await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Board did not return.");
                     var intact = await firstView.ExecuteScriptAsync("document.querySelector('#draft').value === 'keep this draft'");
                     if (first.Main.View != firstView || intact != "true") throw new Exception("Tab switching lost the live draft.");
+                    await firstView.ExecuteScriptAsync("sessionStorage.fixture='session'; window.fixture='document'");
+                    var samePage = "window.fixture==='document' && sessionStorage.fixture==='session' && "+
+                        "document.querySelector('#draft').value==='keep this draft' && window.scrollY==="+scroll;
                     firstView.CoreWebView2.NavigationStarting+=countNavigation;
-                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=detach]').click()");
-                    await WaitFor(() => first.Floating!=null && first.Floating.Visible, "Live view did not detach.");
-                    await WaitForShell(window, "document.querySelectorAll('article').length===1");
-                    if (first.Frame.Parent!=first.Floating) throw new Exception("Wrong floating parent.");
-                    first.Floating.Close();
-                    await WaitFor(() => first.Frame.Visible && first.Frame.Parent==window, "View did not return.");
+                    foreach (var source in new[]{"sidebar","panel","hidden"}) {
+                        if (source=="hidden") {
+                            await window.Shell.ExecuteScriptAsync("document.querySelectorAll('.expand')[1].click()");
+                            await WaitFor(() => !first.Frame.Visible, "Expected hidden first panel.");
+                        }
+                        var selector = source=="panel" ? "[data-action=detach]" : ".agent-slot .separate";
+                        await window.Shell.ExecuteScriptAsync("document.querySelector('"+selector+"').click()");
+                        await WaitFor(() => first.Floating!=null && first.Floating.Visible, "Did not detach via "+source);
+                        await WaitForShell(window, "document.querySelectorAll('article').length===1 && !!document.querySelector('.chip')");
+                        if (first.Frame.Parent!=first.Floating || !firstView.Visible ||
+                            await firstView.ExecuteScriptAsync(samePage)!="true")
+                            throw new Exception("Lost the live page in the separate window via "+source);
+                        first.Floating.Close();
+                        await WaitFor(() => first.Frame.Visible && first.Frame.Parent==window, "View did not return.");
+                        if (first.Main.View!=firstView || navigations!=0 ||
+                            await firstView.ExecuteScriptAsync(samePage)!="true")
+                            throw new Exception("Lost the live page on return via "+source);
+                    }
                     firstView.CoreWebView2.NavigationStarting-=countNavigation;
-                    if (first.Main.View!=firstView || navigations!=0 ||
-                        await firstView.ExecuteScriptAsync("document.querySelector('#draft').value")!="\"keep this draft\"")
-                        throw new Exception("Detaching the WebView lost its document.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('.expand').click()");
+                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Board did not return.");
 
                     await window.Shell.ExecuteScriptAsync(
                         "document.querySelector('.name').click(); const input=document.querySelector('.rename');" +

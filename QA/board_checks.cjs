@@ -512,7 +512,7 @@ async function run(browser) {
   assert.equal((await last('layout')).views[3].id,'0');
   if (!await page.isVisible('#filter')) await page.click('#sidebar');
   await page.locator('.agent-slot .separate').first().click();
-  assert.equal((await last('external')).id,'3');
+  assert.deepEqual(await last('detach'),{type:'detach',id:'3'});
   const {height} = page.viewportSize();
   await page.mouse.move(300,height-1);
   await page.locator('.chip').last().click();

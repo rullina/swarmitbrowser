@@ -207,7 +207,7 @@ namespace SwarmIt {
                     await WaitForShell(window, "document.querySelector('.credentials').hidden");
 
 #if BROWSER_ONLY
-                    await WaitForShell(window, "!document.querySelector('#queue,#agents,#bridgeToggle,.pick,.codex,#relayPanel')");
+                    await WaitForShell(window, "!document.querySelector('#queue,#agents,#bridgeToggle,.pick,.codex,#relayPanel,#handoffAlert,#quotaSound')");
                     bool chatHome=false;
                     firstView.CoreWebView2.NavigationStarting+=(s,e)=>{
                         if(e.Uri=="https://chatgpt.com/"){chatHome=true;e.Cancel=true;}
@@ -303,12 +303,20 @@ namespace SwarmIt {
             if(await second.Main.View.ExecuteScriptAsync("document.querySelector('textarea').value")!="\"\"")
                 throw new Exception("Unexpected content left in executor draft.");
             Console.WriteLine("PASS: WebView2 relay completed one local round trip");
-            await CheckActivity(second);
+            await CheckActivity(window,second);
             await WaitForShell(window, "document.querySelectorAll('.agent-button')[1].dataset.activity==='done' && "+
                 "document.querySelectorAll('.panel-state')[1].textContent==='Готово'");
         }
 
-        static async Task CheckActivity(DeskTab tab) {
+        static async Task CheckActivity(BrowserWindow window,DeskTab tab) {
+            var wave=QuotaChime.Wave();
+            if(Encoding.ASCII.GetString(wave,0,4)!="RIFF"||Encoding.ASCII.GetString(wave,8,4)!="WAVE"||
+                BitConverter.ToInt32(wave,40)!=wave.Length-44||!wave.Skip(44).Any(b=>b!=0))
+                throw new Exception("Invalid or empty notification sound.");
+            int chimes=0;
+            window.Shell.CoreWebView2.WebMessageReceived+=(sender,e)=>{
+                if(Desk.Decode<BoardCommand>(e.WebMessageAsJson).type=="quotaChime")chimes++;
+            };
             var view=tab.Main.View;
             await view.ExecuteScriptAsync(
                 "document.querySelector('main').innerHTML=`<div data-turn-key='test'><div data-completed-response-item='step'>progress</div></div>"+
@@ -316,17 +324,26 @@ namespace SwarmIt {
                 "<button data-composer-primary-action aria-label='Stop'>x</button></div></div>`");
             tab.NextLimitCheck=DateTime.UtcNow;
             await WaitFor(()=>tab.Signal=="generating"&&!tab.Checking,"WebView2 missed Stop.");
+            await WaitForShell(window,"!document.querySelector('#handoffAlert').hidden && "+
+                "document.querySelector('#handoffRemaining').textContent==='11%' && "+
+                "document.querySelectorAll('.agent-button')[1].classList.contains('low-quota')");
+            await WaitFor(()=>chimes==1,"Missing first notification.");
             await view.ExecuteScriptAsync("document.querySelector('[data-composer-primary-action]').ariaLabel='Отправить'");
             await WaitFor(()=>tab.Signal=="idle"&&!tab.Checking,"A progress item was treated as an answer.");
+            await WaitForShell(window,"document.querySelector('#handoffAlert').hidden");
             await view.ExecuteScriptAsync("document.querySelector('[data-composer-primary-action]').ariaLabel='Stop'");
             tab.NextLimitCheck=DateTime.UtcNow;
             await WaitFor(()=>tab.Signal=="generating"&&!tab.Checking,"WebView2 missed the next Stop.");
+            await WaitFor(()=>chimes==2,"Missing notification for the next request.");
             await view.ExecuteScriptAsync(
                 "document.querySelector('[data-composer-primary-action]').ariaLabel='Отправить';"+
                 "document.querySelector('[data-turn-key]').innerHTML=`<div data-turn-response='answer'>"+
                 "<div data-final-response='true' data-completed-response-item='reply'>fixture</div></div>`");
             await WaitFor(()=>tab.Signal=="done"&&!tab.Checking,"WebView2 did not confirm a final reply.");
             if(tab.Quiet<2)throw new Exception("WebView2 missed the confirmation poll.");
+            await WaitForShell(window,"document.querySelector('#handoffAlert').hidden");
+            if(chimes!=2)throw new Exception("Repeated sound for a single request.");
+            Console.WriteLine("PASS: one low-quota chime per active request and automatic dismissal");
             Console.WriteLine("PASS: collapsed rail and confirmed reply on a local WebView2 page");
         }
 

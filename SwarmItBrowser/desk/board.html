@@ -65,6 +65,17 @@
   </section>
 </header>
 <!-- @full-only -->
+<section id="handoffAlert" aria-label="Заканчивается пятичасовой лимит" hidden>
+  <div class="handoff-message" role="status" aria-atomic="true">
+    <span class="handoff-gauge" aria-hidden="true"></span>
+    <strong id="handoffProfile"></strong>
+    <span class="handoff-limit">Осталось <b id="handoffRemaining"></b> пятичасового лимита</span>
+    <span class="handoff-hint">Можно подготовить хэндофф</span>
+  </div>
+  <button id="nextHandoff" title="Следующее предупреждение" hidden></button>
+  <button id="showHandoff">К задаче</button>
+  <button id="dismissHandoff" data-icon="close" title="Скрыть до следующего запроса" aria-label="Скрыть до следующего запроса"></button>
+</section>
 <section id="relayPanel" aria-label="Мост чатов" hidden>
   <div id="relaySetup">
     <label>Оркестратор<select id="lead"></select></label>
@@ -162,6 +173,11 @@
   <label class="safe-setting" for="safeRight">Защищённая зона справа
     <span><input id="safeRight" type="number" min="0" max="320" step="1" inputmode="numeric"> пикс.</span>
   </label>
+  <!-- @full-only -->
+  <label class="safe-setting" for="quotaSound">Звук при остатке меньше 25% пятичасового лимита
+    <input id="quotaSound" type="checkbox" checked>
+  </label>
+  <!-- @end-full -->
   <p id="keyFeedback" role="status">Выберите действие и нажмите нужную клавишу или сочетание.</p>
   <div id="keyChoices"></div>
   <button id="resetKeys">Восстановить клавиши по умолчанию</button>

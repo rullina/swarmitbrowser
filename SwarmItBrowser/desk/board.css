@@ -53,6 +53,31 @@ header.compact .toolbar-start{grid-row:1;grid-column:1}
 @media(max-width:1000px){.toolbar-start{gap:2px;padding-left:7px}header img{display:none}}
 
 /* @full-only */
+#handoffAlert,.handoff-message{display:flex;align-items:center;gap:10px;min-width:0}
+#handoffAlert{padding:5px 12px;justify-content:center;background:#fff9ef;border-bottom:1px solid #eddcc0;color:#392f21}
+#handoffAlert button{flex:none;border-radius:20px;font-size:12px}
+.handoff-gauge{width:19px;height:19px;flex:none;border-radius:50%;background:conic-gradient(#d17a00 var(--left),#f3dbb5 0);
+  mask:radial-gradient(circle,transparent 6px,#000 6.7px)}
+#handoffProfile{max-width:22vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-weight:650}
+.handoff-limit{white-space:nowrap;font-variant-numeric:tabular-nums}
+#handoffRemaining{color:#8d4600}
+.handoff-hint{padding-left:10px;border-left:1px solid #e7d4b4;color:#6e5d46}
+#showHandoff{background:white;color:#784200;box-shadow:0 0 0 1px #603e131a,0 1px 3px #603e131a;padding-inline:13px;font-weight:600}
+#showHandoff:hover{background:#ffefd2}
+#nextHandoff{color:#844700;background:#fae8ca;padding-inline:10px}
+#dismissHandoff{color:#796649;width:28px}
+.agent-button.low-quota .agent-face{box-shadow:0 0 0 1px white,0 0 0 3px #e89b24}
+.low-quota[data-activity=generating]{--signal:#8d4b00}
+#quotaSound{width:17px;height:17px;accent-color:var(--blue)}
+@media(max-width:900px){
+  .handoff-message{display:grid;grid-template-columns:auto minmax(0,auto) auto;gap:1px 8px}
+  .handoff-gauge{grid-row:1/3}
+  .handoff-hint{grid-column:2/4;border:0;padding:0;font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .handoff-message{animation:handoff-in .2s ease-out}
+  @keyframes handoff-in{from{opacity:0;transform:translateY(-3px)}}
+}
 #agentMode{flex:none;gap:8px;padding-inline:9px}
 #agentMode span{width:30px;height:18px;border-radius:10px;padding:2px;background:#a5a6ac;display:flex}
 #agentMode span:before{content:"";width:14px;height:14px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003}

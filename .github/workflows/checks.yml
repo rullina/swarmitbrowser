@@ -100,6 +100,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python QA/launcher_smoke.py
       - uses: actions/upload-artifact@v6
+        # У PR сборка уже проверена запуском. Сбой хранения не блокирует слияние.
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         with:
           name: SwarmIt-Windows-x64
           retention-days: 7
@@ -142,6 +144,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python QA/launcher_smoke.py --browser-only
       - uses: actions/upload-artifact@v6
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         with:
           name: SwarmIt-Multi-Windows-x64
           retention-days: 7

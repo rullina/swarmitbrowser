@@ -4,6 +4,7 @@ const bridge = window.chrome.webview;
 const send = data => bridge.postMessage(data);
 const framePath='M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z';
 const icons = {
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   keys:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.2h.1M10 12.2h.1M14 12.2h.1M18 12.2h.1M8 15.5h8',
   download:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6.5v11m-4.5-4.6 4.5 4.6 4.5-4.6',
   reveal:'M2 8V6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8h20',
@@ -34,7 +35,8 @@ function decorate(root) {
   for (const button of root.querySelectorAll('[data-icon]')) button.prepend(icon(button.dataset.icon));
 }
 decorate(document);
-const labels = {generating:'◌ Генерирует',done:'✓ Готово',limit:'! Лимит',idle:'○ Свободен',login:'⚿ Вход',browser:'▣ Браузер'};
+const labels = {generating:'Генерирует',done:'Готово',limit:'Лимит',idle:'Свободен',login:'Нужен вход',
+  browser:'Браузер',open:'Открыт',loading:'Загрузка',waiting:'Не открыт',error:'Ошибка загрузки'};
 let order = [], active, dragged, columns, timer, lastLayout, expanded = false;
 let bookmarks = new Set(), safeRight = 144;
 let size = innerWidth >= 1800 ? 6 : 4;
@@ -44,7 +46,7 @@ try {
   if ([1,2,3,4,6].includes(saved?.size)) size = saved.size;
   if (Array.isArray(saved?.bookmarks)) bookmarks = new Set(saved.bookmarks.filter(id=>typeof id==='string'));
   if (Number.isInteger(saved?.safeRight) && saved.safeRight>=0 && saved.safeRight<=320) safeRight = saved.safeRight;
-  document.body.classList.toggle('collapsed', saved?.collapsed ?? innerWidth < 1150);
+  document.body.classList.toggle('collapsed', saved?.collapsed ?? true);
 } catch {}
 const roster = new Map(), pages = new Map(), cards = new Map();
 const main = $('main');
@@ -232,7 +234,7 @@ viewSizes.observe(downloadPanel);
 viewSizes.observe(header);
 window.addEventListener('resize',layout);
 function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
-const agentRail = $('#agentRail'), agentDetails = $('#agentDetails');
+const agentRail = $('#profiles'), agentDetails = $('#agentDetails');
 const railItems = new Map();
 const dateTime = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
 let detailId, detailTimer;
@@ -249,16 +251,23 @@ function quotaState(profile) {
 }
 function activity(profile) {
   const page = pages.get(profile.id);
-  if (profile.state && profile.state!=='idle') return profile.state;
-  return profile.running ? profile.state || 'browser' :
-    page?.error ? 'error' : page?.loading ? 'loading' : page ? 'open' : 'waiting';
+  if (profile.state && Object.hasOwn(labels,profile.state)) return profile.state;
+  if (profile.running) return 'browser';
+  return page?.error ? 'error' : page?.loading ? 'loading' : page ? 'open' : 'waiting';
 }
-function activityLabel(state) {
-  return {open:'Открыт на доске',loading:'Загрузка',waiting:'Ожидает открытия',error:'Ошибка загрузки'}[state] ||
-    (labels[state] || labels.browser).slice(2);
+function activityLabel(state,p) {
+  if (state==='done' && p.unread>1) return 'Готово ×'+p.unread;
+  if (state==='limit' && p.unread>0) return 'Лимит · ✓ '+p.unread;
+  return labels[state];
 }
 function quotaTime(value) {
   return Number.isFinite(value) && value>0 && value<=8640000000000 ? dateTime.format(value*1000) : '—';
+}
+function quotaCountdown(value) {
+  const minutes = Math.ceil((value*1000-Date.now())/60000);
+  if (!Number.isFinite(minutes) || minutes<=0) return '';
+  const parts = [Math.floor(minutes/1440)+' дн',Math.floor(minutes/60)%24+' ч',minutes%60+' мин'];
+  return 'Сброс через '+parts.filter(part=>!part.startsWith('0 ')).join(' ');
 }
 function closeAgentDetails(updateLayout=true) {
   clearTimeout(detailTimer);
@@ -270,7 +279,7 @@ function closeAgentDetails(updateLayout=true) {
 }
 function showAgentDetails(id) {
   const p = roster.get(id);
-  if (!p || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
+  if (!p || railItems.get(id)?.slot.hidden || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
   if (detailId!==id) closeAgentDetails(false);
   detailId = id;
   const state = quotaState(p);
@@ -279,15 +288,18 @@ function showAgentDetails(id) {
   for (const [key,title] of quotaWindows) {
     const window = quotaWindow(p,key);
     readings.append(node('dt',window?.label || title),node('dd',window ? window.remaining+'%' : '—'));
-    const when = quotaTime(window?.resetAt);
-    const reset = node('dd','Восстановление: '+when);
-    reset.className = 'reset';
-    readings.append(reset);
+    const countdown = quotaCountdown(window?.resetAt);
+    if (window) {
+      const reset = node('dd',countdown ? 'Восстановление: '+quotaTime(window.resetAt) : 'Время сброса неизвестно');
+      reset.className = 'reset';
+      if (countdown) reset.append(node('span',countdown));
+      readings.append(reset);
+    }
   }
   const stamp = node('p',state==='missing' ? (p.limits?.message || 'Данные о лимитах отсутствуют') :
     (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
   stamp.className = 'quota-stamp';
-  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p))),readings,stamp);
+  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p),p)),readings,stamp);
   agentDetails.dataset.quota = state;
   agentDetails.hidden = false;
   railItems.get(id).button.setAttribute('aria-describedby','agentDetails');
@@ -305,27 +317,52 @@ function toggleBookmark(id) {
   if (bookmarks.has(id)) bookmarks.delete(id);
   else bookmarks.add(id);
   save();
-  for (const button of document.querySelectorAll('[data-bookmark]'))
-    if (button.dataset.bookmark===id) setBookmark(button,id);
+  setBookmark(railItems.get(id).bookmark,id);
 }
-function bookmarkButton(id,style) {
-  const button = document.createElement('button');
-  button.className = style;
-  button.dataset.bookmark = id;
-  button.append(icon('bookmark'));
-  button.onclick = ()=>toggleBookmark(id);
-  setBookmark(button,id);
-  return button;
+function createAgent(id) {
+  const slot = $('#profileItem').content.firstElementChild.cloneNode(true);
+  decorate(slot);
+  const button = slot.querySelector('.agent-button'), bookmark = slot.querySelector('.agent-bookmark');
+  const separate = slot.querySelector('.separate');
+  const face = button.querySelector('.agent-face');
+  button.dataset.id = bookmark.dataset.bookmark = id;
+  button.id = 'profile-'+id;
+  button.onclick = ()=>{
+    closeAgentDetails();
+    if (roster.get(id).running) external(roster.get(id));
+    else select(id);
+  };
+  button.ondblclick = ()=>{if (!roster.get(id).running) expand(id);};
+  draggable(button,id);
+  bookmark.onclick = ()=>toggleBookmark(id);
+  separate.onclick = ()=>external(roster.get(id));
+  button.onpointerenter = ()=>{
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(()=>showAgentDetails(id),400);
+  };
+  button.onpointerleave = ()=>closeAgentDetails();
+  button.onfocus = ()=>{if (button.matches(':focus-visible')) showAgentDetails(id);};
+  button.onblur = ()=>closeAgentDetails();
+  return {slot,button,bookmark,separate,face,img:face.querySelector('img'),
+    name:button.querySelector('.agent-name'),status:button.querySelector('.agent-status'),
+    meters:button.querySelectorAll('.agent-meter')};
 }
 function updateAgent(id) {
   const item = railItems.get(id), p = roster.get(id);
   if (!item || !p) return;
-  item.button.setAttribute('aria-label',p.name+' · '+activityLabel(activity(p)));
-  item.face.firstChild.nodeValue = p.name.trim().slice(0,1).toUpperCase();
+  const state = activity(p), text = activityLabel(state,p);
+  item.name.textContent = p.name;
+  item.status.textContent = text;
+  item.button.setAttribute('aria-label',p.name+' · '+text);
+  item.button.setAttribute('aria-current',id===active);
+  item.face.firstElementChild.textContent = p.name.trim().slice(0,1).toUpperCase();
   if (p.photo && item.img.getAttribute('src')!==p.photo) item.img.src = p.photo;
   item.img.hidden = !p.photo;
-  item.button.dataset.activity = activity(p);
+  item.button.dataset.activity = state;
   item.button.dataset.quota = quotaState(p);
+  item.separate.hidden = !!p.running;
+  item.separate.title = 'Открыть отдельно · сеанс обычного браузера';
+  item.separate.setAttribute('aria-label',item.separate.title+' · '+p.name);
   setBookmark(item.bookmark,id);
   quotaWindows.forEach(([key],i)=>{
     const remaining = quotaWindow(p,key)?.remaining;
@@ -335,51 +372,65 @@ function updateAgent(id) {
     meter.firstChild.style.width = (remaining ?? 0)+'%';
   });
 }
+function profilePage(ids,number) {
+  const section = document.createElement('section');
+  section.className = 'profile-page';
+  const heading = document.createElement('div');
+  heading.className = 'page-heading';
+  const label = !number ? 'Отдельные окна' : size===1 ? 'Профили' : 'Страница '+number;
+  const caption = document.createElement('span');
+  caption.textContent = label;
+  const count = document.createElement('span');
+  count.className = 'page-count';
+  count.textContent = ids.length;
+  heading.append(icon(!number?'outside':({1:'single',2:'split',3:'stack',4:'grid',6:'six'})[size]),caption,count);
+  if (number && size>1) heading.dataset.page = number;
+  heading.title = label;
+  section.setAttribute('aria-label',label);
+  section.append(heading,...ids.map(id=>railItems.get(id).slot));
+  return section;
+}
+let groupKey;
 function renderRail() {
-  for (const [id,item] of railItems) if (!roster.has(id)) {
+  for (const id of railItems.keys()) if (!roster.has(id)) {
     if (detailId===id) closeAgentDetails(false);
-    item.slot.remove();
     railItems.delete(id);
   }
-  order.forEach((id,index)=>{
-    if (!railItems.has(id)) {
-      const slot = document.createElement('div'), button = document.createElement('button');
-      slot.className = 'agent-slot';
-      button.className = 'agent-button';
-      button.dataset.id = id;
-      const face = document.createElement('span'), img = document.createElement('img'), dot = document.createElement('i');
-      face.className = 'agent-face';
-      face.setAttribute('aria-hidden','true');
-      img.alt = '';
-      dot.className = 'agent-dot';
-      face.append(document.createTextNode(''),img,dot);
-      const meters = quotaWindows.map(([key])=>{
-        const meter = document.createElement('span');
-        meter.className = 'agent-meter '+key;
-        meter.setAttribute('aria-hidden','true');
-        meter.append(document.createElement('i'));
-        return meter;
-      });
-      button.append(face,...meters);
-      const bookmark = bookmarkButton(id,'agent-bookmark');
-      slot.append(button,bookmark);
-      button.onclick = ()=>{
-        closeAgentDetails();
-        const p = roster.get(id);
-        if (p.running) external(p);
-        else select(id);
-      };
-      slot.onpointerenter = ()=>{clearTimeout(detailTimer);detailTimer=setTimeout(()=>showAgentDetails(id),250);};
-      slot.onpointerleave = ()=>closeAgentDetails();
-      button.onfocus = ()=>{if (button.matches(':focus-visible')) showAgentDetails(id);};
-      button.onblur = ()=>closeAgentDetails();
-      railItems.set(id,{slot,button,face,img,meters,bookmark});
-    }
-    const {slot} = railItems.get(id);
-    if (agentRail.children[index]!==slot) agentRail.insertBefore(slot,agentRail.children[index] || null);
+  const externalIds = order.filter(id=>roster.get(id).running);
+  for (const id of order) {
+    if (!railItems.has(id)) railItems.set(id,createAgent(id));
     updateAgent(id);
-  });
+  }
+  // Keep focus, scroll, drag targets and search selection stable on live updates.
+  const key = JSON.stringify([size,rows,externalIds]);
+  const changed = key!==groupKey;
+  if (changed) {
+    groupKey = key;
+    closeAgentDetails(false);
+    const groups = [], stride = size===1 ? rows.length : size;
+    for (let i=0;i<rows.length;i+=stride) groups.push(profilePage(rows.slice(i,i+stride),groups.length+1));
+    if (externalIds.length) groups.push(profilePage(externalIds));
+    agentRail.replaceChildren(...groups);
+  }
+  const current = railItems.get(active)?.slot.parentElement;
+  const previous = agentRail.querySelector('.current-page');
+  previous?.classList.remove('current-page');
+  if (current && size>1 && !expanded) current.classList.add('current-page');
+  filterProfiles();
+  if (!filter.value && (changed || previous!==current) && !expanded && size>1) revealPage();
   if (detailId) showAgentDetails(detailId);
+  renderDock(externalIds);
+  const states = new Set(order.map(id=>roster.get(id).state));
+  const priority = ['limit','done','login','generating'].find(s=>states.has(s));
+  const brand = $('#boardBrand');
+  brand.dataset.activity = priority || '';
+  brand.querySelector('i').hidden = !priority;
+  brand.title = priority ? 'SWARM IT · '+labels[priority] : 'SWARM IT';
+}
+function revealPage() {
+  const page = agentRail.querySelector('.current-page');
+  const target = page && page.offsetHeight<=agentRail.clientHeight ? page : railItems.get(active)?.slot;
+  target?.scrollIntoView({block:'nearest'});
 }
 function refreshQuotaAge() {
   for (const id of railItems.keys()) updateAgent(id);
@@ -387,73 +438,53 @@ function refreshQuotaAge() {
 }
 agentRail.addEventListener('scroll',()=>layout());
 document.addEventListener('pointerdown',event=>{
-  if (!event.target.closest('#agentRail')) closeAgentDetails();
+  if (!agentRail.contains(event.target)) closeAgentDetails();
 },true);
 setInterval(refreshQuotaAge,30000);
 
-function person(p, dock) {
-  const button = document.createElement('button');
-  button.className = dock ? 'chip' : 'person';
-  const face = document.createElement('img');
-  face.alt = '';
-  face.src = p.photo;
-  const name = document.createElement('span');
-  name.textContent = p.name;
-  button.append(face,name);
-  button.dataset.id = p.id;
-  button.title = p.name;
-  if (dock) {
+let dockKey;
+function renderDock(ids) {
+  const profiles = ids.map(id=>roster.get(id));
+  const key = JSON.stringify(profiles.map(p=>[p.id,p.name,p.photo,p.state,p.unread]));
+  if (key===dockKey) return;
+  dockKey = key;
+  $('footer').hidden = !ids.length;
+  $('footer').replaceChildren(...profiles.map(p=>{
+    const button = document.createElement('button');
+    button.className = 'chip';
+    button.dataset.id = p.id;
+    button.title = p.name;
+    const face = document.createElement('img');
+    face.alt = '';
+    face.src = p.photo;
+    const name = document.createElement('span');
+    name.textContent = p.name;
     const signal = document.createElement('strong');
-    signal.textContent = labels[p.state] || labels.browser;
-    signal.className = p.state || 'browser';
-    button.append(signal);
-    button.onclick = ()=>external(p);
-  } else {
-    button.id = 'profile-'+p.id;
-    button.setAttribute('aria-current',p.id===active);
-    if (cards.get(p.id)?.isConnected) button.append(document.createElement('i'));
-    button.onclick = ()=>p.running ? external(p) : select(p.id);
-    if (!p.running) button.ondblclick = ()=>expand(p.id);
-    draggable(button,p.id);
-  }
-  return button;
+    signal.textContent = activityLabel(activity(p),p);
+    signal.className = activity(p);
+    button.append(face,name,signal);
+    button.onclick = ()=>external(roster.get(p.id));
+    return button;
+  }));
 }
-function sidebar(event) {
+function filterProfiles(event) {
   const normalize = text=>text.toLowerCase().replaceAll('ё','е').trim();
   const query = normalize(filter.value);
-  const target = event?.type==='input' ? null : $('#profiles .match')?.id;
-  const profiles = order.map(id=>roster.get(id));
-  const buttons = profiles.filter(p=>normalize(p.name+' '+(p.character||'')).includes(query)).map(p=>{
-    const row = document.createElement('div');
-    row.className = 'row';
-    const separate = document.createElement('button');
-    separate.append(icon('outside'));
-    separate.title = p.running ? 'Перейти к отдельному окну' : 'Открыть отдельно · сеанс обычного браузера';
-    separate.setAttribute('aria-label',separate.title+' · '+p.name);
-    separate.onclick = ()=>external(p);
-    row.append(person(p,false),bookmarkButton(p.id,'profile-bookmark'),separate);
-    return row;
-  });
-  if (!buttons.length && query) {
-    const empty = document.createElement('div');
-    empty.className = 'no-match';
-    empty.setAttribute('role','status');
-    empty.textContent = 'Профиль не найден';
-    buttons.push(empty);
+  const previous = event ? null : $('#profiles .match');
+  for (const [id,item] of railItems) {
+    const p = roster.get(id);
+    item.slot.hidden = !normalize(p.name+' '+(p.character||'')).includes(query);
   }
-  $('#profiles').replaceChildren(...buttons);
-  if (filter===document.activeElement) {
-    const previous = target && document.getElementById(target);
-    markMatch(previous || $('#profiles .person'));
-  }
-  const externalWindows = profiles.filter(p=>p.running);
-  $('footer').hidden = !externalWindows.length;
-  $('footer').replaceChildren(...externalWindows.map(p=>person(p,true)));
+  for (const page of agentRail.children) page.hidden = !page.querySelector('.agent-slot:not([hidden])');
+  const first = firstMatch();
+  $('.no-match').hidden = !query || !!first;
+  if (filter===document.activeElement) markMatch(previous && !previous.parentElement.hidden ? previous : first);
 }
 function select(id) {
   active = id;
+  filter.value = '';
   render();
-  $('#profiles [aria-current=true]')?.scrollIntoView({block:'nearest'});
+  revealPage();
 }
 function expand(id) {
   expanded = !expanded;
@@ -573,7 +604,7 @@ function highlight(id) {
   if (!cards.get(id)?.isConnected) return;
   active = id;
   for (const card of main.children) card.classList.toggle('active',card.dataset.id===id);
-  for (const item of document.querySelectorAll('.person,.agent-button')) item.setAttribute('aria-current',item.dataset.id===id);
+  for (const item of agentRail.querySelectorAll('.agent-button')) item.setAttribute('aria-current',item.dataset.id===id);
   const tiles = [...main.children];
   const index = tiles.indexOf(cards.get(id));
   const rowCount = Math.ceil(tiles.length/columns);
@@ -633,6 +664,11 @@ function updateCard(id) {
   card.setAttribute('aria-label',p.name);
   find('.name').textContent = p.name;
   find('.name').title = p.name+' · Переименовать';
+  const signal = find('.panel-state');
+  signal.hidden = !p.state || !Object.hasOwn(labels,p.state);
+  signal.textContent = signal.hidden ? '' : activityLabel(p.state,p);
+  signal.title = signal.textContent;
+  find('.identity').dataset.activity = signal.hidden ? '' : p.state;
   find('.view').textContent = page.error || (page.loading?'Открываем профиль…':'');
   if (document.activeElement!==address) address.value=page.url||'';
   address.title = page.url || 'Адрес';
@@ -725,13 +761,14 @@ function render() {
   if (agentEnabled) relay.refresh();
   updateSelection();
   // @end-full
-  sidebar();
   renderRail();
   highlight(active);
   layout();
 }
-$('#filter').oninput = sidebar;
+const matchSelector = '.agent-slot:not([hidden]) .agent-button';
+const firstMatch = ()=>agentRail.querySelector(matchSelector);
 const filter = $('#filter');
+filter.oninput = filterProfiles;
 filter.title = '↑ ↓ выбрать · Enter открыть · Esc очистить';
 filter.setAttribute('aria-controls','profiles');
 function markMatch(button) {
@@ -744,7 +781,7 @@ function markMatch(button) {
   filter.setAttribute('aria-activedescendant',button.id);
   button.scrollIntoView({block:'nearest'});
 }
-filter.onfocus = ()=>markMatch($('#profiles .person'));
+filter.onfocus = ()=>markMatch(firstMatch());
 filter.onblur = ()=>markMatch(null);
 filter.onkeydown = event=>{
   if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
@@ -754,7 +791,7 @@ filter.onkeydown = event=>{
   if (event.key==='Escape') {
     if (!filter.value) return filter.blur();
     filter.value = '';
-    sidebar();
+    filterProfiles(event);
     return;
   }
   const match = $('#profiles .match');
@@ -764,8 +801,9 @@ filter.onkeydown = event=>{
     match.click();
     return;
   }
-  const next = event.key==='ArrowDown' ? match.parentElement.nextElementSibling : match.parentElement.previousElementSibling;
-  if (next) markMatch(next.querySelector('.person'));
+  const matches = [...agentRail.querySelectorAll(matchSelector)];
+  const next = matches[matches.indexOf(match)+(event.key==='ArrowDown' ? 1 : -1)];
+  if (next) markMatch(next);
 };
 function focusSearch() {
   if (document.body.classList.contains('collapsed')) $('#sidebar').click();
@@ -773,10 +811,23 @@ function focusSearch() {
   filter.select();
 }
 const sidebarButton = $('#sidebar');
-sidebarButton.setAttribute('aria-expanded',!document.body.classList.contains('collapsed'));
-sidebarButton.onclick = ()=>{
-  const collapsed = document.body.classList.toggle('collapsed');
+$('#quickSearch').onclick = focusSearch;
+function syncSidebar() {
+  const collapsed = document.body.classList.contains('collapsed');
+  const label = (collapsed ? 'Развернуть' : 'Свернуть')+' панель профилей';
   sidebarButton.setAttribute('aria-expanded',!collapsed);
+  sidebarButton.setAttribute('aria-label',label);
+  sidebarButton.title = label+(shortcuts.sidebar ? ' · '+chordLabel(shortcuts.sidebar) : '');
+}
+sidebarButton.onclick = ()=>{
+  closeAgentDetails(false);
+  document.body.classList.toggle('collapsed');
+  if (filter.value) {
+    filter.value = '';
+    filterProfiles();
+  }
+  syncSidebar();
+  revealPage();
   save();
   layout();
 };
@@ -791,24 +842,48 @@ document.addEventListener('keydown',e=>{
   // @end-full
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
 });
-const atlasUrl = 'https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first';
-const atlasDrawer = $('#atlasDrawer'), atlasTab = $('#atlasTab'), atlasTrigger = $('#atlasTrigger');
+const atlasUrl = 'https://rullina.github.io/kvartal01/#development?worldId=kvartal01';
+const atlasDrawer = $('#atlasDrawer'), atlasTab = $('#atlasTab');
 const atlasGrip = $('#atlasGrip'), keyDialog = $('#keyDialog');
-let atlasHover, hoverPoint, hoverBlockedUntil = 0, atlasClosing = false;
+const atlasStatus = $('#atlasStatus'), atlasView = $('#atlasView');
+let atlasHover, atlasTimeout, atlasAttempt = 0, hoverBlockedUntil = 0, atlasClosing = false;
 function cancelAtlasHover() {
   clearTimeout(atlasHover);
-  atlasHover = null;
-  hoverPoint = null;
+}
+function atlasState(state) {
+  clearTimeout(atlasTimeout);
+  atlasView.dataset.state = state;
+  atlasView.setAttribute('aria-busy',state==='loading' || state==='slow');
+  atlasStatus.hidden = state==='ready';
+  atlasStatus.querySelector('strong').textContent = {
+    loading:'Открываем Atlas…',slow:'Atlas загружается дольше обычного',
+    error:'Не удалось открыть Atlas',ready:''
+  }[state];
+  $('#retryAtlas').hidden = state==='loading' || state==='ready';
+}
+function loadAtlas() {
+  const frame = $('#atlasFrame').content.firstElementChild.cloneNode(true);
+  frame.name = 'atlas-'+(++atlasAttempt);
+  frame.onload = ()=>{
+    // Chromium can also fire load on an error document. The WebView2
+    // navigation result is authoritative, even if it arrives first.
+    if (frame.isConnected && atlasView.dataset.state!=='error') atlasState('ready');
+  };
+  frame.src = atlasUrl;
+  if (document.activeElement===$('#retryAtlas')) $('#reloadAtlas').focus();
+  atlasState('loading');
+  atlasTimeout = setTimeout(()=>atlasState('slow'),8000);
+  atlasView.querySelector('iframe')?.remove();
+  atlasView.prepend(frame);
 }
 function openAtlas() {
-  if ($('dialog[open]')) return;
   cancelAtlasHover();
+  if ($('dialog[open]') || dragged) return;
   closeDownloads();
   closeAgentDetails(false);
   atlasDrawer.showModal();
   layout();
-  const frame = atlasDrawer.querySelector('iframe');
-  if (!frame.hasAttribute('src')) frame.src = atlasUrl;
+  if (!atlasAttempt || ['error','slow'].includes(atlasView.dataset.state)) loadAtlas();
   atlasDrawer.getBoundingClientRect();
   atlasDrawer.classList.add('visible');
   atlasTab.setAttribute('aria-expanded','true');
@@ -821,21 +896,18 @@ async function hideAtlas() {
   await Promise.allSettled(atlasDrawer.getAnimations().map(animation=>animation.finished));
   atlasDrawer.close();
 }
-atlasTrigger.onpointermove = event=>{
-  if (event.pointerType!=='mouse' || event.buttons || performance.now()<hoverBlockedUntil ||
-      !downloadPanel.hidden || $('dialog[open]') || dragged) return;
-  const {clientX:x,clientY:y} = event;
-  if (hoverPoint && Math.hypot(x-hoverPoint.x,y-hoverPoint.y)<7) return;
+atlasTab.onpointerenter = event=>{
+  if (event.pointerType!=='mouse' || event.buttons || performance.now()<hoverBlockedUntil) return;
   cancelAtlasHover();
-  hoverPoint = {x,y};
-  atlasHover = setTimeout(openAtlas,360);
+  atlasHover = setTimeout(()=>{
+    if (downloadPanel.hidden && !document.hidden && atlasTab.matches(':hover')) openAtlas();
+  },360);
 };
-atlasTrigger.onpointerleave = cancelAtlasHover;
+atlasTab.onpointerleave = cancelAtlasHover;
+atlasTab.onpointerdown = cancelAtlasHover;
+window.addEventListener('blur',cancelAtlasHover);
 atlasTab.onclick = openAtlas;
-$('#reloadAtlas').onclick = ()=>{
-  const frame = atlasDrawer.querySelector('iframe');
-  frame.replaceWith(frame.cloneNode(false));
-};
+$('#reloadAtlas').onclick = $('#retryAtlas').onclick = loadAtlas;
 $('#closeAtlas').onclick = hideAtlas;
 atlasDrawer.oncancel = event=>{event.preventDefault();hideAtlas();};
 atlasDrawer.onclose = ()=>{
@@ -879,7 +951,7 @@ function stepProfile(offset) {
 const clickCard = selector=>cards.get(active)?.querySelector(selector)?.click();
 const keyActions = {
   atlas:['Atlas Live',openAtlas,'F8',true],
-  sidebar:['Список профилей',()=>$('#sidebar').click(),'F9',true],
+  sidebar:['Панель профилей',()=>$('#sidebar').click(),'F9',true],
   prev:['Предыдущая страница',()=>$('#prev').click(),'Ctrl+PageUp',true],
   next:['Следующая страница',()=>$('#next').click(),'Ctrl+PageDown',true],
   prevProfile:['Предыдущий профиль',()=>stepProfile(-1)],
@@ -961,7 +1033,8 @@ function syncKeys() {
   atlasTab.title = title('atlas','Открыть Atlas Live');
   $('#prev').title = title('prev','Предыдущая страница');
   $('#next').title = title('next','Следующая страница');
-  filter.placeholder = title('search','Поиск профиля');
+  filter.placeholder = $('#quickSearch').title = title('search','Поиск профиля');
+  syncSidebar();
 }
 function boardShortcut(key,event) {
   if (atlasDrawer.open) {
@@ -1094,6 +1167,10 @@ bridge.addEventListener('message',({data})=>{
       Object.assign(state,{code:data.value,expires:data.expires,next:0,unavailable:false});
       updateOtp(data.id);
     }
+    return;
+  }
+  if (data.type==='atlasError') {
+    if (data.name===atlasView.querySelector('iframe')?.name && data.name) atlasState('error');
     return;
   }
   if (data.type==='shortcut') { boardShortcut(data.text); return; }

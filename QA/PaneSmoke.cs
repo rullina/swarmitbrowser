@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -49,6 +50,26 @@ namespace SwarmIt {
             recent.Clear();
             if (recent.Snapshot().Length!=0 || folder.GetFiles().Length!=5)
                 throw new Exception("Clearing or evicting downloads must preserve files.");
+        }
+
+        // Local HTTP responses exercise the native frame result without contacting Atlas.
+        static async Task CheckAtlas(BrowserWindow window) {
+            var core=window.Shell.CoreWebView2;
+            int requests=0;
+            core.AddWebResourceRequestedFilter("https://rullina.github.io/kvartal01/*",CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested+=(sender,args)=>{
+                bool first=++requests==1;
+                var stream=new MemoryStream(Encoding.UTF8.GetBytes("<!doctype html><main>Test</main>"));
+                args.Response=core.Environment.CreateWebResourceResponse(stream,first?503:200,first?"Unavailable":"OK",
+                    "Content-Type: text/html\r\nCache-Control: no-store");
+            };
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#atlasTab').click()");
+            await WaitForShell(window, "document.querySelector('#atlasView').dataset.state==='error'");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#retryAtlas').click()");
+            await WaitForShell(window, "document.querySelector('#atlasView').dataset.state==='ready'");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('#closeAtlas').click()");
+            await WaitForShell(window, "!document.querySelector('#atlasDrawer').open");
+            Console.WriteLine("PASS: Atlas HTTP error and retry");
         }
 
         static async Task CheckTabs(Form owner) {
@@ -121,6 +142,8 @@ namespace SwarmIt {
                     await firstView.ExecuteScriptAsync("document.body.style.minHeight='2600px';window.scrollTo(0,480)");
                     var scroll = await firstView.ExecuteScriptAsync("window.scrollY");
                     if (scroll=="0") throw new Exception("The resize test page did not scroll.");
+                    await CheckAtlas(window);
+                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible,"Closing Atlas did not restore panels.");
                     var start = first.Frame.Bounds;
                     int navigations = 0;
                     EventHandler<CoreWebView2NavigationStartingEventArgs> countNavigation = (s,e)=>navigations++;
@@ -237,7 +260,10 @@ namespace SwarmIt {
         static async Task CheckRelay(BrowserWindow window,DeskTab first,DeskTab second,string root) {
             var dir=Directory.CreateDirectory(Path.Combine(root,"c"));
             var markup="<!doctype html><meta charset='utf-8'><aside style='width:52px'><nav>"+
-                "<button aria-label='Использование' aria-description='5-часовой лимит — осталось 11%. Недельный лимит — осталось 82%'></button></nav>"+
+                "<button id='quota' aria-label='Использование' aria-expanded='true' aria-haspopup='menu' aria-controls='limits' "+
+                "aria-description='5-часовой лимит — осталось 11%. Недельный лимит — осталось 82%'></button></nav>"+
+                "<div role='menu' id='limits' aria-labelledby='quota'><div role='menuitem' aria-describedby='reset-time'>5-часовой лимит Осталось 11%</div>"+
+                "<div role='menuitem'>Недельный лимит Осталось 82%</div></div><span id='reset-time' role='tooltip'>Сброс через 2 ч 46 мин</span>"+
                 "<div inert style='opacity:0'><button aria-label='Использование' aria-description='5-часовой лимит — осталось 99%'></button></div></aside>"+
                 "<main><div data-message-author-role='user' data-message-id='old'>q</div>"+
                 "<div data-message-author-role='assistant' data-message-id='answer'>Fixture task</div></main>"+
@@ -278,6 +304,8 @@ namespace SwarmIt {
                 throw new Exception("Unexpected content left in executor draft.");
             Console.WriteLine("PASS: WebView2 relay completed one local round trip");
             await CheckActivity(second);
+            await WaitForShell(window, "document.querySelectorAll('.agent-button')[1].dataset.activity==='done' && "+
+                "document.querySelectorAll('.panel-state')[1].textContent==='Готово'");
         }
 
         static async Task CheckActivity(DeskTab tab) {

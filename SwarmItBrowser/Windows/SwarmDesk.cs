@@ -245,7 +245,7 @@ public class DeskLimits {
 public class DeskProfile {
     public string id, name, home, character, mascot, state;
     public bool running;
-    public int revision;
+    public int revision, unread;
 #if !BROWSER_ONLY
     public DeskLimits limits;
 #endif
@@ -579,6 +579,17 @@ class BrowserWindow:Form {
                     if(a.Source!=BoardUrl||core.Source!=BoardUrl||stopping)return;
                     try{Receive(Desk.Decode<BoardCommand>(a.WebMessageAsJson));}
                     catch(Exception){Notice("Не удалось выполнить команду доски.");}
+                };
+                // The board has just one remote frame. Its DOM load event alone
+                // cannot distinguish an HTTP/network error from a successful load.
+                core.FrameCreated+=(sender,created)=>{
+                    var frame=created.Frame;
+                    var name=frame.Name;
+                    if(!Regex.IsMatch(name??"",@"\Aatlas-[0-9]{1,10}\z"))return;
+                    frame.NavigationCompleted+=(source,nav)=>{
+                        if(!nav.IsSuccess||nav.HttpStatusCode>=400)
+                            Send(new{type="atlasError",name});
+                    };
                 };
                 core.Navigate(BoardUrl);
                 timer.Start();
@@ -945,7 +956,7 @@ class BrowserWindow:Form {
                     tab.Photo=Desk.Photo(new Entry{portrait=profile.mascot});
                 tab.Profile=profile;
                 roster.Add(new{profile.id,profile.name,profile.character,profile.revision,running=profile.running||tab.Floating!=null,
-                    profile.state,lifecycle=tab.Lifecycle,photo=tab.Photo
+                    profile.state,profile.unread,lifecycle=tab.Lifecycle,photo=tab.Photo
 #if !BROWSER_ONLY
                     ,profile.limits
 #endif

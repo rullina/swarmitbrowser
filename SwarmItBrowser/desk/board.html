@@ -15,8 +15,8 @@
 <div id="top">
 <header>
   <div class="toolbar-start">
-    <button id="sidebar" title="Показать или скрыть список профилей" aria-label="Список профилей" aria-controls="boardProfiles" data-icon="rail"></button>
-    <img src="board.svg" alt="" width="34"><b>SWARM IT</b>
+    <button id="sidebar" title="Развернуть панель профилей" aria-label="Панель профилей" aria-controls="boardSidebar" data-icon="rail"></button>
+    <span id="boardBrand"><img src="board.svg" alt="" width="32"><i class="agent-dot" hidden></i></span><b>SWARM IT</b>
     <h1>Доска</h1>
   <button id="boardKeys" data-icon="keys" title="Горячие клавиши доски" aria-label="Горячие клавиши доски"></button>
   <!-- @full-only -->
@@ -117,13 +117,26 @@
 </section>
 <!-- @end-full -->
 </div>
-<div id="boardSidebar">
-<nav id="agentRail" aria-label="Агенты"></nav>
-<aside id="boardProfiles" aria-label="Список профилей">
+<aside id="boardSidebar" aria-label="Профили">
+  <button id="quickSearch" data-icon="search" aria-label="Поиск профиля"></button>
   <input id="filter" type="search" placeholder="Поиск профиля" aria-label="Поиск профиля">
-  <div id="profiles"></div>
+  <nav id="profiles" aria-label="Страницы доски"></nav>
+  <div class="no-match" role="status" hidden>Профиль не найден</div>
 </aside>
-</div>
+<template id="profileItem">
+  <div class="agent-slot">
+    <button class="agent-button">
+      <span class="agent-face" aria-hidden="true"><span></span><img alt=""><i class="agent-dot"></i></span>
+      <span class="agent-info"><span class="agent-name"></span><span class="agent-status"></span></span>
+      <span class="agent-meters" aria-hidden="true">
+        <span class="agent-meter short"><i></i></span>
+        <span class="agent-meter week"><i></i></span>
+      </span>
+    </button>
+    <button class="agent-bookmark" data-icon="bookmark"></button>
+    <button class="separate" data-icon="outside"></button>
+  </div>
+</template>
 <section id="agentDetails" role="tooltip" hidden></section>
 <main></main>
 <footer aria-label="Отдельные окна" hidden></footer>
@@ -134,7 +147,14 @@
     <strong id="atlasTitle">Квартал 01 · Atlas Live</strong><span class="atlas-grabber" aria-hidden="true"></span>
     <button id="reloadAtlas">Обновить</button><button id="closeAtlas" autofocus>Закрыть · Esc</button>
   </div>
-  <iframe title="Атлас Live Квартала 01" sandbox="allow-scripts allow-same-origin allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
+  <div id="atlasView">
+    <div id="atlasStatus" role="status" hidden>
+      <i data-icon="map"></i>
+      <strong></strong>
+      <button id="retryAtlas" hidden>Попробовать снова</button>
+    </div>
+  </div>
+  <template id="atlasFrame"><iframe title="Атлас Live Квартала 01" sandbox="allow-scripts allow-same-origin allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe></template>
 </dialog>
 <dialog id="keyDialog" aria-labelledby="keyTitle">
   <div class="drawer-bar"><strong id="keyTitle">Горячие клавиши доски</strong>
@@ -191,7 +211,10 @@
     <div class="bar">
       <button class="handle" draggable="true" data-icon="grip" title="Перетащить · Alt + стрелки"></button>
       <img alt="">
-      <button class="name" title="Переименовать профиль"></button>
+      <div class="identity">
+        <button class="name" title="Переименовать профиль"></button>
+        <span class="panel-state" hidden></span>
+      </div>
       <button data-action="back" data-icon="left" title="Назад"></button>
       <button data-action="forward" data-icon="right" title="Вперёд"></button>
       <button data-action="reload" data-icon="reload" title="Обновить"></button>

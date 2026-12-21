@@ -59,6 +59,37 @@ class ProfileSessions(TestCase):
         self.assertFalse(self.get(duplicate)["github_workspace"])
         self.assertFalse(self.get(self.uid)["github_workspace"])
 
+    def test_board_and_manager_share_status_and_unread_count(self):
+        def check(state, unread):
+            rows = self.store.browser_request({"action": "roster"})["profiles"]
+            row = next(p for p in rows if p["id"] == self.uid)
+            chat = self.get(self.uid)["chat_status"] or {}
+            self.assertEqual((row["state"], row["unread"]), (state, unread))
+            self.assertEqual((chat.get("state"), chat.get("unread", 0)), (state, unread))
+
+        check(None, 0)
+        for activity in ("generating", "done", "idle", "login", "limit", "open"):
+            self.store.browser_request(dict(action="web_limits", profile_id=self.uid,
+                                            activity=activity, sample=dict(status="missing")))
+            check(None if activity == "open" else activity, int(activity == "done"))
+        self.store.chats.update(self.uid, 1, "done")
+        self.store.chats.update(self.uid, 2, "done")
+        check("done", 2)
+        self.store.chats.update(self.uid, 3, "limit")
+        check("limit", 2)
+        self.store.chats.forget(self.uid)
+        check(None, 0)
+
+    def test_board_overlay_lifetime_is_bound_to_its_process(self):
+        process = Mock(pid=773)
+        with patch("taskbar.TaskbarWatcher") as watcher:
+            self.store._wait_for_board(process)
+        watcher.assert_called_once_with(self.store, title="SWARM IT  ·  Доска", pid=773, flash=False)
+        watcher.return_value.start.assert_called_once()
+        process.wait.assert_called_once()
+        watcher.return_value.stop.assert_called_once()
+        watcher.return_value.join.assert_called_once()
+
     def test_board_requires_fresh_evidence_after_close_and_restart(self):
         reading = dict(action="web_limits", profile_id=self.uid,
                        sample=dict(status="current", week=dict(remaining=35, durationSeconds=604800)))

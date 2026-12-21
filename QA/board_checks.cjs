@@ -11,11 +11,14 @@ async function run(browser) {
   const app = path.resolve(__dirname, multi ? 'output/browser-source' : '../SwarmItBrowser');
   const output = path.join(__dirname, 'output');
   fs.mkdirSync(output, {recursive:true});
-  let atlasLoads=0;
-  await page.route('**/*', route => {
+  let atlasLoads=0, releaseAtlas;
+  const firstAtlasLoad = new Promise(resolve=>releaseAtlas=resolve);
+  await page.route('**/*', async route => {
     const url = new URL(route.request().url());
-    if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/')
+    if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/') {
+      if (!atlasLoads) await firstAtlasLoad;
       return route.fulfill({contentType:'text/html',body:`<main data-load="${++atlasLoads}">Атлас Live</main>`});
+    }
     const name = url.pathname.slice(1);
     if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','board.svg','logo.svg'].includes(name))
       return route.abort();
@@ -193,7 +196,13 @@ async function run(browser) {
   await page.hover('#atlasTab');
   await page.waitForSelector('#atlasDrawer[open]');
   assert.equal((await last('layout')).views.length,0);
+  assert.ok(await page.isVisible('#atlasStatus'));
+  const frame = page.locator('#atlasView iframe');
+  assert.equal(await frame.getAttribute('src'),'https://rullina.github.io/kvartal01/#development?worldId=kvartal01');
+  assert.ok((await frame.boundingBox()).width>1880);
+  releaseAtlas();
   await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();
+  await page.waitForSelector('#atlasStatus',{state:'hidden'});
   await send({type:'shortcut',text:'Escape'});
   await page.waitForSelector('#atlasDrawer',{state:'hidden'});
   // Keep the mouse over the trigger for longer than the 350 ms hover delay.
@@ -213,6 +222,14 @@ async function run(browser) {
   await atlas.locator('main[data-load="1"]').waitFor();
   await page.click('#reloadAtlas');
   await atlas.locator('main[data-load="2"]').waitFor();
+  const failed = {type:'atlasError',name:await frame.getAttribute('name')};
+  await send(failed);
+  assert.match(await page.innerText('#atlasStatus'),/Не удалось открыть/);
+  await page.click('#retryAtlas');
+  await atlas.locator('main[data-load="3"]').waitFor();
+  await send(failed); // A delayed failure of the old frame cannot cover the new map.
+  assert.equal(await frame.count(),1);
+  assert.ok(await page.isHidden('#atlasStatus'));
   await page.locator('#atlasGrip').hover();
   await page.mouse.wheel(-16,160);
   assert.ok(await page.isVisible('#atlasDrawer'));
@@ -241,15 +258,17 @@ async function run(browser) {
   assert.deepEqual(await last('window'),{type:'window',text:'minimize'});
   const agent = id=>page.locator('.agent-button[data-id="'+id+'"]');
   assert.equal(await page.locator('.agent-button').count(),profiles.length);
+  await require('./board_sidebar_checks.cjs')(page,profiles,send,last,output,multi);
   const at = Math.floor(Date.now()/1000);
   const measured=profiles.map(p=>p.id==='0' ? {...p,limits:{updatedAt:at,
-    short:{label:'5 часов',remaining:0,resetAt:at+3600},week:{label:'Неделя',remaining:64}}} :
+    short:{label:'5 часов',remaining:0,resetAt:at+9960},week:{label:'Неделя',remaining:64}}} :
     p.id==='1' ? {...p,limits:{updatedAt:at-60,staleAt:at-1,week:{remaining:17}}} : p);
   await send({type:'roster',profiles:measured});
   await agent('0').hover();
   await page.locator('#agentDetails').waitFor();
   assert.match(await page.innerText('#agentDetails'),/5 часов\s+0%/);
   assert.match(await page.innerText('#agentDetails'),/Восстановление: [\d.]+/);
+  assert.match(await page.innerText('#agentDetails'),/Сброс через 2 ч 46 мин/);
   assert.match(await page.innerText('#agentDetails'),/64%/);
   const details = await last('layout');
   assert.ok(details.overlay && details.views.length===6);
@@ -261,7 +280,7 @@ async function run(browser) {
   assert.match(await page.innerText('#agentDetails'),/Данные о лимитах отсутствуют/);
   assert.equal(await agent('2').locator('.agent-meter.unknown').count(),2);
   await page.locator('.agent-bookmark[data-bookmark="2"]').click();
-  assert.equal(await page.locator('.profile-bookmark[data-bookmark="2"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.agent-bookmark[data-bookmark="2"]').getAttribute('aria-pressed'),'true');
   await page.mouse.move(630,30);
   const firstWidth = await page.locator('article[data-id="0"]').evaluate(node=>node.offsetWidth);
   const secondWidth = await page.locator('article[data-id="1"]').evaluate(node=>node.offsetWidth);
@@ -420,7 +439,8 @@ async function run(browser) {
   await page.locator('.expand').click();
   await page.locator('.handle').first().dragTo(page.locator('article').nth(3));
   assert.equal((await last('layout')).views[3].id,'0');
-  await page.locator('.row>button:last-child').first().click();
+  if (!await page.isVisible('#filter')) await page.click('#sidebar');
+  await page.locator('.agent-slot .separate').first().click();
   assert.equal((await last('external')).id,'3');
   await page.locator('.chip').last().click();
   assert.equal((await last('external')).id,'13');

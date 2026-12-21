@@ -84,6 +84,13 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
     if (width===1280) await page.click('#sidebar');
     await page.screenshot({path:path.join(output,'handoff-'+width+'.png'),animations:'disabled'});
   }
+  await page.click('[data-size="6"]');
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth && getComputedStyle(el,'::before').content!=='none'));
+  await panel.hover();
+  await page.locator('#agentDetails').waitFor();
+  assert.match(await page.innerText('#agentDetails'),/Генерирует · Осталось 23% пятичасового лимита/);
+  await page.mouse.move(7,5);
+  await page.click('[data-size="4"]');
   assert.equal(await chimes(),1);
   await page.click('#dismissHandoff');
   assert.ok(await alert.isHidden());

@@ -762,12 +762,19 @@ function verificationHelp(path) {
 function updatePanelState(card,p) {
   const signal = card.querySelector('.panel-state');
   signal.hidden = !p.state || !Object.hasOwn(labels,p.state);
-  signal.textContent = signal.hidden ? '' : activityLabel(p.state,p);
   const identity = card.querySelector('.identity');
   identity.dataset.activity = signal.hidden ? '' : p.state;
   // @full-only
-  identity.classList.toggle('low-quota',handoffAlerts.get(p.id)?.left!=null);
+  const left = handoffAlerts.get(p.id)?.left;
+  identity.classList.toggle('low-quota',left!=null);
+  if (left!=null) {
+    const label = document.createElement('span');
+    label.textContent = ' · '+labels.generating;
+    signal.replaceChildren(left+'%',label);
+    return;
+  }
   // @end-full
+  signal.textContent = signal.hidden ? '' : activityLabel(p.state,p);
 }
 function updateCard(id) {
   const card = cards.get(id), p = roster.get(id);

@@ -69,12 +69,15 @@ function layout() {
   });
   const body = {type:'layout',views,ratio:devicePixelRatio};
   if (!agentDetails.hidden) {
-    const anchor = railItems.get(detailId)?.button.getBoundingClientRect();
-    const rail = agentRail.getBoundingClientRect();
-    if (!anchor || anchor.bottom<=rail.top || anchor.top>=rail.bottom) closeAgentDetails(false);
-    else {
-      agentDetails.style.left = Math.round(rail.right+8)+'px';
-      agentDetails.style.top = Math.round(Math.min(innerHeight-agentDetails.offsetHeight-8, Math.max(8,anchor.top)))+'px';
+    const anchor = (detailAnchor.closest('.identity') || detailAnchor).getBoundingClientRect();
+    const rail = agentRail.contains(detailAnchor) ? agentRail.getBoundingClientRect() : null;
+    if (!anchor.width || !anchor.height || (rail && (anchor.bottom<=rail.top || anchor.top>=rail.bottom))) {
+      closeAgentDetails(false);
+    } else {
+      const x = rail ? rail.right+8 : anchor.left;
+      const y = rail ? anchor.top : anchor.bottom+6;
+      agentDetails.style.left = Math.round(Math.max(8,Math.min(innerWidth-agentDetails.offsetWidth-8,x)))+'px';
+      agentDetails.style.top = Math.round(Math.max(8,Math.min(innerHeight-agentDetails.offsetHeight-8,y)))+'px';
       const {left,top,width,height} = agentDetails.getBoundingClientRect();
       body.overlay = {left,top,width,height};
     }
@@ -239,7 +242,7 @@ function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
 const agentRail = $('#profiles'), agentDetails = $('#agentDetails');
 const railItems = new Map();
 const dateTime = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
-let detailId, detailTimer;
+let detailId, detailAnchor, detailTimer;
 const quotaWindows = [['short','Краткосрочный'],['week','Недельный']];
 function quotaWindow(profile,key) {
   const window = profile.limits?.[key];
@@ -275,49 +278,65 @@ function quotaCountdown(value) {
 // @end-full
 function closeAgentDetails(updateLayout=true) {
   clearTimeout(detailTimer);
-  if (!detailId) return;
-  railItems.get(detailId)?.button.removeAttribute('aria-describedby');
-  detailId = null;
+  if (!detailAnchor) return;
+  detailAnchor.removeAttribute('aria-describedby');
+  detailId = detailAnchor = null;
   agentDetails.hidden = true;
   if (updateLayout) layout();
 }
-function showAgentDetails(id) {
+function showAgentDetails(id,anchor) {
   const p = roster.get(id);
-  if (!p || railItems.get(id)?.slot.hidden || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
-  if (detailId!==id) closeAgentDetails(false);
+  if (!p || !anchor.offsetWidth || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
+  if (detailAnchor!==anchor) closeAgentDetails(false);
   detailId = id;
+  detailAnchor = anchor;
   const node = (tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
   agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p),p)));
   // @full-only
-  const state = quotaState(p);
-  const readings = document.createElement('dl');
-  let needsResetHint = false;
-  for (const [key,title] of quotaWindows) {
-    const window = quotaWindow(p,key);
-    if (!window) continue;
-    readings.append(node('dt',window.label || title),node('dd',window.remaining+'%'));
-    const time = quotaTime(window.resetAt);
-    if (time==='—') {
-      needsResetHint = true;
-      continue;
+  delete agentDetails.dataset.quota;
+  if (agentRail.contains(anchor)) {
+    const state = quotaState(p);
+    const readings = document.createElement('dl');
+    let needsResetHint = false;
+    for (const [key,title] of quotaWindows) {
+      const window = quotaWindow(p,key);
+      if (!window) continue;
+      readings.append(node('dt',window.label || title),node('dd',window.remaining+'%'));
+      const time = quotaTime(window.resetAt);
+      if (time==='—') {
+        needsResetHint = true;
+        continue;
+      }
+      const reset = node('dd','Восстановление: '+time);
+      const countdown = quotaCountdown(window.resetAt);
+      reset.className = 'reset';
+      if (countdown) reset.append(node('span',countdown));
+      readings.append(reset);
     }
-    const reset = node('dd','Восстановление: '+time);
-    const countdown = quotaCountdown(window.resetAt);
-    reset.className = 'reset';
-    if (countdown) reset.append(node('span',countdown));
-    readings.append(reset);
+    if (readings.childElementCount) agentDetails.append(readings);
+    if (needsResetHint) agentDetails.append(node('p','Наведите на лимит в меню “Использование” ChatGPT'));
+    const stamp = node('p',state==='missing' ? (p.limits?.message || 'Данные о лимитах отсутствуют') :
+      (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
+    stamp.className = 'quota-stamp';
+    agentDetails.append(stamp);
+    agentDetails.dataset.quota = state;
   }
-  if (readings.childElementCount) agentDetails.append(readings);
-  if (needsResetHint) agentDetails.append(node('p','Наведите на лимит в меню “Использование” ChatGPT'));
-  const stamp = node('p',state==='missing' ? (p.limits?.message || 'Данные о лимитах отсутствуют') :
-    (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
-  stamp.className = 'quota-stamp';
-  agentDetails.append(stamp);
-  agentDetails.dataset.quota = state;
   // @end-full
   agentDetails.hidden = false;
-  railItems.get(id).button.setAttribute('aria-describedby','agentDetails');
+  anchor.setAttribute('aria-describedby','agentDetails');
   layout();
+}
+function bindAgentDetails(id,anchor,hoverTarget=anchor) {
+  hoverTarget.onpointerenter = ()=>{
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(()=>showAgentDetails(id,anchor),400);
+  };
+  hoverTarget.onpointerleave = ()=>{
+    clearTimeout(detailTimer);
+    if (detailAnchor===anchor && !anchor.matches(':focus-visible')) closeAgentDetails();
+  };
+  anchor.onfocus = ()=>{if (anchor.matches(':focus-visible')) showAgentDetails(id,anchor);};
+  anchor.onblur = ()=>{if (detailAnchor===anchor) closeAgentDetails();};
 }
 function setBookmark(button,id) {
   const marked = bookmarks.has(id);
@@ -350,13 +369,7 @@ function createAgent(id) {
   draggable(button,id);
   bookmark.onclick = ()=>toggleBookmark(id);
   separate.onclick = ()=>external(roster.get(id));
-  button.onpointerenter = ()=>{
-    clearTimeout(detailTimer);
-    detailTimer = setTimeout(()=>showAgentDetails(id),400);
-  };
-  button.onpointerleave = ()=>closeAgentDetails();
-  button.onfocus = ()=>{if (button.matches(':focus-visible')) showAgentDetails(id);};
-  button.onblur = ()=>closeAgentDetails();
+  bindAgentDetails(id,button);
   return {slot,button,bookmark,separate,face,img:face.querySelector('img'),
     name:button.querySelector('.agent-name'),status:button.querySelector('.agent-status'),
     meters:button.querySelectorAll('.agent-meter')};
@@ -431,7 +444,7 @@ function renderRail() {
   if (current && size>1 && !expanded) current.classList.add('current-page');
   filterProfiles();
   if (!filter.value && (changed || previous!==current) && !expanded && size>1) revealPage();
-  if (detailId) showAgentDetails(detailId);
+  if (detailAnchor) showAgentDetails(detailId,detailAnchor);
   renderDock(externalIds);
   const states = new Set(order.map(id=>roster.get(id).state));
   const priority = ['limit','done','login','generating'].find(s=>states.has(s));
@@ -447,11 +460,11 @@ function revealPage() {
 }
 function refreshQuotaAge() {
   for (const id of railItems.keys()) updateAgent(id);
-  if (detailId) showAgentDetails(detailId);
+  if (detailAnchor) showAgentDetails(detailId,detailAnchor);
 }
 agentRail.addEventListener('scroll',()=>layout());
 document.addEventListener('pointerdown',event=>{
-  if (!agentRail.contains(event.target)) closeAgentDetails();
+  if (!event.target.closest('#profiles,.identity')) closeAgentDetails();
 },true);
 setInterval(refreshQuotaAge,30000);
 
@@ -566,7 +579,9 @@ function createCard(id) {
   const action = (type,extra={})=>send({type,id,epoch:pages.get(id)?.epoch||0,...extra});
   find('.expand').onclick = ()=>expand(id);
   const title = find('.name');
+  bindAgentDetails(id,title,find('.identity'));
   title.onclick = ()=>{
+    closeAgentDetails();
     const p = roster.get(id);
     const input = document.createElement('input');
     input.className = 'rename';
@@ -681,12 +696,12 @@ function updateCard(id) {
   const address = find('.address');
   find('img').src = p.photo;
   card.setAttribute('aria-label',p.name);
-  find('.name').textContent = p.name;
-  find('.name').title = p.name+' · Переименовать';
+  const title = find('.name');
+  title.textContent = p.name;
+  title.setAttribute('aria-label',p.name+' · Переименовать профиль');
   const signal = find('.panel-state');
   signal.hidden = !p.state || !Object.hasOwn(labels,p.state);
   signal.textContent = signal.hidden ? '' : activityLabel(p.state,p);
-  signal.title = signal.textContent;
   find('.identity').dataset.activity = signal.hidden ? '' : p.state;
   find('.view').textContent = page.error || (page.loading?'Открываем профиль…':'');
   if (document.activeElement!==address) address.value=page.url||'';
@@ -854,6 +869,7 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
 };
 document.addEventListener('keydown',e=>{
   if ($('dialog[open]')) return;
+  if (e.key==='Escape' && detailAnchor) {closeAgentDetails();return;}
   // @full-only
   if (e.target.closest('#relayPanel')) return;
   if (e.key==='Escape'&&!$('#selection').hidden) {resetPages();return;}
@@ -1221,7 +1237,7 @@ bridge.addEventListener('message',({data})=>{
     pages.set(data.id,data);
     updateCard(data.id);
     updateAgent(data.id);
-    if (detailId===data.id) showAgentDetails(data.id);
+    if (detailId===data.id) showAgentDetails(data.id,detailAnchor);
     // @full-only
     updateSelection();
     if (agentEnabled) relay.refresh();

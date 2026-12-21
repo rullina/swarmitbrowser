@@ -38,6 +38,7 @@ async function run(browser) {
     };
   });
   await page.goto('https://swarmit.example/board.html');
+  const windowTitle = await page.title();
   const send = data=>page.evaluate(data=>window.reply(data),data);
   await send({type:'roster',profiles});
   for (let i=0;i<6;i++) await send({
@@ -58,6 +59,7 @@ async function run(browser) {
   assert.ok(await page.isHidden('#downloads'));
   await send({type:'downloads',files,added:true});
   assert.ok(await page.isVisible('#downloadButton.unread'));
+  assert.equal(await page.title(),windowTitle);
   assert.equal(await page.getByRole('button',{name:'Загрузки · Есть новая загрузка',exact:true}).count(),1);
   assert.equal(await page.getAttribute('#downloadButton','title'),'Загрузки · Есть новая загрузка');
   await page.click('#downloadButton');
@@ -252,7 +254,7 @@ async function run(browser) {
   await page.mouse.up();
   await page.waitForSelector('#atlasDrawer',{state:'hidden'});
   await keysButton.click();
-  await page.getByRole('button',{name:'Поиск профиля',exact:true}).click();
+  await page.locator('#keyDialog').getByRole('button',{name:'Поиск профиля',exact:true}).click();
   await page.keyboard.press('Control+Shift+k');
   assert.match(await searchInput.getAttribute('title'),/Ctrl\+Shift\+K/);
   await page.getByRole('button',{name:'Снять сочетание · Поиск профиля',exact:true}).click();
@@ -576,6 +578,7 @@ async function run(browser) {
   await page.setViewportSize({width:1920,height:1080});
   if (!multi) await enable();
   await page.click('[data-size="2"]');
+  await require('./sol_board_checks.cjs')(page,profiles,files,send,last,output,multi);
 
   if (multi) {
     assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);

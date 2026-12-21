@@ -22,7 +22,8 @@ const icons = {
   addon:'M4 4h5a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v5h-5a3 3 0 1 0-6 0H4z',
   expand:'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6', restore:'M10 4v6H4m10-6v6h6M10 20v-6H4m10 6v-6h6',
   key:'M13 11a5 5 0 1 0-1-2L3 18v3h4v-3h3v-3z', copy:'M9 9h11v12H9zM15 6V3H4v12h2',
-  outside:'M14 3h7v7M21 3L10 14M10 5H4v15h15v-6'
+  outside:'M14 3h7v7M21 3L10 14M10 5H4v15h15v-6',
+  detach:'M8 8h12v12H8zM8 16H4V4h12v4M8 12h12'
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -362,7 +363,7 @@ function updateAgent(id) {
   item.button.dataset.activity = state;
   item.button.dataset.quota = quotaState(p);
   item.separate.hidden = !!p.running;
-  item.separate.title = 'Открыть отдельно · сеанс обычного браузера';
+  item.separate.title = 'Открыть отдельный браузер';
   item.separate.setAttribute('aria-label',item.separate.title+' · '+p.name);
   setBookmark(item.bookmark,id);
   quotaWindows.forEach(([key],i)=>{
@@ -383,7 +384,6 @@ function profilePage(ids,number) {
   caption.textContent = label;
   const count = document.createElement('span');
   count.className = 'page-count';
-  count.textContent = ids.length;
   heading.append(icon(!number?'outside':({1:'single',2:'split',3:'stack',4:'grid',6:'six'})[size]),caption,count);
   if (number && size>1) heading.dataset.page = number;
   heading.title = label;
@@ -472,11 +472,17 @@ function filterProfiles(event) {
   const normalize = text=>text.toLowerCase().replaceAll('ё','е').trim();
   const query = normalize(filter.value);
   const previous = event ? null : $('#profiles .match');
+  agentRail.classList.toggle('filtering',!!query);
   for (const [id,item] of railItems) {
     const p = roster.get(id);
     item.slot.hidden = !normalize(p.name+' '+(p.character||'')).includes(query);
   }
-  for (const page of agentRail.children) page.hidden = !page.querySelector('.agent-slot:not([hidden])');
+  for (const page of agentRail.children) {
+    const total = page.querySelectorAll('.agent-slot').length;
+    const matches = page.querySelectorAll('.agent-slot:not([hidden])').length;
+    page.querySelector('.page-count').textContent = query ? `${matches} из ${total}` : total;
+    page.hidden = !matches;
+  }
   const first = firstMatch();
   $('.no-match').hidden = !query || !!first;
   if (filter===document.activeElement) markMatch(previous && !previous.parentElement.hidden ? previous : first);

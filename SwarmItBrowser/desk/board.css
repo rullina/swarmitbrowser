@@ -102,9 +102,10 @@ body.collapsed{grid-template-columns:68px minmax(0,1fr)}
 .profile-page.current-page{background:#e4efff;box-shadow:inset 0 0 0 1px #1266ce21}
 .page-heading{display:flex;align-items:center;gap:7px;color:#646c79;font-size:12px;font-weight:600;
   height:29px;padding:0 9px 2px;letter-spacing:-.1px}
-.page-count{margin-left:auto;font-weight:500;font-variant-numeric:tabular-nums}
+.page-heading span{white-space:nowrap}
+.page-count{flex:none;margin-left:auto;font-weight:500;font-variant-numeric:tabular-nums}
 .current-page .page-heading{color:#1259ac}
-.current-page .page-count:before{content:"На доске · "}
+#profiles:not(.filtering) .current-page .page-count:before{content:"На доске · "}
 .agent-slot{display:flex;align-items:center;position:relative;padding-right:4px;border-radius:12px}
 .agent-slot:hover{background:#17202c0a}
 .agent-slot:has([aria-current=true]){background:white;box-shadow:0 1px 4px #2943761a,0 0 0 1px #045bc81f}

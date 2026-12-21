@@ -50,6 +50,15 @@ module.exports = async function checkSidebar(page,profiles,send,last,output,mult
   assert.ok(await address.evaluate(el=>el===document.activeElement && el.value==='draft.example'));
   await address.press('Escape');
   await page.setViewportSize({width:1280,height:720});
+  const separate = sidebar.getByRole('button',{name:'Открыть отдельный браузер · '+profiles[0].name,exact:true});
+  const detach = page.locator('article[data-id="0"]').getByRole('button',{name:'Вынести панель с текущим чатом',exact:true});
+  assert.equal(await separate.getAttribute('title'),'Открыть отдельный браузер');
+  assert.equal(await detach.getAttribute('title'),'Вынести панель с текущим чатом');
+  assert.notEqual(await separate.locator('path').getAttribute('d'),await detach.locator('path').getAttribute('d'));
+  await separate.click();
+  assert.equal((await last('external')).id,'0');
+  await detach.click();
+  assert.equal((await last('detach')).id,'0');
   await page.click('#next');
   await checkPage(['6','7','8','9']);
   await page.click('[data-size="4"]');

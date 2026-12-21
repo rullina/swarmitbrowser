@@ -10,6 +10,9 @@ using Microsoft.Web.WebView2.Core;
 
 namespace SwarmIt {
     static class PaneSmoke {
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="GetWindowLongW")]
+        static extern int GetWindowLong(IntPtr handle,int index);
+
         static async Task WaitFor(Func<bool> condition, string failure) {
             var deadline = DateTime.UtcNow.AddSeconds(20);
             while (!condition()) {
@@ -133,12 +136,31 @@ namespace SwarmIt {
                     await WaitFor(() => first.Frame.Region==null && second.Frame.Region==null,
                         "Download popover did not restore native panels.");
                     if (File.ReadAllText(saved)!="sample") throw new Exception("Missing downloaded file.");
+                    var dockBounds = first.Frame.Bounds;
+                    await window.Shell.ExecuteScriptAsync("renderDock(['"+second.Profile.id+"']);document.querySelector('.chip').focus()");
+                    await WaitFor(() => {
+                        var region=first.Frame.Region;
+                        return region!=null && !region.IsVisible(5,first.Frame.Height-2);
+                    }, "The dock did not reveal itself over the native panel.");
+                    if (first.Frame.Bounds!=dockBounds || !first.Frame.Region.IsVisible(5,5))
+                        throw new Exception("The dock moved the native panel or clipped its top.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('#downloadButton').focus();renderDock([])");
+                    await WaitFor(() => first.Frame.Region==null && second.Frame.Region==null,
+                        "Hiding the dock did not restore native panels.");
                     exited[0] = new TaskCompletionSource<bool>();
                     first.Environment.BrowserProcessExited += (s, e) => exited[0].TrySetResult(true);
                     await firstView.ExecuteScriptAsync(
                         "localStorage.setItem('fixture', 'first'); document.querySelector('#draft').value='keep this draft';");
 
                     await WaitForShell(window, "!document.querySelector('#windowControls').hidden");
+                    const int windowStyle=-16, caption=0x00C00000, sizingFrame=0x00040000;
+                    var style=GetWindowLong(window.Handle,windowStyle);
+                    if ((style&caption)!=0 || (style&sizingFrame)==0)
+                        throw new Exception("The board must keep its resize frame without a Windows caption.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-window=maximize]').click()");
+                    await WaitFor(() => window.WindowState==FormWindowState.Normal, "The board did not restore.");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-window=maximize]').click()");
+                    await WaitFor(() => window.WindowState==FormWindowState.Maximized, "The board did not maximize.");
                     await firstView.ExecuteScriptAsync("document.body.style.minHeight='2600px';window.scrollTo(0,480)");
                     var scroll = await firstView.ExecuteScriptAsync("window.scrollY");
                     if (scroll=="0") throw new Exception("The resize test page did not scroll.");

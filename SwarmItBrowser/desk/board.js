@@ -50,7 +50,7 @@ try {
   document.body.classList.toggle('collapsed', saved?.collapsed ?? true);
 } catch {}
 const roster = new Map(), pages = new Map(), cards = new Map();
-const main = $('main');
+const main = $('main'), dock = $('footer'), dockClip = $('.dock-clip'), dockList = $('.dock-list');
 let rows = [];
 function notice(text) {
   clearTimeout(timer);
@@ -89,6 +89,10 @@ function layout() {
     downloadPanel.style.top=(anchor.bottom+6)+'px';
     const {left,top,width,height}=downloadPanel.getBoundingClientRect();
     body.overlay={left,top,width,height};
+  }
+  if (!dock.hidden) {
+    const {left,top,width,height}=dockClip.getBoundingClientRect();
+    if (height>0) body.dock={left,top,width,height};
   }
   const key = JSON.stringify(body);
   if (lastLayout !== key) { lastLayout = key; send(body); }
@@ -233,10 +237,16 @@ window.addEventListener('resize',fitToolbar);
 for (const button of windowControls.querySelectorAll('button')) {
   button.onclick = ()=>send({type:'window',text:button.dataset.window});
 }
+header.addEventListener('pointerdown',event=>{
+  if (windowControls.hidden || event.button!==0 || event.pointerType!=='mouse' ||
+      event.target.closest('button,#downloads')) return;
+  send({type:'window',text:'move'});
+});
 const viewSizes = new ResizeObserver(layout);
 viewSizes.observe(main);
 viewSizes.observe(downloadPanel);
 viewSizes.observe(header);
+viewSizes.observe(dockClip);
 window.addEventListener('resize',layout);
 function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
 const agentRail = $('#profiles'), agentDetails = $('#agentDetails');
@@ -548,8 +558,10 @@ function renderDock(ids) {
   const key = JSON.stringify(profiles.map(p=>[p.id,p.name,p.photo,p.state,activityLabel(activity(p),p)]));
   if (key===dockKey) return;
   dockKey = key;
-  $('footer').hidden = !ids.length;
-  $('footer').replaceChildren(...profiles.map(p=>{
+  const focused = dockList.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  const scroll = dockList.scrollLeft;
+  dock.hidden = !ids.length;
+  dockList.replaceChildren(...profiles.map(p=>{
     const button = document.createElement('button');
     button.className = 'chip';
     button.dataset.id = p.id;
@@ -563,9 +575,14 @@ function renderDock(ids) {
     signal.textContent = activityLabel(activity(p),p);
     signal.className = activity(p);
     button.append(face,name,signal);
-    button.onclick = ()=>external(roster.get(p.id));
+    button.onclick = event=>{
+      if (event.detail) button.blur();
+      external(roster.get(p.id));
+    };
     return button;
   }));
+  dockList.scrollLeft = scroll;
+  if (focused) [...dockList.children].find(button=>button.dataset.id===focused)?.focus({preventScroll:true});
 }
 function filterProfiles(event) {
   const normalize = text=>text.toLowerCase().replaceAll('ё','е').trim();

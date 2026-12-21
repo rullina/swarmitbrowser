@@ -49,6 +49,30 @@ async function run(browser) {
   assert.equal(await page.locator('.chip').count(),4);
   assert.match(await page.locator('.chip').last().textContent(),/Браузер/);
   const last = type=>page.evaluate(type=>window.requests.findLast(m=>m.type===type),type);
+  await send({type:'window',maximized:true});
+  const header = await page.locator('header').boundingBox();
+  assert.ok(header.height<=35);
+  assert.ok((await page.locator('[data-window=close]').boundingBox()).height>=32);
+  await page.mouse.click(5,header.height/2);
+  assert.deepEqual(await last('window'),{type:'window',text:'move'});
+  await page.locator('[data-window=maximize]').click();
+  assert.deepEqual(await last('window'),{type:'window',text:'maximize'});
+  const viewsWithoutDock = (await last('layout')).views;
+  assert.equal((await last('layout')).dock,undefined);
+  await page.mouse.move(950,1079);
+  await page.waitForFunction(()=>{
+    const {dock,views}=window.requests.findLast(m=>m.type==='layout');
+    return dock && views.some(view=>view.top+view.height>dock.top);
+  });
+  assert.deepEqual((await last('layout')).views,viewsWithoutDock);
+  await page.mouse.move(950,400);
+  await page.waitForFunction(()=>!window.requests.findLast(m=>m.type==='layout').dock);
+  await page.locator('.chip').last().focus();
+  await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='layout').dock?.height>=40);
+  await page.keyboard.press('Enter');
+  assert.equal((await last('external')).id,'13');
+  await page.locator('#boardKeys').focus();
+  await page.waitForFunction(()=>!window.requests.findLast(m=>m.type==='layout').dock);
   const files=['Макет главной.png','Смета.xlsx','Соглашение.pdf','Исходники.zip','Старый.txt'].map((name,i)=>({
     id:'file-'+i,name,profile:profiles[i].name,size:[2464200,46920,341000,12879004,56][i]
   }));
@@ -489,6 +513,8 @@ async function run(browser) {
   if (!await page.isVisible('#filter')) await page.click('#sidebar');
   await page.locator('.agent-slot .separate').first().click();
   assert.equal((await last('external')).id,'3');
+  const {height} = page.viewportSize();
+  await page.mouse.move(300,height-1);
   await page.locator('.chip').last().click();
   assert.equal((await last('external')).id,'13');
   await page.click('[data-size="2"]');

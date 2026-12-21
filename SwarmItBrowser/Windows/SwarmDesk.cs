@@ -505,7 +505,7 @@ public class BoardCommand {
     public long account;
     public BoardHotkey[] keys;
     public bool drawer;
-    public Box overlay;
+    public Box overlay,dock;
 #if !BROWSER_ONLY
     public string[] tasks;
     public string job;
@@ -541,6 +541,19 @@ class BrowserWindow:Form {
     static extern bool RegisterHotKey(IntPtr handle,int id,uint modifiers,uint key);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool UnregisterHotKey(IntPtr handle,int id);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool ReleaseCapture();
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr handle,int message,IntPtr wParam,IntPtr lParam);
+    protected override CreateParams CreateParams {
+        get {
+            const int caption=0x00C00000;
+            var parameters=base.CreateParams;
+            // Keep the sizing frame and the title used by the taskbar.
+            parameters.Style&=~caption;
+            return parameters;
+        }
+    }
     readonly Dictionary<int,string> activeKeys=new Dictionary<int,string>();
     BoardHotkey[] boardKeys=new BoardHotkey[0];
     bool drawerOpen;
@@ -679,6 +692,13 @@ class BrowserWindow:Form {
             else if(command.text=="minimize")WindowState=FormWindowState.Minimized;
             else if(command.text=="maximize")
                 WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;
+            else if(command.text=="move")BeginInvoke((Action)(()=>{
+                const int nonClientLeftDown=0x00A1, captionHit=2;
+                var cursor=Cursor.Position;
+                ReleaseCapture();
+                SendMessage(Handle,nonClientLeftDown,new IntPtr(captionHit),
+                    new IntPtr((cursor.Y<<16)|(cursor.X&0xffff)));
+            }));
             return;
         }
         if(command.type=="downloads"||command.type=="clearDownloads"){
@@ -718,6 +738,7 @@ class BrowserWindow:Form {
         if(command.type=="layout"){
             if(command.views==null||command.views.Length>6)return;
             var ratio=Math.Max(0.5,Math.Min(5,command.ratio));
+            var overlays=new[]{command.overlay,command.dock};
             foreach(var item in Profiles.Values){
                 if(item.Floating!=null)continue;
                 var box=command.views.FirstOrDefault(b=>b.id==item.Profile.id);
@@ -728,16 +749,17 @@ class BrowserWindow:Form {
                     area.Intersect(ClientRectangle);
                 }
                 SetBounds(item,area);
-                // Native child windows otherwise cover the HTML popover. Clip only
+                // Native child windows otherwise cover HTML overlays. Clip only
                 // the overlapping part, preserving focus, viewport size and drafts.
-                var overlay=command.overlay;
                 Region region=null;
-                if(item.Visible&&overlay!=null){
-                    var hole=Rectangle.FromLTRB((int)Math.Floor(overlay.left*ratio),(int)Math.Floor(overlay.top*ratio),
-                        (int)Math.Ceiling((overlay.left+overlay.width)*ratio),(int)Math.Ceiling((overlay.top+overlay.height)*ratio));
-                    if(hole.IntersectsWith(area)){
+                if(item.Visible){
+                    foreach(var overlay in overlays){
+                        if(overlay==null)continue;
+                        var hole=Rectangle.FromLTRB((int)Math.Floor(overlay.left*ratio),(int)Math.Floor(overlay.top*ratio),
+                            (int)Math.Ceiling((overlay.left+overlay.width)*ratio),(int)Math.Ceiling((overlay.top+overlay.height)*ratio));
+                        if(!hole.IntersectsWith(area))continue;
                         hole.Offset(-area.Left,-area.Top);
-                        region=new Region(item.Frame.ClientRectangle);
+                        if(region==null)region=new Region(item.Frame.ClientRectangle);
                         region.Exclude(hole);
                     }
                 }

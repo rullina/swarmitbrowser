@@ -254,6 +254,28 @@ article :is(button:focus-visible,input:focus,select:focus){outline:2px solid #00
 .rename{width:100%;height:28px;padding:4px;background:white}
 .identity:has(.rename){width:24%}
 .identity:has(.rename) .panel-state{display:none}
+/* @full-only */
+.panel-quota{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;
+  width:51px;height:19px;margin-right:3px;border-radius:5px;
+  background:#eeeff2;color:#646770;font-size:10.5px;font-weight:650;font-variant-numeric:tabular-nums
+}
+.panel-quota[data-level=ready]{background:#e7f4ed;color:#16613e}
+.panel-quota[data-level=low]{background:#fff1dd;color:#834900}
+.panel-quota[data-level=empty]{background:#fbe9e7;color:#9f3228}
+.quota-battery{
+  position:relative;width:13px;height:8px;padding:1px;margin-right:1px;
+  border:1px solid;border-radius:2px;
+  background:linear-gradient(to right,currentColor var(--remaining),transparent 0) content-box
+}
+.quota-battery::after{
+  content:"";position:absolute;top:1px;right:-3px;width:1px;height:4px;border-radius:1px;background:currentColor
+}
+@container(max-width:280px){
+  .panel-quota{width:30px;margin-right:1px}
+  .quota-battery{display:none}
+}
+/* @end-full */
 .address{flex:1;margin:0 4px;padding:0 10px;height:28px;border-radius:9px;font-size:12px;color:#44444c;
   text-overflow:ellipsis;background:#eeeef1;box-shadow:inset 0 0 0 1px #3c3c4307}
 .address:focus{background:white;color:#1d1d1f}

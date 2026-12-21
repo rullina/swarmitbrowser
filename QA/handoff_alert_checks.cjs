@@ -17,12 +17,13 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
   const chimes = ()=>page.evaluate(()=>window.requests.filter(m=>m.type==='quotaChime').length);
   const alert = page.locator('#handoffAlert');
   const panel = page.locator('article[data-id="1"] .panel-state');
+  const quota = page.locator('article[data-id="1"] .panel-quota');
   const status = page.locator('#profile-1 .agent-status');
 
   Object.assign(target,{state:'generating',generation:1,limits:sample(11)});
   if (multi) {
     await publish();
-    assert.equal(await page.locator('#handoffAlert,#quotaSound,.low-quota').count(),0);
+    assert.equal(await page.locator('#handoffAlert,#quotaSound,.low-quota,.panel-quota').count(),0);
     assert.equal(await chimes(),0);
     return;
   }
@@ -30,7 +31,24 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
     target.state = state;
     await publish();
     assert.ok(await alert.isHidden());
+    assert.equal(await quota.locator('span').last().textContent(),'11%');
+    assert.equal(await quota.getAttribute('data-level'),'low');
   }
+  for (const [limits,value,level] of [
+    [sample(25),'25%','ready'],
+    [sample(0),'0%','empty'],
+    [sample(0.5),'<1%','low'],
+    [sample(50,{short:{durationSeconds:10800,remaining:50}}),'—','unknown'],
+    [sample(50,{short:null}),'—','unknown'],
+    [sample(50,{status:'cached'}),'—','unknown'],
+    [sample(50,{staleAt:now-1}),'—','unknown']
+  ]) {
+    target.limits = limits;
+    await publish();
+    assert.equal(await quota.locator('span').last().textContent(),value);
+    assert.equal(await quota.getAttribute('data-level'),level);
+  }
+  assert.match(await quota.getAttribute('aria-label'),/пятичасовой лимит: данные устарели/i);
   target.state = 'generating';
   target.generation = 0; // No active Stop control in the native view.
   await publish();
@@ -59,8 +77,10 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
   assert.equal(await page.innerText('#handoffProfile'),target.name);
   assert.equal(await page.locator('#profile-1.low-quota').count(),1);
   assert.match(await page.getAttribute('#profile-1','aria-label'),/Осталось 24,99% пятичасового лимита/);
-  assert.equal(await panel.textContent(),'24,99% · Генерирует');
-  assert.equal(await status.textContent(),await panel.textContent());
+  assert.equal(await panel.textContent(),'Генерирует');
+  assert.equal(await status.textContent(),'24,99% · Генерирует');
+  assert.equal(await quota.locator('span').last().textContent(),'24%');
+  assert.match(await quota.getAttribute('aria-label'),/осталось 24,99%/);
   assert.equal((await last('layout')).views.length,6);
   assert.ok((await last('layout')).views[0].top>grid[0].top);
   await address.blur();
@@ -101,7 +121,8 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
     assert.ok(await alert.isHidden());
   }
   assert.equal(await chimes(),1);
-  assert.equal(await panel.textContent(),'0% · Генерирует');
+  assert.equal(await panel.textContent(),'Генерирует');
+  assert.equal(await quota.getAttribute('data-level'),'empty');
 
   // Two new requests in one poll make one sound and keep the current page in place.
   target.generation++;
@@ -127,13 +148,17 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
   assert.ok(await alert.isHidden());
   assert.equal(await page.locator('.low-quota').count(),0);
 
+  await page.keyboard.press('Control+PageUp');
+  assert.equal(await page.innerText('#counter'),'1 / 3');
   target.state = 'generating';
   target.limits = sample(8,{staleAt:await page.evaluate(()=>Date.now()/1000+2)});
   await publish();
   assert.equal(await chimes(),3);
+  assert.equal(await quota.locator('span').last().textContent(),'8%');
   await page.clock.fastForward(3000);
   assert.ok(await alert.isHidden());
   assert.equal(await status.textContent(),'Генерирует');
+  assert.equal(await quota.locator('span').last().textContent(),'—');
   target.limits = sample(6);
   await publish();
   assert.ok(await alert.isVisible());

@@ -205,14 +205,20 @@ function formatCooldown(untilSec) {
   return h > 0 ? `${h}ч ${m}м` : `${Math.max(1, m)}м`;
 }
 
+function activeQuota(p) {
+  if (!p.limits) return p.usage?.source === 'manual' ? p.usage : {};
+  if (!p.limits.reliable && p.limits.status !== 'manual') return {};
+  return {five:p.limits.short?.remaining,week:p.limits.week?.remaining};
+}
+
 function scoreJuicer(p) {
   if (p.archived || p.running) return -1e9;
   const now = Math.floor(Date.now() / 1000);
   if ((p.cooldown_until || 0) > now) return -1e8;
   const sd = parseSubDate(p.sub_date);
   if (sd.status === 'expired') return -1e7;
-  const five = p.usage?.five;
-  const week = p.usage?.week;
+  const five = activeQuota(p).five;
+  const week = activeQuota(p).week;
   // Prefer known high 5h & week limits; unknown gets middle score (50)
   let s = (five == null ? 50 : five * 2.2) + (week == null ? 25 : week * 0.8);
   const entry = proxyFor(p);
@@ -226,7 +232,7 @@ function scoreJuicer(p) {
 function pickBestJuicer() {
   const candidates = state.profiles.filter(p => !p.archived && !p.running &&
     !working.has(p.id) && parseSubDate(p.sub_date).status !== 'expired' &&
-    p.usage?.five !== 0 && p.usage?.week !== 0 && (p.cooldown_until || 0) <= Math.floor(Date.now() / 1000));
+    activeQuota(p).five !== 0 && activeQuota(p).week !== 0 && (p.cooldown_until || 0) <= Math.floor(Date.now() / 1000));
   if (!candidates.length) return null;
   candidates.sort((a, b) => scoreJuicer(b) - scoreJuicer(a) || (a.number || 0) - (b.number || 0));
   return candidates[0];
@@ -252,7 +258,7 @@ function renderHud(active) {
   for (const p of active) {
     // @full-only
     const isSleep = (p.cooldown_until || 0) > now;
-    const f = p.usage?.five;
+    const f = activeQuota(p).five;
     if (isSleep || (f != null && f <= 10)) sleep++;
     else if (f != null && f > 20) ready++;
     // @end-full
@@ -307,7 +313,7 @@ function firstProfileStep(templates) {
   };
   if (templates.length === 1 && !templates[0].running) return {
     title: 'Создайте профиль для доски', label: 'Создать из шаблона', short: 'Из шаблона',
-    hint: `Из шаблона «${templates[0].name}» перенесутся прокси, закладки и сохранённые данные входа.`,
+    hint: `Профиль получит прокси, закладки и доступ к окну GitHub «${templates[0].name}».`,
     open: () => edit('create', null, templates[0])
   };
   return {
@@ -619,9 +625,11 @@ function renderRow(p) {
     act('Удалить навсегда', 'trash', () => deleteProfile(p), { danger: true });
   } else {
     act('Логины, пароли и 2FA', 'key', () => openCreds(p), { badge: p.creds_count ? String(p.creds_count) : '' });
-    act('Открыть GitHub', 'github', () => action('github', p));
+    const workspace = state.profiles.find(t => t.github_template && t.id === p.github_workspace);
+    act(workspace ? 'GitHub · окно шаблона ' + workspace.name : 'Открыть GitHub', 'github',
+      () => action(p.github_workspace ? 'github_workspace' : 'github', p, workspace));
     // @full-only
-    act('Открыть ChatGPT лимиты', null, () => action('dashboard', p), { text: 'GPT' });
+    act('Лимиты ChatGPT и диагностика', null, () => openUsage(p), { text: 'GPT' });
     // @end-full
     act(sleepTxt ? tone('Разбудить профиль','ВСТАВАЙ!') : tone('Усыпить на 5 ч','АФК на 5 ч'), 'sleep', () => toggleSleep(p, !sleepTxt));
     if (!p.running) {
@@ -652,20 +660,23 @@ async function toggleSleep(p, putToSleep) {
   } catch (e) { message(e.message); }
 }
 
-async function action(type, p) {
+async function action(type, p, workspace) {
   if (working.has(p.id)) return;
   working.add(p.id);
   try {
-    const result = await request(type, reference(p));
-    if (type === 'stop' && !result.stopped) throw Error('Закройте окно профиля вручную и проверьте запросы Chrome.');
-    if (type === 'github' && p.creds_count && !['Chromium','Chrome for Testing'].includes(p.engine)) {
-      await openCreds(p);
+    const payload = reference(p);
+    if (type === 'github_workspace') {
+      if (!workspace) throw Error('Проверьте шаблон GitHub в настройках профиля.');
+      Object.assign(payload, {workspace:workspace.id, workspace_revision:workspace.revision});
     }
+    const result = await request(type, payload);
+    if (type === 'stop' && !result.stopped) throw Error('Закройте окно профиля вручную и проверьте запросы Chrome.');
     if (type === 'mark_github_template') navigate('templates');
     const msgs = {
       github: 'Открываем GitHub в профиле ' + p.name,
+      github_workspace: 'Открываем GitHub в окне ' + workspace?.name,
       // @full-only
-      dashboard: 'Открываем лимиты ChatGPT',
+      dashboard: 'Открываем лимиты Codex',
       // @end-full
       launch: `Запущен ${p.name}`,
       stop: `Профиль ${p.name} остановлен`,
@@ -794,6 +805,10 @@ function edit(mode, p = null, sourceTemplate = null) {
   el('copyInfo').hidden = !dup;
   el('initCredBox').hidden = mode !== 'create';
   el('profileTemplateOption').hidden = mode !== 'create' || creatingTemplate;
+  el('workspaceField').hidden = mode !== 'update' || !!templateEditor;
+  el('githubWorkspace').replaceChildren(new Option('В самом профиле', ''),
+    ...state.profiles.filter(t => t.github_template).map(t => new Option(t.name+' · '+t.proxy,t.id)));
+  el('githubWorkspace').value = p?.github_workspace || '';
   el('identityPicker').hidden = el('profileSubFields').hidden = el('homeField').hidden = !!templateEditor;
   el('home').readOnly = !!templateEditor;
   el('initSite').value = creatingTemplate ? 'github.com' : '';
@@ -895,6 +910,7 @@ el('form').onsubmit = async e => {
     if (id !== 'color' || !el(id).disabled) data[id] = el(id).value.trim();
   }
   if (operation === 'update' || el('name').value.trim()) data.name = el('name').value.trim();
+  if (operation === 'update' && !editing.github_template) data.github_workspace = el('githubWorkspace').value;
   data.sub_date = el('subDate').value.trim();
   data.tags = readTags('profileTags');
   data.proxy = el('scheme').value + '://' + el('endpoint').value.trim();
@@ -1055,14 +1071,15 @@ async function testProxy(q) {
 
 // ChatGPT Usage Limits bars & modal
 function allowance(p, big = false) {
-  const data = p.usage || {};
+  const q = p.limits;
+  const data = q ? {five:q.short?.remaining,week:q.week?.remaining,stamp:q.updatedAt} : activeQuota(p);
   const item = make(big || p.archived ? 'div' : 'button', big ? 'allowance full' : 'allowance');
   item.textContent = p.extension_online ? 'На связи' : p.usage?.disabled ? 'Отключено' : 'Настроить';
   item.title = 'Расширение · ' + p.name;
   // @full-only
   item.textContent = '';
-  const old = data.stamp && Date.now() - data.stamp * 1000 > 3600000;
-  for (const [f, title] of [['five', big ? '5 часов' : '5ч'], ['week', big ? 'Неделя' : 'нед']]) {
+  const old = q?.status === 'cached';
+  for (const [f, title] of [['five', q?.short?.label || (big ? 'Кратк.' : 'ч')], ['week', big ? 'Неделя' : 'нед']]) {
     const n = data[f], line = make('span', 'meter');
     const bar = make('progress', n == null ? 'unknown' : n <= 10 ? 'low' : n <= 25 ? 'mid' : 'normal');
     bar.setAttribute('aria-label', title+' · '+p.name);
@@ -1077,7 +1094,14 @@ function allowance(p, big = false) {
       if (reading) item.append(make('small','',label+' · '+reading.remaining+'% · '+momentOf(reading.stamp)));
     }
   }
-  const note = data.stamp ? (old ? 'Давно · ' : '') + momentOf(data.stamp) : 'Ожидание данных';
+  const note = q?.message || (data.stamp ? momentOf(data.stamp) : 'Источник недоступен');
+  if (big && q) {
+    const source = {webview:'Доска',extension:'Расширение',manual:'Ручной ввод'}[q.source];
+    item.append(make('small','',[source, q.updatedAt && momentOf(q.updatedAt),
+      q.error!==note && q.error].filter(Boolean).join(' · ')));
+    for (const w of [q.short,q.week]) if (w?.resetAt)
+      item.append(make('small','',w.label+' · восстановление '+new Date(w.resetAt*1000).toLocaleString('ru')));
+  }
   item.append(make('small', old ? 'stale' : '', note));
   if (!big && !p.archived) {
     item.title = `Лимиты ChatGPT · ${p.name} · ${note}`;
@@ -1099,14 +1123,27 @@ function renderUsage() {
       : 'Автозагрузка ChatGPT отключена в разделе «Настройки и справка».'
     : 'Чтобы управлять вкладками через ChatGPT, установите расширение ChatGPT от OpenAI из Chrome Web Store в этом профиле.';
   el('revoke').hidden = (!p.usage?.linked && !p.auto_extension) || !!p.usage?.disabled;
-  el('addonHealth').textContent = p.usage?.source === 'webview' ? 'Обновлено во вкладках SWARM IT.' :
-    !state.receiver ? 'Локальный приёмник расширения недоступен.' :
-    p.extension_online ? 'Связь подтверждена за последние 95 с · ' + p.character :
-    p.usage?.disabled ? 'Приём отключён.' :
-    p.usage?.linked ? 'Папка подготовлена. Для проверки связи откройте боковую панель этого профиля.' :
-    p.auto_extension ? 'Расширение подключится при запуске отдельного окна.' :
-    'Подготовьте расширение для отдельного окна.';
+  const health=p.extension || {};
+  const flag = value => value == null ? 'нет подтверждения' : value ? 'да' : 'нет';
+  const errors={receiver:'нет ответа менеджера',permission:'недостаточно разрешений',content:'скрипт страницы недоступен'};
+  el('addonHealth').textContent = health.problem || (health.connected ? 'SWARM IT на связи' : 'Откройте профиль для проверки связи.');
+  el('diagnostics').replaceChildren(...[
+    'Файлы готовы · '+flag(health.prepared),
+    'Установлено · '+flag(health.installed)+' / загружено · '+flag(health.loaded)+' / включено · '+flag(health.enabled),
+    'Разрешения · '+flag(health.permissions),
+    'Скрипт страницы · '+flag(health.content)+' / фоновый обработчик · '+flag(health.worker || null),
+    'Последнее сообщение · '+(health.lastMessage ? momentOf(health.lastMessage) : 'нет'),
+    'Последняя ошибка · '+(errors[health.error] || health.problem || 'нет')
+  ].map(t=>make('p','hint',t)));
   // @full-only
+  const codex = p.usage?.source==='page'||p.usage?.source==='webview';
+  el('codexReading').textContent=codex && p.usage.stamp ?
+    'Codex · 5 ч '+(p.usage.five==null?'—':p.usage.five+'%')+' · неделя '+(p.usage.week==null?'—':p.usage.week+'%')+' · '+momentOf(p.usage.stamp) : '';
+  el('refreshLimits').disabled=p.limits?.status==='refreshing';
+  el('refreshLimits').onclick=async()=>{
+    try { await request('refresh_limits', reference(p)); await refresh(true); }
+    catch(e) { umsg(e.message,true); }
+  };
   el('dashboard').onclick = () => { el('limits').close(); action('dashboard', p); };
   // @end-full
 }
@@ -1121,12 +1158,11 @@ function openUsage(p) {
   el('addonPath').value = '';
   el('pathBox').hidden = el('uMsg').hidden = true;
   // @full-only
-  el('five').value = p.usage?.five ?? '';
-  el('week').value = p.usage?.week ?? '';
+  el('five').value = p.usage?.source==='manual' ? p.usage.five ?? '' : '';
+  el('week').value = p.usage?.source==='manual' ? p.usage.week ?? '' : '';
   // @end-full
   el('extensionUrl').textContent = p.engine === 'Edge' ? 'edge://extensions' : 'chrome://extensions';
   // @full-only
-  el('reloadOpt').checked = !!p.usage?.reload;
   el('otherDetails').open = false;
   for (const key of ['gemini','claude']) el(key).value=p.other_limits?.[key]?.remaining ?? '';
   el('manualDetails').open = !state.receiver;
@@ -1139,12 +1175,12 @@ async function setupAddon(action) {
   const uid=selected;
   const preparing=action==='usage_setup';
   try {
-    const obj=await request(action,{id:uid,reload:!!el('reloadOpt')?.checked});
+    const obj=await request(action,{id:uid,reload:false});
     if (uid!==selected || !el('limits').open) return;
     el('setupDetails').open=true;
     el('pathBox').hidden=false;
     el('addonPath').value=obj.path;
-    umsg(preparing ? 'Готово. Подключайте эту папку только к указанному профилю.' : 'Путь к папке расширения показан ниже.');
+    umsg(preparing ? 'Файлы обновлены. Перезапустите профиль. При ручной установке нажмите «Обновить» в списке расширений.' : 'Путь к папке расширения показан ниже.');
     await refresh(true);
   } catch(e) { if (uid===selected) umsg(e.message,true); }
 }

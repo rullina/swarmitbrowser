@@ -59,7 +59,7 @@ namespace SwarmIt {
             var root = AppDomain.CurrentDomain.BaseDirectory;
             CheckRecentDownloads(root);
             var exited = new TaskCompletionSource<bool>[2];
-            using (var window = new BrowserWindow(broker, Path.Combine(root, "sessions"), Path.Combine(root, "absent.js"))) {
+            using (var window = new BrowserWindow(broker, Path.Combine(root, "sessions"), Path.Combine(root, "parse.js"))) {
                 window.Show(owner);
                 try {
                     await WaitFor(() => window.Profiles.Count == 2, "Roster did not open.");
@@ -149,6 +149,17 @@ namespace SwarmIt {
                     await WaitFor(() => first.Frame.Visible && second.Frame.Visible, "Board did not return.");
                     var intact = await firstView.ExecuteScriptAsync("document.querySelector('#draft').value === 'keep this draft'");
                     if (first.Main.View != firstView || intact != "true") throw new Exception("Tab switching lost the live draft.");
+                    firstView.CoreWebView2.NavigationStarting+=countNavigation;
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('[data-action=detach]').click()");
+                    await WaitFor(() => first.Floating!=null && first.Floating.Visible, "Live view did not detach.");
+                    await WaitForShell(window, "document.querySelectorAll('article').length===1");
+                    if (first.Frame.Parent!=first.Floating) throw new Exception("Wrong floating parent.");
+                    first.Floating.Close();
+                    await WaitFor(() => first.Frame.Visible && first.Frame.Parent==window, "View did not return.");
+                    firstView.CoreWebView2.NavigationStarting-=countNavigation;
+                    if (first.Main.View!=firstView || navigations!=0 ||
+                        await firstView.ExecuteScriptAsync("document.querySelector('#draft').value")!="\"keep this draft\"")
+                        throw new Exception("Detaching the WebView lost its document.");
 
                     await window.Shell.ExecuteScriptAsync(
                         "document.querySelector('.name').click(); const input=document.querySelector('.rename');" +
@@ -225,10 +236,13 @@ namespace SwarmIt {
         // A local virtual host on both isolated test profiles, never a live chat session.
         static async Task CheckRelay(BrowserWindow window,DeskTab first,DeskTab second,string root) {
             var dir=Directory.CreateDirectory(Path.Combine(root,"c"));
-            var markup="<!doctype html><main><div data-message-author-role='user' data-message-id='old'>q</div>"+
+            var markup="<!doctype html><meta charset='utf-8'><aside style='width:52px'><nav>"+
+                "<button aria-label='Использование' aria-description='5-часовой лимит — осталось 11%. Недельный лимит — осталось 82%'></button></nav>"+
+                "<div inert style='opacity:0'><button aria-label='Использование' aria-description='5-часовой лимит — осталось 99%'></button></div></aside>"+
+                "<main><div data-message-author-role='user' data-message-id='old'>q</div>"+
                 "<div data-message-author-role='assistant' data-message-id='answer'>Fixture task</div></main>"+
                 "<textarea id='prompt-textarea'></textarea><button data-testid='send-button'>Send</button>"+
-                "<script>document.querySelector('button').onclick=()=>{const field=document.querySelector('textarea');"+
+                "<script>document.querySelector('[data-testid=send-button]').onclick=()=>{const field=document.querySelector('textarea');"+
                 "const add=(role,text)=>{let node=document.createElement('div');node.dataset.messageAuthorRole=role;"+
                 "node.dataset.messageId='new-'+role;node.innerText=text;document.querySelector('main').append(node)};"+
                 "add('user',field.value);field.value='';add('assistant','Fixture result')};</script>";
@@ -263,6 +277,29 @@ namespace SwarmIt {
             if(await second.Main.View.ExecuteScriptAsync("document.querySelector('textarea').value")!="\"\"")
                 throw new Exception("Unexpected content left in executor draft.");
             Console.WriteLine("PASS: WebView2 relay completed one local round trip");
+            await CheckActivity(second);
+        }
+
+        static async Task CheckActivity(DeskTab tab) {
+            var view=tab.Main.View;
+            await view.ExecuteScriptAsync(
+                "document.querySelector('main').innerHTML=`<div data-turn-key='test'><div data-completed-response-item='step'>progress</div></div>"+
+                "<div data-codex-composer-root data-composer-placement='thread'><div data-composer-body>"+
+                "<button data-composer-primary-action aria-label='Stop'>x</button></div></div>`");
+            tab.NextLimitCheck=DateTime.UtcNow;
+            await WaitFor(()=>tab.Signal=="generating"&&!tab.Checking,"WebView2 missed Stop.");
+            await view.ExecuteScriptAsync("document.querySelector('[data-composer-primary-action]').ariaLabel='Отправить'");
+            await WaitFor(()=>tab.Signal=="idle"&&!tab.Checking,"A progress item was treated as an answer.");
+            await view.ExecuteScriptAsync("document.querySelector('[data-composer-primary-action]').ariaLabel='Stop'");
+            tab.NextLimitCheck=DateTime.UtcNow;
+            await WaitFor(()=>tab.Signal=="generating"&&!tab.Checking,"WebView2 missed the next Stop.");
+            await view.ExecuteScriptAsync(
+                "document.querySelector('[data-composer-primary-action]').ariaLabel='Отправить';"+
+                "document.querySelector('[data-turn-key]').innerHTML=`<div data-turn-response='answer'>"+
+                "<div data-final-response='true' data-completed-response-item='reply'>fixture</div></div>`");
+            await WaitFor(()=>tab.Signal=="done"&&!tab.Checking,"WebView2 did not confirm a final reply.");
+            if(tab.Quiet<2)throw new Exception("WebView2 missed the confirmation poll.");
+            Console.WriteLine("PASS: collapsed rail and confirmed reply on a local WebView2 page");
         }
 
         static async Task Check(Room first, Room second) {

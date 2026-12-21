@@ -66,22 +66,26 @@ vm.runInNewContext(script('watch.js'),ctx);
 function checkChat() {
  const events={},timers=new Map(), states=[];
  let poll, focus=false, stop=true, alert='', serial=0;
- const visible={closest(){return null;},getBoundingClientRect(){return {width:20,height:30}}};
+ const visible={closest(){return null;},matches(){return false;},getBoundingClientRect(){return {width:20,height:30}}};
+ const answer={...visible,querySelector:sel=>sel.includes('copy-turn-action')?visible:null,
+  getAttribute:key=>key==='data-message-author-role'?'assistant':'fixture'};
  const win={addEventListener(n,f){events[n]=f;}};
  win.top=win;
- const doc={hidden:true,hasFocus:()=>focus,querySelector:()=>visible,documentElement:{},
+ const doc={hidden:true,hasFocus:()=>focus,querySelector:()=>null,documentElement:{},
   querySelectorAll(selector){
+    if(selector.includes('#prompt-textarea')) return [visible];
+    if(selector==='[data-message-author-role]') return stop?[]:[answer];
     if(selector.includes('stop-button')) return stop?[visible]:[];
     if(selector.includes('role="alert"')) return alert?[{...visible,innerText:alert}]:[];
     return [];
   },addEventListener(n,f){events[n]=f;}};
- const loc={hostname:'chatgpt.com',pathname:'/c/demo'};
+ const loc={origin:'https://chatgpt.com',hostname:'chatgpt.com',pathname:'/c/demo'};
  const run=delay=>{
    const key=[...timers.keys()].find(k=>timers.get(k).delay===delay);
    assert(key,'missing timer '+delay);
    const item=timers.get(key);timers.delete(key);item.fn();
  };
- vm.runInNewContext(script('chat_status.js'),{
+ vm.runInNewContext(fs.readFileSync('desk/observe.js','utf8')+'\n'+script('chat_status.js'),{
   window:win,document:doc,location:loc,MutationObserver:class{observe(){}},
   getComputedStyle:()=>({visibility:'visible'}),Date:{now:()=>clock},
   chrome:{runtime:{async sendMessage(m){states.push(m.state);return {ok:true};}}},
@@ -97,7 +101,7 @@ function checkChat() {
  run(1200);assert.equal(states.at(-1),'idle');
  stop=true;poll();stop=false;alert='Вы достигли лимита';poll();assert.equal(states.at(-1),'limit');
  alert='';poll();assert.equal(states.at(-1),'idle');
- loc.hostname='auth.openai.com';poll();assert.equal(states.at(-1),'login');
+ loc.origin='https://auth.openai.com';poll();assert.equal(states.at(-1),'login');
 }
 (async()=>{
  page.innerText='Private sample\n5 hour limit\n74% remaining\nWeekly limit\n90% used';
@@ -106,13 +110,16 @@ function checkChat() {
  assert.deepEqual(requests[0].body,{binding:'local-demo',five:74,week:10});
  assert.equal(requests[0].options.credentials,'omit');
  clock+=11000;await interval();assert.equal(requests.length,1);
- ctx.location.pathname='/c/example';
+ ctx.location.pathname='/c/example';sender.url='https://chatgpt.com/c/example';
+ ctx.readWebQuota=()=>({status:'missing'});
  page.innerText='Weekly limit\n9% remaining';
- clock+=610000;await interval();assert.equal(requests.length,1);assert.equal(refreshed,false);
- ctx.location.pathname='/codex/settings/usage';
+ clock+=610000;await interval();assert.equal(requests.length,2);assert.equal(refreshed,false);
+ assert.deepEqual(requests.at(-1).body,{binding:'local-demo',sample:{status:'missing'}});
+ assert.equal(requests.at(-1).target,'http://127.0.0.1:38746/web_limits');
+ ctx.location.pathname='/codex/settings/usage';sender.url=url;
  await interval();assert.equal(refreshed,false);
  assert.deepEqual(requests.at(-1).body,{binding:'local-demo',five:null,week:9});
- clock+=610000;await interval();assert.equal(refreshed,true);
+ clock+=610000;await interval();assert.equal(refreshed,false);
  await Promise.all(['generating','done','idle'].map(state=>chrome.runtime.sendMessage({type:'polka_chat_status',state})));
  assert.deepEqual(requests.slice(-3).map(r=>r.body.state),['generating','done','idle']);
  removed(5);await new Promise(setImmediate);

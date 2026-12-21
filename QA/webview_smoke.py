@@ -38,6 +38,11 @@ class FixtureBroker(BaseHTTPRequestHandler):
         action = data["action"]
         if action == "roster":
             result = {"profiles": self.server.profiles}
+        elif action == "web_limits" and not self.server.multi:
+            if data["sample"]["status"] == "current":
+                assert data["sample"]["short"]["remaining"] == 11 and data["sample"]["week"]["remaining"] == 82
+                self.server.checked_limits = True
+            result = {}
         elif action == "agent_mode" and not self.server.multi:
             result = {"enabled": data["enabled"]}
         elif action == "relay_check" and not self.server.multi:
@@ -90,6 +95,8 @@ def main():
         work = Path(folder) / "Windows"
         work.mkdir()
         shutil.copytree(src.parent / "desk", work.parent / "desk")
+        if not multi:
+            shutil.copyfile(src.parent / "extension/parse.js", work / "parse.js")
         addon = work / "addon"
         addon.mkdir()
         (addon / "manifest.json").write_text(json.dumps({
@@ -116,6 +123,7 @@ def main():
             broker.addon = str(addon)
             broker.multi = multi
             broker.checked_batch = False
+            broker.checked_limits = False
             broker.key = secrets.token_urlsafe(32)
             broker.profiles = [
                 {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft", "character": ""}
@@ -128,6 +136,8 @@ def main():
                 subprocess.run([str(app)], cwd=work, env=env, timeout=120, check=True)
                 if broker.checked_batch == multi:
                     raise RuntimeError("Missing or mixed board excerpts.")
+                if broker.checked_limits == multi:
+                    raise RuntimeError("Unexpected ChatGPT WebView2 readings.")
                 if broker.profiles[0]["name"] != "Renamed fixture":
                     raise RuntimeError("Native workspace did not send the profile rename to the broker.")
             finally:

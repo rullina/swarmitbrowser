@@ -2,16 +2,19 @@
 from __future__ import annotations
 
 import ctypes
-from app_paths import APP_DIR, profile_store
+from app_paths import APP_DIR, profile_store, persistent_store, packaged_store
+import recovery
 from browser_runtime import AUTO_ENGINES, portable_cft, process_exists, start_process, stop_profile_process
 from chat_state import ChatState
 import identity
+import extension_health
 import characters
 import proxy_book
 import taskbar
 # @full-only
 from orchestrator import TaskQueue, suggest_routes, check_codex, login_codex
 from handoff import handoff
+import monitor
 # @end-full
 import usage
 import rooms
@@ -60,6 +63,9 @@ class Problem(Exception):
 
 
 def data_root() -> Path:
+    target = packaged_store()
+    if target is not None:
+        return persistent_store(APP_DIR, target)
     return profile_store(APP_DIR)
 
 
@@ -220,6 +226,7 @@ def _migrate_profiles(c):
         ("autofill", "INTEGER DEFAULT 1"),
         ("cooldown_until", "INTEGER DEFAULT 0"),
         ("github_template", "INTEGER NOT NULL DEFAULT 0"),
+        ("github_workspace", "TEXT NOT NULL DEFAULT ''"),
         ("tags", "TEXT NOT NULL DEFAULT '[]'"),
     ]
     for col, ddl in additions:
@@ -297,8 +304,10 @@ class Profiles:
         self.chatgpt_dir = addon if (addon / "manifest.json").is_file() and "," not in str(addon) else None
         self.receiver = False
         self.last_contact = {}
+        self.extension_health = {}
         self.contact_lock = threading.Lock()
         self.chats = ChatState()
+        self.board_chats = ChatState()
         self.layouts = Workspaces(self, field, Problem)
         self.book = proxy_book.ProxyBook(self, proxy_address, field, Problem)
         # @full-only
@@ -306,6 +315,10 @@ class Profiles:
         self.agent_enabled = False
         self.agent_calls = 0
         self.tasks = None
+        self.refresh_requests = {}
+        # A recent timestamp on disk does not establish a live connection.
+        self.board_observed = set()
+        self.extension_observed = set()
         # @end-full
         self.board_process = None
         self.groups_process = None
@@ -322,6 +335,9 @@ class Profiles:
             _migrate_profiles(c)
             proxy_book.initialize(c)
             usage.initialize(c)
+            # @full-only
+            monitor.initialize(c)
+            # @end-full
             self.layouts.initialize(c)
             c.execute("""CREATE TABLE IF NOT EXISTS other_limits (
                       uid TEXT, service TEXT, remaining INTEGER, stamp INTEGER,
@@ -361,12 +377,34 @@ class Profiles:
     def contact(self, uid):
         with self.contact_lock:
             self.last_contact[uid] = time.monotonic()
+            self.extension_health.setdefault(uid, {})["lastMessage"] = int(time.time())
+
+    # @full-only
+    def limits(self, rows, item, reading):
+        uid = item["id"]
+        with self.contact_lock:
+            pending = self.refresh_requests.get(uid, 0) > time.monotonic()
+            if item["running"]:
+                online = uid in self.extension_observed and time.monotonic() - self.last_contact.get(uid, -1000) <= 95
+            else:
+                process = self.board_process
+                online = uid in self.board_observed and process is not None and process.poll() is None
+        return monitor.view(rows, uid, reading, item["running"], online, pending)
+    # @end-full
 
     def live_chats(self):
         with self.tx(write=False) as c:
             rows = c.execute("SELECT id,pid FROM profiles WHERE archived=0").fetchall()
         alive = {p["id"] for p in rows if self.alive(p["pid"])}
-        return self.chats.snapshot(alive)
+        return self.chat_snapshot(alive)
+
+    def chat_snapshot(self, alive):
+        result = self.chats.snapshot(alive)
+        if self.board_process and self.board_process.poll() is None:
+            for uid, state in self.board_chats.snapshot(set()).items():
+                if uid not in alive:
+                    result[uid] = state
+        return result
 
     def listing(self):
         profiles = []
@@ -374,6 +412,9 @@ class Profiles:
             prefs = dict(c.execute("SELECT key,value FROM ui_settings").fetchall())
             entries = proxy_book.entries(c)
             readings = usage.readings(c)
+            # @full-only
+            limits = monitor.snapshots(c)
+            # @end-full
             other = {}
             for r in c.execute("SELECT * FROM other_limits"):
                 other.setdefault(r["uid"], {})[r["service"]] = dict(remaining=r["remaining"], stamp=r["stamp"])
@@ -385,7 +426,7 @@ class Profiles:
             for p in rows_raw:
                 if self.alive(p["pid"]):
                     alive_ids.add(p["id"])
-            live_chats = self.chats.snapshot(alive_ids)
+            live_chats = self.chat_snapshot(alive_ids)
             for p in rows_raw:
                 item = dict(p)
                 item.pop("namekey")
@@ -414,6 +455,10 @@ class Profiles:
                 with self.contact_lock:
                     item["extension_online"] = bool(item["usage"].get("linked") and
                                                     time.monotonic() - self.last_contact.get(p["id"], -1000) <= 95)
+                item["extension"] = extension_health.describe(self, item)
+                # @full-only
+                item["limits"] = self.limits(limits, item, item["usage"])
+                # @end-full
                 profiles.append(item)
         nick, face = characters.first_free({characters.slot(r["character"]) for r in rows_raw if r["character"]})
         number = max((p["number"] for p in rows_raw), default=0) + 1
@@ -444,6 +489,10 @@ class Profiles:
         return row
 
     def copy_template_credentials(self, c, source, target, site, has_own_login):
+        # GitHub templates own a persistent browser, not a set of secrets to distribute.
+        if c.execute("SELECT github_template FROM profiles WHERE id=?", (source,)).fetchone()[0]:
+            c.execute("UPDATE profiles SET github_workspace=? WHERE id=?", (source, target))
+            return
         excluded = vault.normalize_site(site) if has_own_login else ""
         c.execute("""INSERT INTO credentials(uid,site,site_key,login,password_enc,totp_enc,note,created)
                      SELECT ?,site,site_key,login,password_enc,totp_enc,note,created
@@ -497,6 +546,12 @@ class Profiles:
                 if action == "update":
                     if src["launched"] and engine != src["engine"]:
                         raise Problem("Для смены браузера создайте копию профиля.")
+                    if "github_workspace" in data and not src["github_template"]:
+                        workspace = field(data, "github_workspace", 32)
+                        if workspace and not c.execute("""SELECT 1 FROM profiles
+                                WHERE id=? AND github_template=1 AND archived=1""", (workspace,)).fetchone():
+                            raise Problem("Шаблон GitHub изменился. Выберите его заново.")
+                        c.execute("UPDATE profiles SET github_workspace=? WHERE id=?", (workspace, src["id"]))
                     color = req_color or src["color"] or identity.PALETTE[0]["hex"]
                     mascot = req_mascot or src["mascot"] or identity.MASCOTS[0]["id"]
                     c.execute("""UPDATE profiles SET name=?,namekey=?,engine=?,proxy=?,home=?,collection=?,
@@ -526,6 +581,9 @@ class Profiles:
                     target = self.folder(uid)
                     target.mkdir(mode=0o700)
                     created = target
+                    if src and (src["github_template"] or src["github_workspace"]):
+                        workspace = src["id"] if src["github_template"] else src["github_workspace"]
+                        c.execute("UPDATE profiles SET github_workspace=? WHERE id=?", (workspace, uid))
                     if src and data.get("bookmarks") is True:
                         copied = copy_bookmarks(self.folder(src["id"]), target)
                     # Optional inline initial credential when creating a new profile
@@ -555,9 +613,17 @@ class Profiles:
         synced = action != "update" or usage.sync_extension_if_exists(self, uid)
         return dict(id=uid, copied=copied, synced=synced)
 
-    def run(self, payload, check, link=None, *, standalone=False):
+    def run(self, payload, check, link=None, *, standalone=False, shared=False):
         with self.tx() as c:
             p = self.resolve(c, payload, allow_running=bool(link))
+            if shared:
+                if p["archived"] or not p["github_workspace"] or p["github_workspace"] != payload.get("workspace"):
+                    raise Problem("Связь с шаблоном изменилась. Проверьте настройки профиля.")
+                p = c.execute("""SELECT * FROM profiles WHERE id=? AND archived=1
+                                 AND github_template=1 AND revision=?""",
+                              (p["github_workspace"], payload.get("workspace_revision"))).fetchone()
+                if not p:
+                    raise Problem("Шаблон GitHub изменился. Обновите список и выберите его заново.")
             if p["archived"] and not (p["github_template"] and link == usage.GITHUB_PAGE):
                 raise Problem("Сначала верните профиль из архива.")
             exe = self.browsers.get(p["engine"])
@@ -596,6 +662,10 @@ class Profiles:
                 threading.Thread(target=proc.wait, daemon=True).start()
                 return {}
             self.chats.forget(p["id"])
+            # @full-only
+            with self.contact_lock:
+                self.extension_observed.discard(p["id"])
+            # @end-full
             c.execute("UPDATE profiles SET pid=?, launched=?, revision=revision+1 WHERE id=?",
                       (proc.pid, int(time.time() * 1000), p["id"]))
         try:
@@ -830,7 +900,8 @@ class Profiles:
                     row = c.execute("SELECT id, pid FROM profiles WHERE id=?", (uid,)).fetchone()
                     if not row:
                         continue
-                    if flag and self.alive(row["pid"]):
+                    if self.alive(row["pid"]) or (not flag and c.execute(
+                            "SELECT 1 FROM profiles WHERE id=? AND github_template=1", (uid,)).fetchone()):
                         skipped += 1
                         continue
                     c.execute("UPDATE profiles SET archived=?, revision=revision+1 WHERE id=?", (flag, uid))
@@ -884,7 +955,10 @@ class Profiles:
                 # can finish in the manager even after the old window has closed.
                 with self.agent_lock:
                     self.agent_enabled = False
+                with self.contact_lock:
+                    self.board_observed.clear()
                 # @end-full
+                self.board_chats = ChatState()
                 process = rooms.launch(self, Problem, proxy_address, browser_channel=browser_channel)
                 self.board_process = process
             else:
@@ -950,23 +1024,18 @@ class Profiles:
                                     WHERE archived=0 ORDER BY number""").fetchall()
                 # @full-only
                 readings = usage.readings(c)
+                limits = monitor.snapshots(c)
                 # @end-full
             running = {r["id"] for r in rows if self.alive(r["pid"])}
-            status = self.chats.snapshot(running)
+            status = self.chat_snapshot(running)
             profiles = []
             for row in rows:
                 item = dict(row)
                 del item["pid"]
                 item["running"] = row["id"] in running
-                item["state"] = status.get(row["id"], {}).get("state") if item["running"] else None
+                item["state"] = status.get(row["id"], {}).get("state")
                 # @full-only
-                reading = readings.get(row["id"])
-                if reading and reading["stamp"] is not None:
-                    item["limits"] = {"updatedAt": reading["stamp"]}
-                    for key, field_name, label in (("short", "five", "5 часов"), ("week", "week", "Неделя")):
-                        remaining = reading[field_name]
-                        if remaining is not None:
-                            item["limits"][key] = {"remaining": remaining, "label": label}
+                item["limits"] = self.limits(limits, item, readings.get(row["id"], {}))
                 # @end-full
                 profiles.append(item)
             result = {"profiles": profiles}
@@ -984,7 +1053,7 @@ class Profiles:
             if self.alive(profile["pid"]):
                 return self.layouts.perform({"action": "layout_focus", "id": uid})
             return self.run({"id": uid, "revision": profile["revision"]}, False, standalone=True)
-        with self.tx(write=action in ("rename", "limits", "add_login")) as c:
+        with self.tx(write=action in ("rename", "limits", "web_limits", "add_login")) as c:
             profile = c.execute("SELECT * FROM profiles WHERE id=? AND archived=0", (uid,)).fetchone()
             if not profile:
                 raise Problem("Профиль недоступен. Обновите доску.")
@@ -993,6 +1062,18 @@ class Profiles:
             if action == "route":
                 return {"proxy": self.book.route(c, profile["proxy"])}
             # @full-only
+            if action == "web_limits":
+                activity = data.get("activity", "open")
+                if activity not in ("open","generating","done","idle","login","limit"):
+                    raise ValueError()
+                monitor.observe(c, uid, "webview", data.get("sample"))
+                self.board_chats.update(uid, 0, "closed" if activity == "open" else activity)
+                external = self.alive(profile["pid"])
+                with self.contact_lock:
+                    self.board_observed.add(uid)
+                    if not external:
+                        self.refresh_requests.pop(uid, None)
+                return {}
             if action == "limits":
                 five, week = usage.validate(data)
                 if five is None and week is None:
@@ -1058,6 +1139,17 @@ class Profiles:
         # @full-only
         if action == "usage_save":
             return usage.apply(self, data, Problem)
+        if action == "refresh_limits":
+            with self.tx(write=False) as c:
+                row = self.resolve(c, data, allow_running=True)
+                if row["archived"]:
+                    raise Problem("Профиль недоступен.")
+                connected = self.alive(row["pid"])
+                if not connected and (not self.board_process or self.board_process.poll() is not None):
+                    raise Problem("Откройте ChatGPT на доске или в окне профиля.")
+                with self.contact_lock:
+                    self.refresh_requests[row["id"]] = time.monotonic() + (40 if connected else 10)
+            return {}
         if action == "other_limits":
             with self.tx() as c:
                 row = self.resolve(c, data, allow_running=True)
@@ -1112,6 +1204,8 @@ class Profiles:
         # @end-full
         if action == "github":
             return self.run(data, False, usage.GITHUB_PAGE)
+        if action == "github_workspace":
+            return self.run(data, False, usage.GITHUB_PAGE, shared=True)
         if action == "list":
             return self.listing()
         if action in ("create", "copy", "update"):
@@ -1158,6 +1252,9 @@ class Profiles:
             with self.tx() as c:
                 row = self.resolve(c, data)
                 archived = int(action == "archive")
+                if row["github_template"] and not archived:
+                    c.execute("UPDATE profiles SET github_workspace='',revision=revision+1 WHERE github_workspace=?",
+                              (row["id"],))
                 c.execute("UPDATE profiles SET archived=?,github_template=?,revision=revision+1 WHERE id=?",
                           (archived, archived and row["github_template"], row["id"]))
             self.chats.forget(row["id"])
@@ -1176,8 +1273,13 @@ class Profiles:
                     raise Problem("Сначала перенесите профиль в архив.")
                 folder = self.folder(row["id"])
                 addon = usage._target(self, row["id"])
+                c.execute("UPDATE profiles SET github_workspace='',revision=revision+1 WHERE github_workspace=?",
+                          (row["id"],))
                 c.execute("DELETE FROM credentials WHERE uid=?", (row["id"],))
                 c.execute("DELETE FROM readings WHERE uid=?", (row["id"],))
+                # @full-only
+                c.execute("DELETE FROM web_limits WHERE uid=?", (row["id"],))
+                # @end-full
                 c.execute("DELETE FROM other_limits WHERE uid=?", (row["id"],))
                 c.execute("DELETE FROM profiles WHERE id=?", (row["id"],))
             self.chats.forget(row["id"])
@@ -1300,6 +1402,8 @@ def main():
         if not (UI / filename).is_file():
             raise Problem("Распакуйте архив целиком. Не хватает файлов интерфейса в папке ui.")
     root = data_root()
+    if packaged_store() is not None:
+        recovery.before_upgrade(root)
     with Panel(Profiles(root, browsers)) as panel, ExitStack() as stack:
         stack.callback(panel.store.book.relays.close)
         try:
@@ -1326,8 +1430,9 @@ def main():
         stack.callback(watcher.join, 3)
         stack.callback(watcher.stop)
         # No resident service: stop after the panel stops sending authenticated heartbeats.
+        grace = 8 if packaged_store() is not None else 150
         while True:
-            if proc.poll() is not None and time.monotonic() - panel.last >= 150:
+            if proc.poll() is not None and time.monotonic() - panel.last >= grace:
                 with panel.store.tx(write=False) as c:
                     rows = c.execute("""SELECT p.pid FROM profiles p JOIN proxy_book b ON b.address=p.proxy
                                         WHERE p.pid>0 AND length(b.auth_enc)>0""").fetchall()
@@ -1351,12 +1456,36 @@ def show_error(msg):
         print(msg, file=sys.stderr)
 
 
+def startup():
+    root = packaged_store()
+    if root is None:
+        return main()
+    with recovery.exclusive(root.parent):
+        if sys.argv[1:] == ["--backup"]:
+            destination = recovery.backup(root)
+            ctypes.windll.user32.MessageBoxW(None, str(destination), "SWARM IT · Копия создана", 0x40)
+        elif sys.argv[1:2] == ["--restore"]:
+            snapshots = sorted(p for p in (root.parent/"Backups").glob("*") if (p/"integrity.dpapi").is_file())
+            if not snapshots:
+                raise Problem("Нет локальных резервных копий.")
+            selected = Path(sys.argv[2]).resolve() if len(sys.argv)>2 else snapshots[-1]
+            if selected not in snapshots:
+                raise Problem("Укажите папку копии внутри Backups.")
+            prompt = "Восстановить копию " + selected.name + "?\nТекущие данные сохранятся отдельно."
+            if ctypes.windll.user32.MessageBoxW(None, prompt, "SWARM IT", 0x124)==6:
+                previous = recovery.restore(root, selected)
+                note = "Предыдущее хранилище сохранено в " + str(previous) if previous.exists() else str(root)
+                ctypes.windll.user32.MessageBoxW(None, note, "SWARM IT · Данные восстановлены", 0x40)
+        else:
+            main()
+
+
 if __name__ == "__main__":
     if os.name == "nt" and getattr(sys, "frozen", False):
         # Let external Chrome and WebView2 processes load their own DLLs.
         ctypes.windll.kernel32.SetDllDirectoryW(None)
     try:
-        main()
+        startup()
     except Problem as exc:
         show_error(str(exc))
         sys.exit(1)

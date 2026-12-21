@@ -8,6 +8,43 @@ from tempfile import TemporaryDirectory
 APP_DIR = (Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)).resolve().parent
 
 
+def packaged_store() -> Path | None:
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return None
+    local = os.environ.get("LOCALAPPDATA", "")
+    if not Path(local).is_absolute():
+        raise OSError("Не удалось определить LOCALAPPDATA.")
+    edition = "SwarmItMulti" if Path(sys.executable).stem.lower()=="swarmitmulti" else "SwarmItBrowser"
+    return Path(local) / edition / "profiles"
+
+
+def persistent_store(app_dir, root):
+    """Only the first packaged launch adopts a portable store. Never merge two identities."""
+    from recovery import check_database, copy_verified, reject_link
+    root.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    reject_link(root.parent)
+    if root.exists():
+        reject_link(root)
+        return root
+    if any(root.parent.glob("before-restore-*")):
+        raise OSError("Хранилище отсутствует после восстановления. Проверьте папку before-restore и Restore.cmd.")
+    old = app_dir / "profiles"
+    if not old.exists():
+        old = legacy_profile_store()
+    if not old or not old.exists():
+        root.mkdir(mode=0o700)
+        return root
+    if root.resolve().is_relative_to(old.resolve()):
+        raise OSError("Выберите папку приложения вне хранилища данных.")
+    reject_link(old)
+    check_database(old)
+    with TemporaryDirectory(prefix=".migrating-", dir=root.parent) as staging:
+        copied = Path(staging) / "profiles"
+        copy_verified(old, copied)
+        copied.rename(root)
+    return root
+
+
 def legacy_profile_store() -> Path | None:
     if os.name == "nt":
         local_app_data = os.environ.get("LOCALAPPDATA")

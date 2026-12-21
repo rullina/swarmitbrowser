@@ -10,6 +10,10 @@
 PolkaProfiles/
 polka-profiles/
 profiles/
+Backups/
+before-restore-*/
+.migrating-*/
+.manager.lock
 .profiles-migration-*/
 panel/
 groups/

@@ -53,6 +53,19 @@ function announce() {
   paintToolbarBadge();
   // A prepared folder is not proof of installation. Confirm contact even on a blank tab.
   postLocal("/profile", {}).then(r => r.body?.cancel()).catch(() => {});
+  reportHealth(false);
+}
+let lastHealth = 0, previousError = "";
+async function reportHealth(content) {
+  if (!chrome.permissions || (content && Date.now()-lastHealth < 60000)) return;
+  lastHealth = Date.now();
+  try {
+    const permissions = await chrome.permissions.contains({
+      permissions:["storage","sidePanel","clipboardWrite"], origins:["http://127.0.0.1/*"]
+    });
+    const response = await postLocal("/health", {content,permissions,error:permissions?previousError:"permission"});
+    previousError = response.ok ? "" : "receiver";
+  } catch { previousError = "receiver"; }
 }
 chrome.runtime.onInstalled?.addListener(announce);
 chrome.runtime.onStartup?.addListener(announce);
@@ -63,7 +76,12 @@ const queues = new Map();
 function sendStatus(tab, state) {
   const prior = queues.get(tab) || Promise.resolve();
   const next = prior.then(() => postLocal("/chat_status", {tab, state}))
-    .then(r => ({ok:r.ok}), () => ({ok:false}));
+    .then(async r => {
+      if (r.ok && (await r.json()).readNow && state!=="closed") {
+        chrome.tabs.sendMessage(tab,{type:"swarm_read_quota"},{frameId:0}).catch(()=>{previousError="content";});
+      }
+      return {ok:r.ok};
+    }).catch(() => ({ok:false}));
   queues.set(tab, next);
   next.then(() => { if (queues.get(tab) === next) queues.delete(tab); });
   return next;
@@ -144,7 +162,28 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!chat) return;
   if (message.type === "polka_chat_status") {
     if (!["generating", "done", "idle", "limit", "login", "closed"].includes(message.state)) return;
+    reportHealth(true);
     sendStatus(sender.tab.id, message.state).then(respond);
+    return true;
+  }
+  if (message.type === "swarm_web_quota") {
+    if (!/^https:\/\/chatgpt\.com\//.test(sender.url) ||
+        /^https:\/\/chatgpt\.com\/(?:codex(?:[/?#]|$)|settings\/usage)/.test(sender.url) ||
+        (sender.origin && sender.origin!=="https://chatgpt.com") ||
+        (sender.documentLifecycle && sender.documentLifecycle!=="active")) return;
+    const sample=message.sample;
+    if (!sample || !["current","missing","login","switched","error","unavailable"].includes(sample.status)) return;
+    const clean={status:sample.status};
+    for (const key of ["short","week"]) {
+      if (!sample[key]) continue;
+      const {remaining,durationSeconds,resetAt}=sample[key];
+      if (!Number.isFinite(remaining)||remaining<0||remaining>100||!Number.isInteger(durationSeconds)||
+          (resetAt!=null && !Number.isSafeInteger(resetAt))) return;
+      clean[key]={remaining,durationSeconds,resetAt};
+    }
+    postLocal("/web_limits",{sample:clean}).then(r=>respond({ok:r.ok})).catch(()=>{
+      previousError="receiver";respond({ok:false});
+    });
     return true;
   }
   if (message.type || !/^https:\/\/chatgpt\.com\/(?:codex\/)?settings\/usage\/?(?:\?[^#]*)?$/.test(sender.url || "")) return;

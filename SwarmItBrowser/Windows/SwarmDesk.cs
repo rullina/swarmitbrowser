@@ -956,8 +956,13 @@ class BrowserWindow:Form {
         tab.Visible=true;
         tab.Frame.Visible=true;
         MemoryTarget(tab,true);
-        window.Show(this);
-        tab.Current.View.Focus();
+        // WinForms selects the first tab stop on Show. WebView2 treats that as
+        // keyboard traversal and scrolls the first input on the page into view.
+        var view=tab.Current.View;
+        bool tabStop=view.TabStop;
+        view.TabStop=false;
+        try{window.Show(this);}
+        finally{view.TabStop=tabStop;}
         rosterVersion++;
         Send(new{type="floating",tab.Profile.id,running=true});
         PollRoster();

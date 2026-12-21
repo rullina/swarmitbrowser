@@ -74,7 +74,7 @@ class ProfileSessions(TestCase):
         check(False)
         with patch("rooms.launch", return_value=Mock()) as launch:
             launch.return_value.poll.return_value = None
-            self.store.open_workspace()
+            self.store.open_workspace(browser_channel=("http://localhost/desk", "fixture"))
         check(False)
         self.store.browser_request(reading)
         check(True)

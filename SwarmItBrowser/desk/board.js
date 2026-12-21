@@ -444,7 +444,7 @@ function createAgent(id) {
   button.ondblclick = ()=>{if (!roster.get(id).running) expand(id);};
   draggable(button,id);
   bookmark.onclick = ()=>toggleBookmark(id);
-  separate.onclick = ()=>external(roster.get(id));
+  separate.onclick = ()=>send({type:'detach',id});
   bindAgentDetails(id,button);
   return {slot,button,bookmark,separate,face,img:face.querySelector('img'),
     name:button.querySelector('.agent-name'),status:button.querySelector('.agent-status'),
@@ -467,7 +467,7 @@ function updateAgent(id) {
   // @end-full
   item.button.dataset.quota = quotaState(p);
   item.separate.hidden = !!p.running;
-  item.separate.title = 'Открыть отдельный браузер';
+  item.separate.title = 'Открыть в отдельном окне с тем же сеансом';
   item.separate.setAttribute('aria-label',item.separate.title+' · '+p.name);
   setBookmark(item.bookmark,id);
   quotaWindows.forEach(([key],i)=>{
@@ -1330,10 +1330,13 @@ bridge.addEventListener('message',({data})=>{
     return;
   }
   if (data.type==='notice') return notice(data.text);
-  if (data.type==='reattach') {
+  if (data.type==='floating' && roster.has(data.id)) {
+    // Apply the move immediately, even if a manager poll is still in flight.
+    roster.get(data.id).running = data.running;
+    previousRoster = null;
     lastLayout = null;
-    if (rows.includes(data.id)) select(data.id);
-    layout();
+    if (data.running) render();
+    else select(data.id);
     return;
   }
   if (data.type==='downloads') return showDownloads(data);

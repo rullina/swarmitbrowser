@@ -12,7 +12,7 @@ FILES = (
     "polka.py", "proxy_book.py", "proxy_relay.py", "rooms.py", "taskbar.py", "usage.py",
     "vault.py", "win_windows.py", "workspaces.py", "recovery.py",
     "ui/*.html", "ui/*.css", "ui/*.js", "ui/*.svg", "ui/*.ico", "ui/*.png", "ui/avatars/*/*.png",
-    "desk/board.html", "desk/board.css", "desk/board.js", "desk/logo.svg",
+    "desk/board.html", "desk/board.css", "desk/board.js", "desk/board.svg", "desk/logo.svg",
     "extension/manifest.json", "extension/*.html", "extension/ext.css", "extension/badge.js",
     "extension/panel.js", "extension/worker.js", "extension/newtab.js",
     "extension/site_credentials.js",

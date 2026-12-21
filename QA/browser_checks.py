@@ -30,7 +30,8 @@ class MultiChecks(unittest.TestCase):
         self.assertFalse((BROWSER / "orchestrator.py").exists())
         self.assertFalse(hasattr(self.store, "tasks"))
         self.assertEqual({p.name for p in (BROWSER / "desk").iterdir()},
-                         {"board.js", "board.html", "board.css", "logo.svg"})
+                         {"board.js", "board.html", "board.css", "board.svg", "logo.svg"})
+        self.assertTrue((BROWSER / "ui" / "board.ico").is_file())
         for path in BROWSER.rglob("*"):
             if path.suffix in {".js", ".css", ".html", ".json", ".py"}:
                 self.assertNotRegex(path.read_text(encoding="utf-8"),

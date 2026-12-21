@@ -320,8 +320,9 @@ class Profiles:
         self.board_observed = set()
         self.extension_observed = set()
         # @end-full
+        self.board_process = None
         self.groups_process = None
-        self.groups_lock = threading.Lock()
+        self.workspace_lock = threading.Lock()
         with self.tx() as c:
             c.execute("""CREATE TABLE IF NOT EXISTS profiles (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, namekey TEXT UNIQUE NOT NULL,
@@ -386,7 +387,7 @@ class Profiles:
             if item["running"]:
                 online = uid in self.extension_observed and time.monotonic() - self.last_contact.get(uid, -1000) <= 95
             else:
-                process = self.groups_process
+                process = self.board_process
                 online = uid in self.board_observed and process is not None and process.poll() is None
         return monitor.view(rows, uid, reading, item["running"], online, pending)
     # @end-full
@@ -399,7 +400,7 @@ class Profiles:
 
     def chat_snapshot(self, alive):
         result = self.chats.snapshot(alive)
-        if self.groups_process and self.groups_process.poll() is None:
+        if self.board_process and self.board_process.poll() is None:
             for uid, state in self.board_chats.snapshot(set()).items():
                 if uid not in alive:
                     result[uid] = state
@@ -942,21 +943,27 @@ class Profiles:
             ],
         }
 
-    def open_workspace(self, **options):
-        with self.groups_lock:
-            if self.groups_process is not None and self.groups_process.poll() is None:
-                raise Problem("Доска или группы уже открыты. Закройте текущее окно для смены режима.")
-            # @full-only
-            # Each new board starts in browser mode. Explicitly submitted jobs
-            # can finish in the manager even after the old window has closed.
-            with self.agent_lock:
-                self.agent_enabled = False
-            with self.contact_lock:
-                self.board_observed.clear()
-            # @end-full
-            process = rooms.launch(self, Problem, proxy_address, **options)
-            self.board_chats = ChatState()
-            self.groups_process = process
+    def open_workspace(self, *, browser_channel=None):
+        board = browser_channel is not None
+        with self.workspace_lock:
+            current = self.board_process if board else self.groups_process
+            if current is not None and current.poll() is None:
+                raise Problem("Доска уже открыта." if board else "Группы уже открыты.")
+            if board:
+                # @full-only
+                # Each new board starts in browser mode. Explicitly submitted jobs
+                # can finish in the manager even after the old window has closed.
+                with self.agent_lock:
+                    self.agent_enabled = False
+                with self.contact_lock:
+                    self.board_observed.clear()
+                # @end-full
+                self.board_chats = ChatState()
+                process = rooms.launch(self, Problem, proxy_address, browser_channel=browser_channel)
+                self.board_process = process
+            else:
+                process = rooms.launch(self, Problem, proxy_address)
+                self.groups_process = process
             threading.Thread(target=process.wait, daemon=True).start()
         return {}
 
@@ -1138,7 +1145,7 @@ class Profiles:
                 if row["archived"]:
                     raise Problem("Профиль недоступен.")
                 connected = self.alive(row["pid"])
-                if not connected and (not self.groups_process or self.groups_process.poll() is not None):
+                if not connected and (not self.board_process or self.board_process.poll() is not None):
                     raise Problem("Откройте ChatGPT на доске или в окне профиля.")
                 with self.contact_lock:
                     self.refresh_requests[row["id"]] = time.monotonic() + (40 if connected else 10)
@@ -1429,8 +1436,8 @@ def main():
                 with panel.store.tx(write=False) as c:
                     rows = c.execute("""SELECT p.pid FROM profiles p JOIN proxy_book b ON b.address=p.proxy
                                         WHERE p.pid>0 AND length(b.auth_enc)>0""").fetchall()
-                groups = panel.store.groups_process
-                workspace_open = groups is not None and groups.poll() is None
+                workspace_open = any(process is not None and process.poll() is None for process in
+                                     (panel.store.board_process, panel.store.groups_process))
                 uses_relay = panel.store.book.relays.servers and any(
                     panel.store.alive(row["pid"]) for row in rows)
                 # @full-only

@@ -1002,10 +1002,7 @@ class BrowserWindow:Form {
             int port;
             if(!proxy.Success||!Int32.TryParse(proxy.Groups[2].Value,out port)||port<1||port>65535)
                 throw new DeskBrokerException("Проверьте прокси профиля.");
-            var options=new CoreWebView2EnvironmentOptions{
-                AdditionalBrowserArguments="--proxy-server="+route.proxy,
-                AreBrowserExtensionsEnabled=true
-            };
+            var options=Desk.ProfileOptions(route.proxy);
             var folder=Path.Combine(sessionRoot,tab.Profile.id);
             try{
                 tab.Environment=await CoreWebView2Environment.CreateAsync(null,folder,options);
@@ -1400,6 +1397,14 @@ static class Desk {
 #endif
     public static string Encode(object x){return json.Serialize(x);}
     public static T Decode<T>(string text){return json.Deserialize<T>(text);}
+    internal static CoreWebView2EnvironmentOptions ProfileOptions(string proxy){
+        // Board and Groups can open the same profile concurrently. WebView2
+        // requires matching options for every controller sharing its data folder.
+        return new CoreWebView2EnvironmentOptions{
+            AdditionalBrowserArguments="--proxy-server="+proxy,
+            AreBrowserExtensionsEnabled=true
+        };
+    }
     internal static string ActivityScript(){
         return "(()=>{\n"+Script("observe.js")+"\nreturn readWebViewActivity();})()";
     }
@@ -1564,12 +1569,22 @@ static class Desk {
             if(!map){
                 var pr=roster[p.Id].proxy;
                 if(!Regex.IsMatch(pr,@"^(https?|socks5)://[a-zA-Z0-9.\[\]:-]+:[0-9]{1,5}$"))throw new InvalidDataException();
-                options.AdditionalBrowserArguments="--proxy-server="+pr;
+                options=ProfileOptions(pr);
                 var service=plan.profiles.First(x=>x.id==p.Id).service;
                 url=service=="Claude"?"https://claude.ai/":service=="Gemini"?"https://gemini.google.com/":"https://chatgpt.com/";
             }
-            p.Env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Root,"views",p.Id),options);
-            p.View=await NewView(p);
+            var folder=Path.Combine(Root,"views",p.Id);
+            try{
+                p.Env=await CoreWebView2Environment.CreateAsync(null,folder,options);
+                p.View=await NewView(p);
+            }catch(System.Runtime.InteropServices.COMException){
+                if(map)throw;
+                options.AreBrowserExtensionsEnabled=false;
+            }
+            if(!options.AreBrowserExtensionsEnabled&&p.View==null){
+                p.Env=await CoreWebView2Environment.CreateAsync(null,folder,options);
+                p.View=await NewView(p);
+            }
             if(map){
                 p.View.VisibleChanged+=(s,e)=>{if(!((WebView2)s).Visible)ForgetAtlas();};
                 p.View.CoreWebView2.NavigationStarting+=(s,e)=>ForgetAtlas();
@@ -1735,18 +1750,22 @@ static class Desk {
         }
     }
 #endif
+    [System.Runtime.InteropServices.DllImport("shell32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
+    static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
     [STAThread] static void Main(string[] args){
         var broker=DeskBroker.FromEnvironment();
         bool browser=args.Length==1&&args[0]=="--browser";
+        if(browser)SetCurrentProcessExplicitAppUserModelID("SwarmIt.Browser.Board");
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         bool first;
-        using(var mutex=new System.Threading.Mutex(true,@"Local\SwarmIt_WebView2_Groups_21",out first)) {
-            if(!first){MessageBox.Show("Окно SWARM IT или группы уже открыты. Сначала закройте их.","SWARM IT");return;}
+        var mutexName=browser?@"Local\SwarmIt_WebView2_Board":@"Local\SwarmIt_WebView2_Groups_21";
+        using(var mutex=new System.Threading.Mutex(true,mutexName,out first)) {
+            if(!first){MessageBox.Show(browser?"Доска уже открыта.":"Группы уже открыты.","SWARM IT");return;}
             if(browser){
                 if(broker==null){MessageBox.Show("Откройте SWARM IT из менеджера профилей.","SWARM IT");return;}
                 try{
-                    using(var icon=new Icon(Path.Combine(AppDir,"ui","taskbar.ico")))
+                    using(var icon=new Icon(Path.Combine(AppDir,"ui","board.ico")))
                     using(var window=new BrowserWindow(broker,Path.Combine(Root,"views"),
                         Path.Combine(AppDir,"extension","parse.js"))){
                         window.Icon=icon;

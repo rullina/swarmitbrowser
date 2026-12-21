@@ -27,6 +27,8 @@ header{height:44px;background:#fff;padding:0 10px 0 8px;border-bottom:1px solid 
 .groups button[aria-pressed=true]{color:var(--black);border-color:var(--black)}
 .groups b{font-size:11px;background:#e4f6eb;color:#027450;padding:0 5px;border-radius:6px}
 #groupName{font-weight:620;font-size:16px}
+#groupDrop{padding:4px 8px;border:1px dashed #aab2bd;border-radius:6px;color:#515a66;white-space:nowrap;font-size:12px}
+#groupDrop.over,.groups button.over{background:#fff5cb;border-color:#bf9500;color:#3b3000}
 #add,.primary{color:white;background:var(--black);padding:7px 15px}
 #add:hover,.primary:hover{background:#383c42}
 .tool{height:34px;border:1px solid #dce0e5}

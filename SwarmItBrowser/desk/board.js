@@ -521,6 +521,18 @@ function createCard(id) {
   for (const button of card.querySelectorAll('[data-action]')) {
     button.onclick = ()=>action(button.dataset.action,{account:Number(find('select').value)});
   }
+  const credentials = find('.credentials'), loginToggle = find('.login-toggle');
+  credentials.id = 'credentials-'+id;
+  loginToggle.setAttribute('aria-controls',credentials.id);
+  loginToggle.onclick = ()=>{
+    card.dataset.loginOpen = String(credentials.hidden);
+    updateCard(id);
+  };
+  find('.login-dismiss').onclick = ()=>{
+    card.dataset.loginOpen = 'false';
+    updateCard(id);
+    loginToggle.focus({preventScroll:true});
+  };
   // @full-only
   find('.pick').onchange = updateSelection;
   find('[data-action=summary]').onclick = ()=>preparePages([id]);
@@ -558,7 +570,7 @@ function updateOtp(id) {
   const page = pages.get(id);
   const account = Number(card.querySelector('select').value);
   const row = card.querySelector('.otp-row');
-  const allowed = card.isConnected && !document.hidden && !$('dialog[open]') && page?.secure &&
+  const allowed = card.isConnected && !card.querySelector('.credentials').hidden && !document.hidden && !$('dialog[open]') && page?.secure &&
     page.entries?.some(entry => entry.id === account && entry.totp);
   row.hidden = !allowed;
   const button = row.firstElementChild;
@@ -625,6 +637,23 @@ function updateCard(id) {
   button('add').hidden = !page.secure;
   const url = page.url ? new URL(page.url) : null;
   const auth = page.secure && url?.hostname==='auth.openai.com';
+  const signIn = auth || (page.secure && (
+    (url?.hostname==='github.com' && /^\/(login|sessions\/two-factor)(\/|$)/.test(url.pathname)) ||
+    (url?.hostname==='chatgpt.com' && /^\/auth\/login(\/|$)/.test(url.pathname))));
+  // Ignore transient WebView2 updates while a page loads or the vault refreshes.
+  if (page.secure) {
+    const scope = signIn ? url.origin+url.pathname : url?.origin || '';
+    if (scope!==card.dataset.loginScope) {
+      card.dataset.loginScope = scope;
+      card.dataset.loginOpen = String(!!signIn);
+    }
+  } else if (url?.protocol==='http:' && !page.loading) {
+    delete card.dataset.loginScope;
+  }
+  const credentials = find('.credentials'), loginToggle = find('.login-toggle');
+  credentials.hidden = !page.secure || card.dataset.loginOpen!=='true';
+  loginToggle.hidden = !page.secure;
+  loginToggle.setAttribute('aria-expanded',String(!credentials.hidden));
   // @full-only
   const pick = find('.pick');
   pick.setAttribute('aria-label','Выбрать для Codex · '+p.name);
@@ -636,7 +665,7 @@ function updateCard(id) {
   updateOtp(id);
   const help = auth && !accounts[select.selectedIndex]?.totp ? verificationHelp(url.pathname) : '';
   if (verification.textContent!==help) verification.textContent = help;
-  verification.hidden = !help;
+  verification.hidden = credentials.hidden || !help;
   button('add').replaceChildren(icon('plus'),accounts.length?'':'Логин и пароль');
   let hint = '';
   if (page.error) hint = page.error;

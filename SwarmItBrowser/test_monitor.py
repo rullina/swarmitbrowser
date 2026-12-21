@@ -26,8 +26,8 @@ class ProfileSessions(TestCase):
     def restart(self):
         self.store = Profiles(self.root, {"Chromium":"fixture"}, self.sim, self.sim.running.__contains__)
         self.store.receiver = True
-        self.store.groups_process = Mock()
-        self.store.groups_process.poll.return_value = None
+        self.store.board_process = Mock()
+        self.store.board_process.poll.return_value = None
 
     def get(self, uid):
         return next(p for p in self.store.listing()["profiles"] if p["id"] == uid)
@@ -70,11 +70,11 @@ class ProfileSessions(TestCase):
             self.assertEqual(view["reliable"], live)
         self.store.browser_request(reading)
         check(True)
-        self.store.groups_process.poll.return_value = 0
+        self.store.board_process.poll.return_value = 0
         check(False)
         with patch("rooms.launch", return_value=Mock()) as launch:
             launch.return_value.poll.return_value = None
-            self.store.open_workspace()
+            self.store.open_workspace(browser_channel=("http://localhost/desk", "fixture"))
         check(False)
         self.store.browser_request(reading)
         check(True)

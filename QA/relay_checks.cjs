@@ -94,7 +94,7 @@ async function run(browser) {
   });
   await board.route('**/*',r=>{
     const name=new URL(r.request().url()).pathname.slice(1);
-    if(!['board.html','board.js','board.css','relay.js','logo.svg'].includes(name))return r.abort();
+    if(!['board.html','board.js','board.css','relay.js','board.svg','logo.svg'].includes(name))return r.abort();
     return r.fulfill({path:path.join(desk,name)});
   });
   fs.mkdirSync(path.join(__dirname,'output'),{recursive:true});

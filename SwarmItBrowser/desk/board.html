@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src https://rullina.github.io/kvartal01/; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>SWARM IT · Мета-браузер</title>
-<link rel="icon" href="logo.svg">
+<link rel="icon" href="board.svg">
 <link rel="stylesheet" href="board.css">
 <!-- @full-only -->
 <script defer src="relay.js"></script>
@@ -16,7 +16,7 @@
 <header>
   <div class="toolbar-start">
     <button id="sidebar" title="Показать или скрыть список профилей" aria-label="Список профилей" aria-controls="boardProfiles" data-icon="rail"></button>
-    <img src="logo.svg" alt="" width="34"><b>SWARM IT</b>
+    <img src="board.svg" alt="" width="34"><b>SWARM IT</b>
     <h1>Доска</h1>
   <button id="boardKeys" data-icon="keys" title="Горячие клавиши доски" aria-label="Горячие клавиши доски"></button>
   <!-- @full-only -->
@@ -197,6 +197,7 @@
       <button data-action="reload" data-icon="reload" title="Обновить"></button>
       <button data-action="home" data-icon="home" title="Домашняя страница"></button>
       <input class="address" aria-label="Адрес" spellcheck="false" placeholder="Адрес">
+      <button class="login-toggle" data-icon="key" title="Вход" aria-label="Вход" aria-expanded="false" hidden></button>
       <button class="addons" data-icon="addon" title="Расширения"></button>
       <button data-action="detach" data-icon="outside" title="Вынести в окно с тем же сеансом WebView2"></button>
       <button data-action="close" data-icon="close" title="Закрыть временное окно" hidden></button>
@@ -210,10 +211,13 @@
         <button data-action="summary" title="Прочитать эту страницу для Codex" aria-label="Прочитать эту страницу для Codex">Codex</button>
       </div>
       <!-- @end-full -->
-      <select aria-label="Аккаунт"></select>
-      <button data-action="login" data-icon="copy">Логин</button>
-      <button data-action="password" data-icon="key">Пароль</button>
-      <button data-action="add" data-icon="plus" title="Добавить логин и пароль">Логин и пароль</button>
+      <div class="credentials" role="group" aria-label="Панель входа" hidden>
+        <select aria-label="Аккаунт"></select>
+        <button data-action="login" data-icon="copy">Логин</button>
+        <button data-action="password" data-icon="key">Пароль</button>
+        <button data-action="add" data-icon="plus" title="Добавить логин и пароль">Логин и пароль</button>
+        <button class="login-dismiss" data-icon="close" title="Скрыть панель входа" aria-label="Скрыть панель входа"></button>
+      </div>
     </div>
     <div class="otp-row" hidden><button data-action="totp" title="Скопировать код 2FA">2FA</button></div>
     <div class="verification" role="status" hidden></div>

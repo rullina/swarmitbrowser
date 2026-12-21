@@ -148,10 +148,13 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
   assert.ok(await alert.isHidden());
   assert.equal(await page.locator('.low-quota').count(),0);
 
+  await page.keyboard.press('Control+PageUp');
+  assert.equal(await page.innerText('#counter'),'1 / 3');
   target.state = 'generating';
   target.limits = sample(8,{staleAt:await page.evaluate(()=>Date.now()/1000+2)});
   await publish();
   assert.equal(await chimes(),3);
+  assert.equal(await quota.locator('span').last().textContent(),'8%');
   await page.clock.fastForward(3000);
   assert.ok(await alert.isHidden());
   assert.equal(await status.textContent(),'Генерирует');

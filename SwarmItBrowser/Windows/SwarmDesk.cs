@@ -1580,6 +1580,8 @@ static class Desk {
             }catch(System.Runtime.InteropServices.COMException){
                 if(map)throw;
                 options.AreBrowserExtensionsEnabled=false;
+            }
+            if(!options.AreBrowserExtensionsEnabled&&p.View==null){
                 p.Env=await CoreWebView2Environment.CreateAsync(null,folder,options);
                 p.View=await NewView(p);
             }

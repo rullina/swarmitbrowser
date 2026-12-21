@@ -8,7 +8,7 @@
 
 ## Выбор сборки
 
-В разделе **Artifacts** успешного запуска [SwarmIt desktop](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml) доступны два архива на семь дней.
+Выберите запуск [SwarmIt desktop](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml), где нужный архив есть в разделе **Artifacts**. GitHub хранит архивы семь дней. Ошибка выгрузки показывается в сводке запуска. Ручной запуск через **Run workflow** считается успешным после публикации обоих архивов.
 
 | Архив | Запуск | Возможности |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 ## Запуск полной версии
 
-1. Скачайте **SwarmIt-Windows-x64** в разделе **Artifacts** успешного запуска SwarmIt desktop. GitHub хранит сборку с демо семь дней. Распакуйте архив целиком. [Сборки на GitHub](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml)
+1. Скачайте **SwarmIt-Windows-x64** в разделе **Artifacts** запуска SwarmIt desktop и распакуйте архив целиком. [Сборки на GitHub](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml)
 2. Дважды нажмите **SwarmItBrowser.exe**. В сборку входят Python и Chromium. Новые отдельные профили по умолчанию открываются в комплектном Chromium с расширением SWARM IT. Существующие профили продолжают использовать выбранный для них браузер.
 3. Для доски и групп нужны .NET Framework 4.8 и WebView2 Runtime x64. Нажмите **Открыть доску** или **Группы** в менеджере. [WebView2 Runtime x64](https://developer.microsoft.com/microsoft-edge/webview2/)
 4. Для запуска из исходников установите Python 3.10+ и один из поддерживаемых браузеров, затем запустите `SwarmItBrowser/Start.cmd`. Исходники при необходимости соберут `Windows\SwarmDesk.exe` при открытии доски или групп.

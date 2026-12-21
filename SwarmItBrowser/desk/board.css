@@ -238,23 +238,31 @@ main{grid-column:2;grid-row:2;display:grid;padding:10px;gap:10px;grid-auto-rows:
   main{transition:grid-template-columns 190ms cubic-bezier(.2,.65,.3,1),grid-template-rows 190ms cubic-bezier(.2,.65,.3,1)}
   article{transition:box-shadow 190ms ease-out}
 }
-article{container-type:inline-size;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
+article{container-type:inline-size;position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
   background:#fcfcfd;border-radius:14px;box-shadow:0 0 0 1px #1d1d1f14,0 2px 5px #1d1d1f0a}
 article.active{box-shadow:0 0 0 2px #007aff,0 3px 8px #006bd61c}
 article :is(button:focus-visible,input:focus,select:focus){outline:2px solid #007aff;outline-offset:-2px}
+.profile-badge,.panel-toggle,.panel-tools{background:#fcfcfd;border:1px solid #dce2ea;border-radius:8px}
+.profile-badge{position:absolute;top:4px;left:4px;display:flex;align-items:center;gap:5px;
+  max-width:calc(100% - 46px);padding:3px 7px 3px 4px;pointer-events:none}
+.profile-badge img{flex:none;object-fit:cover;border-radius:50%;width:23px;height:23px;background:white}
+.badge-name{min-width:0;font-size:12px;font-weight:650;line-height:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel-chrome{position:absolute;inset:4px 4px auto;max-height:calc(100% - 8px);
+  display:flex;flex-direction:column;align-items:flex-end;pointer-events:none}
+.panel-toggle,.panel-tools{pointer-events:auto}
+.panel-toggle{width:30px;height:30px;padding:0;display:grid;place-items:center;color:#47474e}
+.panel-toggle[aria-expanded=true]{color:#005aba;background:#e8f2ff}
+.panel-tools{width:100%;min-height:0;overflow:auto;box-shadow:0 3px 8px #17202c18}
 .bar,.access{display:flex;align-items:center;flex:none}
-.bar{height:42px;padding:0 7px 0 4px;gap:2px;color:#47474e}
-.bar img{flex:none;object-fit:cover;border-radius:50%;width:24px;height:24px;background:white}
+.bar{height:32px;padding:0 5px;gap:2px;color:#47474e}
 .handle{cursor:grab;color:#87878f;padding:0 3px}
 .handle:active{cursor:grabbing}
-.identity{display:grid;min-width:0;max-width:24%;margin-right:4px}
-.name{display:block;min-height:26px;text-overflow:ellipsis;overflow:hidden;font-weight:600;letter-spacing:-.2px;color:#1d1d1f;text-align:left}
-.identity:has(.panel-state:not([hidden])) .name{min-height:16px;line-height:16px}
-.panel-state{padding-inline:6px;font-size:11px;line-height:13px}
+.identity{display:grid;min-width:0}
+.rename-control{min-width:0;flex:1}
+.name{display:block;width:100%;min-height:26px;text-overflow:ellipsis;overflow:hidden;font-weight:600;color:#1d1d1f;text-align:left}
+.panel-state{font-size:11px;line-height:13px}
 .rename{width:100%;height:28px;padding:4px;background:white}
-.identity:has(.rename){width:24%}
-.identity:has(.rename) .panel-state{display:none}
-.address{flex:1;margin:0 4px;padding:0 10px;height:28px;border-radius:9px;font-size:12px;color:#44444c;
+.address{display:block;width:calc(100% - 8px);margin:4px;padding:0 10px;height:28px;border-radius:9px;font-size:12px;color:#44444c;
   text-overflow:ellipsis;background:#eeeef1;box-shadow:inset 0 0 0 1px #3c3c4307}
 .address:focus{background:white;color:#1d1d1f}
 .addons.installed{color:#147550}
@@ -280,7 +288,6 @@ article button:active:enabled{background:#cfdef4}
 .dragging .view{background:#f7f8fa}
 @media(max-height:650px){
   main.vertical{padding-block:6px;row-gap:6px}
-  .vertical .bar{height:32px}
   .vertical .access{height:26px;padding-bottom:2px}
 }
 /* @full-only */
@@ -293,8 +300,6 @@ body.agent .access{display:flex}
 @container(max-width:540px){
   .bar [data-action=forward],.bar [data-action=home]{display:none}
   .bar button{padding:0 4px}
-  .bar .identity{max-width:24%}
-  .panel-state{padding-inline:4px}
   .access{gap:3px;padding-inline:6px}
   .access button{padding:0 5px}
 }
@@ -303,8 +308,7 @@ body.agent .access{display:flex}
 }
 @container(max-width:365px){
   .bar [data-action=back]{display:none}
-  .bar img{width:20px;height:20px}
-  .address{margin:0 2px;padding:0 6px}
+  .address{padding:0 6px}
 }
 @container(max-width:315px){
   .bar{padding:0 4px;gap:1px}
@@ -314,15 +318,12 @@ body.agent .access{display:flex}
 }
 @container(max-width:235px){
   .bar{padding:0 2px;gap:0}
-  .bar .identity{margin:0;max-width:17%}
-  .bar img{width:17px;height:17px}
   .bar .handle{padding:0}
   .access{padding-inline:3px;gap:2px}
   .access button{padding-inline:3px}
 }
 @media(max-height:680px){
   main{padding:6px;gap:7px}
-  .bar{height:36px}
 }
 
 #empty{grid-area:2/2;place-self:center;color:var(--muted)}

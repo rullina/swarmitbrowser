@@ -42,6 +42,7 @@ module.exports = async function checkSidebar(page,profiles,send,last,output,mult
   await page.mouse.move(900,600);
   await page.screenshot({path:path.join(output,multi?'multi-profiles.png':'board-profiles.png'),
     clip:{x:0,y:0,width:width+3,height:860}});
+  await page.locator('.panel-toggle').first().click();
   const address = page.locator('.address').first();
   await address.fill('draft.example');
   await send({type:'roster',profiles:live.map(p=>p.id==='0'?{...p,state:'done'}:p)});
@@ -51,12 +52,14 @@ module.exports = async function checkSidebar(page,profiles,send,last,output,mult
   await address.press('Escape');
   await page.setViewportSize({width:1280,height:720});
   const separate = sidebar.getByRole('button',{name:'Открыть отдельный браузер · '+profiles[0].name,exact:true});
-  const detach = page.locator('article[data-id="0"]').getByRole('button',{name:'Вынести панель с текущим чатом',exact:true});
+  const panel = page.locator('article[data-id="0"]');
+  const detach = panel.locator('[data-action=detach]');
   assert.equal(await separate.getAttribute('title'),'Открыть отдельный браузер');
   assert.equal(await detach.getAttribute('title'),'Вынести панель с текущим чатом');
   assert.notEqual(await separate.locator('path').getAttribute('d'),await detach.locator('path').getAttribute('d'));
   await separate.click();
   assert.equal((await last('external')).id,'0');
+  await panel.locator('.panel-toggle').click();
   await detach.click();
   assert.equal((await last('detach')).id,'0');
   await page.click('#next');

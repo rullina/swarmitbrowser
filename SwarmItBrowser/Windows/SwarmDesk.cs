@@ -415,6 +415,9 @@ class DeskTab {
     public string Photo, Error;
     public string[] Extensions=new string[0];
     public bool Visible;
+    public Rectangle Badge;
+    public Rectangle[] BoardOverlays=new Rectangle[0];
+    public bool BadgeUnderCursor;
     public int Epoch, Lookup=-1;
     public DeskCredential[] Entries=new DeskCredential[0];
     public DateTime NextLookup=DateTime.MinValue;
@@ -495,6 +498,9 @@ public class BoardHotkey {
     public string key,label;
     public uint vk,modifiers;
 }
+public class BoardView:Box {
+    public Box badge,toggle,tools;
+}
 public class BoardCommand {
 #if !BROWSER_ONLY
     public string op,previous,url,repo,branch,stage,expectedBlob;
@@ -516,7 +522,7 @@ public class BoardCommand {
 #endif
     public int epoch;
     public double ratio;
-    public Box[] views;
+    public BoardView[] views;
 }
 class BrowserWindow:Form {
     const string DefaultHome="https://chatgpt.com/";
@@ -530,6 +536,7 @@ class BrowserWindow:Form {
     internal readonly Dictionary<string,DeskTab> Profiles=new Dictionary<string,DeskTab>();
     internal readonly WebView2 Shell=new WebView2{Dock=DockStyle.Fill};
     readonly Timer timer=new Timer{Interval=2500};
+    readonly Timer pointerTimer=new Timer{Interval=32};
     bool pollingRoster, saving, copying, stopping, ready;
     int rosterVersion;
 #if !BROWSER_ONLY
@@ -650,6 +657,7 @@ class BrowserWindow:Form {
                 };
                 core.Navigate(BoardUrl);
                 timer.Start();
+                pointerTimer.Start();
             }catch(Exception){if(!stopping)BoardFailed();}
         };
         timer.Tick+=(s,e)=>{
@@ -659,7 +667,8 @@ class BrowserWindow:Form {
             foreach(var tab in Profiles.Values)ReadLimits(tab);
 #endif
         };
-        FormClosed+=(s,e)=>{stopping=true;timer.Dispose();};
+        pointerTimer.Tick+=(s,e)=>UpdateBadgeHover(PointToClient(Cursor.Position));
+        FormClosed+=(s,e)=>{stopping=true;timer.Dispose();pointerTimer.Dispose();};
     }
     void BoardFailed(){
         MessageBox.Show(this,"Доска не загрузилась. Проверьте папку desk и WebView2 Runtime.","SWARM IT");
@@ -738,7 +747,7 @@ class BrowserWindow:Form {
         if(command.type=="layout"){
             if(command.views==null||command.views.Length>6)return;
             var ratio=Math.Max(0.5,Math.Min(5,command.ratio));
-            var overlays=new[]{command.overlay,command.dock};
+            var pointer=PointToClient(Cursor.Position);
             foreach(var item in Profiles.Values){
                 if(item.Floating!=null)continue;
                 var box=command.views.FirstOrDefault(b=>b.id==item.Profile.id);
@@ -749,21 +758,11 @@ class BrowserWindow:Form {
                     area.Intersect(ClientRectangle);
                 }
                 SetBounds(item,area);
-                // Native child windows otherwise cover HTML overlays. Clip only
-                // the overlapping part, preserving focus, viewport size and drafts.
-                Region region=null;
-                if(item.Visible){
-                    foreach(var overlay in overlays){
-                        if(overlay==null)continue;
-                        var hole=Rectangle.FromLTRB((int)Math.Floor(overlay.left*ratio),(int)Math.Floor(overlay.top*ratio),
-                            (int)Math.Ceiling((overlay.left+overlay.width)*ratio),(int)Math.Ceiling((overlay.top+overlay.height)*ratio));
-                        if(!hole.IntersectsWith(area))continue;
-                        hole.Offset(-area.Left,-area.Top);
-                        if(region==null)region=new Region(item.Frame.ClientRectangle);
-                        region.Exclude(hole);
-                    }
-                }
-                if(region!=null||item.Frame.Region!=null)item.Frame.Region=region;
+                item.Badge=OverlayBounds(box==null?null:box.badge,ratio);
+                item.BadgeUnderCursor=item.Badge.Contains(pointer);
+                item.BoardOverlays=new[]{command.overlay,command.dock,box==null?null:box.toggle,box==null?null:box.tools}
+                    .Select(overlay=>OverlayBounds(overlay,ratio)).Where(hole=>hole.IntersectsWith(area)).ToArray();
+                UpdateFrameRegion(item);
             }
             return;
         }
@@ -809,6 +808,38 @@ class BrowserWindow:Form {
             case "totp": CopyCredential(tab,command.account,"totp");break;
             case "add": AddCredential(tab);break;
         }
+    }
+    static Rectangle OverlayBounds(Box box,double ratio){
+        if(box==null||box.width<=0||box.height<=0)return Rectangle.Empty;
+        return Rectangle.FromLTRB((int)Math.Floor(box.left*ratio),(int)Math.Floor(box.top*ratio),
+            (int)Math.Ceiling((box.left+box.width)*ratio),(int)Math.Ceiling((box.top+box.height)*ratio));
+    }
+    internal void UpdateBadgeHover(Point pointer){
+        foreach(var tab in Profiles.Values){
+            if(!tab.Visible||tab.Floating!=null)continue;
+            bool underCursor=tab.Badge.Contains(pointer);
+            if(underCursor==tab.BadgeUnderCursor)continue;
+            tab.BadgeUnderCursor=underCursor;
+            UpdateFrameRegion(tab);
+        }
+    }
+    static void UpdateFrameRegion(DeskTab tab){
+        Region region=null;
+        if(tab.Visible){
+            // Reveal the full page under the badge while the mouse is there.
+            // The native view then receives the pointer instead of the shell.
+            var area=tab.Frame.Bounds;
+            var holes=tab.BoardOverlays;
+            if(!tab.BadgeUnderCursor&&tab.Badge.IntersectsWith(area))
+                holes=holes.Concat(new[]{tab.Badge}).ToArray();
+            foreach(var rectangle in holes){
+                var hole=rectangle;
+                hole.Offset(-area.Left,-area.Top);
+                if(region==null)region=new Region(tab.Frame.ClientRectangle);
+                region.Exclude(hole);
+            }
+        }
+        if(region!=null||tab.Frame.Region!=null)tab.Frame.Region=region;
     }
 #if !BROWSER_ONLY
     async void SwitchMode(bool enabled){

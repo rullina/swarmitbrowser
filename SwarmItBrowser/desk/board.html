@@ -226,25 +226,32 @@
 </template>
 <template id="panel">
   <article>
-    <div class="bar">
-      <button class="handle" draggable="true" data-icon="grip" title="Перетащить · Alt + стрелки"></button>
+    <div class="view"></div>
+    <div class="profile-badge" aria-hidden="true">
       <img alt="">
       <div class="identity">
-        <button class="name"></button>
+        <span class="badge-name"></span>
         <span class="panel-state" hidden></span>
       </div>
-      <button data-action="back" data-icon="left" title="Назад"></button>
-      <button data-action="forward" data-icon="right" title="Вперёд"></button>
-      <button data-action="reload" data-icon="reload" title="Обновить"></button>
-      <button data-action="home" data-icon="home" title="Домашняя страница"></button>
-      <input class="address" aria-label="Адрес" spellcheck="false" placeholder="Адрес">
-      <button class="login-toggle" data-icon="key" title="Вход" aria-label="Вход" aria-expanded="false" hidden></button>
-      <button class="addons" data-icon="addon" title="Расширения"></button>
-      <button data-action="detach" data-icon="detach" title="Вынести панель с текущим чатом" aria-label="Вынести панель с текущим чатом"></button>
-      <button data-action="close" data-icon="close" title="Закрыть временное окно" hidden></button>
-      <button class="expand" data-icon="expand" title="Развернуть"></button>
     </div>
-    <div class="access">
+    <div class="panel-chrome">
+      <button class="panel-toggle" data-icon="menu" title="Управление страницей" aria-label="Управление страницей" aria-expanded="false"></button>
+      <div class="panel-tools" hidden>
+        <input class="address" aria-label="Адрес" spellcheck="false" placeholder="Адрес">
+        <div class="bar">
+          <button class="handle" draggable="true" data-icon="grip" title="Перетащить · Alt + стрелки"></button>
+          <div class="rename-control"><button class="name"></button></div>
+          <button data-action="back" data-icon="left" title="Назад"></button>
+          <button data-action="forward" data-icon="right" title="Вперёд"></button>
+          <button data-action="reload" data-icon="reload" title="Обновить"></button>
+          <button data-action="home" data-icon="home" title="Домашняя страница"></button>
+          <button class="login-toggle" data-icon="key" title="Вход" aria-label="Вход" aria-expanded="false" hidden></button>
+          <button class="addons" data-icon="addon" title="Расширения"></button>
+          <button data-action="detach" data-icon="detach" title="Вынести панель с текущим чатом" aria-label="Вынести панель с текущим чатом"></button>
+          <button data-action="close" data-icon="close" title="Закрыть временное окно" hidden></button>
+          <button class="expand" data-icon="expand" title="Развернуть"></button>
+        </div>
+        <div class="access">
       <span class="hint"></span>
       <!-- @full-only -->
       <div class="codex">
@@ -259,10 +266,11 @@
         <button data-action="add" data-icon="plus" title="Добавить логин и пароль">Логин и пароль</button>
         <button class="login-dismiss" data-icon="close" title="Скрыть панель входа" aria-label="Скрыть панель входа"></button>
       </div>
+        </div>
+        <div class="otp-row" hidden><button data-action="totp" title="Скопировать код 2FA">2FA</button></div>
+        <div class="verification" role="status" hidden></div>
+      </div>
     </div>
-    <div class="otp-row" hidden><button data-action="totp" title="Скопировать код 2FA">2FA</button></div>
-    <div class="verification" role="status" hidden></div>
-    <div class="view"></div>
   </article>
 </template>
 </body></html>

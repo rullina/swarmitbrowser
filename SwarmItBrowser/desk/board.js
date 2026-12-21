@@ -23,7 +23,8 @@ const icons = {
   expand:'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6', restore:'M10 4v6H4m10-6v6h6M10 20v-6H4m10 6v-6h6',
   key:'M13 11a5 5 0 1 0-1-2L3 18v3h4v-3h3v-3z', copy:'M9 9h11v12H9zM15 6V3H4v12h2',
   outside:'M14 3h7v7M21 3L10 14M10 5H4v15h15v-6',
-  detach:'M8 8h12v12H8zM8 16H4V4h12v4M8 12h12'
+  detach:'M8 8h12v12H8zM8 16H4V4h12v4M8 12h12',
+  menu:'M5 7h14M5 12h14M5 17h14'
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -52,6 +53,11 @@ try {
 const roster = new Map(), pages = new Map(), cards = new Map();
 const main = $('main'), dock = $('footer'), dockClip = $('.dock-clip'), dockList = $('.dock-list');
 let rows = [];
+let openTools = null;
+function box(node) {
+  const {left,top,width,height} = node.getBoundingClientRect();
+  return {left,top,width,height};
+}
 function notice(text) {
   clearTimeout(timer);
   $('output').textContent = text;
@@ -63,10 +69,12 @@ function save() {
   catch { notice('Не удалось сохранить раскладку'); }
 }
 function layout() {
-  const views = dragged || $('dialog[open]') ? [] : [...main.children].map(card => {
-    const {left,top,width,height} = card.querySelector('.view').getBoundingClientRect();
-    return {id:card.dataset.id,left,top,width,height};
-  });
+  const views = dragged || $('dialog[open]') ? [] : [...main.children].map(card => ({
+    id:card.dataset.id,...box(card.querySelector('.view')),
+    badge:box(card.querySelector('.profile-badge')),
+    toggle:box(card.querySelector('.panel-toggle')),
+    tools:card===openTools ? box(card.querySelector('.panel-tools')) : undefined
+  }));
   const body = {type:'layout',views,ratio:devicePixelRatio};
   if (!agentDetails.hidden) {
     const anchor = (detailAnchor.closest('.identity') || detailAnchor).getBoundingClientRect();
@@ -604,6 +612,7 @@ function filterProfiles(event) {
   if (filter===document.activeElement) markMatch(previous && !previous.parentElement.hidden ? previous : first);
 }
 function select(id) {
+  setPanelTools(openTools,false);
   active = id;
   filter.value = '';
   render();
@@ -661,6 +670,21 @@ function draggable(node,id,handle=node) {
     cards.get(id)?.querySelector('.handle').focus();
   };
 }
+function setPanelTools(card, visible) {
+  if (!card || (card===openTools)===visible) return;
+  if (visible) setPanelTools(openTools,false);
+  openTools = visible ? card : null;
+  card.querySelector('.panel-tools').hidden = !visible;
+  card.querySelector('.panel-toggle').setAttribute('aria-expanded',String(visible));
+  if (!visible && card.dataset.loginOpen==='true') {
+    card.dataset.loginOpen = 'false';
+    updateCard(card.dataset.id);
+  }
+  layout();
+}
+document.addEventListener('pointerdown',event=>{
+  if (openTools && !openTools.querySelector('.panel-chrome').contains(event.target)) setPanelTools(openTools,false);
+});
 function createCard(id) {
   const card = $('#panel').content.firstElementChild.cloneNode(true);
   const find = s=>card.querySelector(s);
@@ -669,9 +693,38 @@ function createCard(id) {
   draggable(card,id,find('.handle'));
   const action = (type,extra={})=>send({type,id,epoch:pages.get(id)?.epoch||0,...extra});
   find('.expand').onclick = ()=>expand(id);
+  const chrome = find('.panel-chrome'), toggle = find('.panel-toggle'), tools = find('.panel-tools');
+  tools.id = 'panel-tools-'+id;
+  toggle.setAttribute('aria-controls',tools.id);
+  let leaveTimer;
+  toggle.onpointerenter = event=>{
+    if (event.pointerType==='mouse' && !event.buttons) setPanelTools(card,true);
+  };
+  chrome.onpointerenter = ()=>clearTimeout(leaveTimer);
+  chrome.onpointerleave = ()=>{
+    leaveTimer = setTimeout(()=>{
+      if (!chrome.matches(':focus-within')) setPanelTools(card,false);
+    },160);
+  };
+  chrome.onfocusout = event=>{
+    if (!chrome.contains(event.relatedTarget) && !chrome.matches(':hover')) setPanelTools(card,false);
+  };
+  toggle.onclick = ()=>{
+    if (tools.hidden) setPanelTools(card,true);
+    find('.address').focus();
+  };
+  chrome.onkeydown = event=>{
+    if (event.key==='Escape' && !tools.hidden && !event.target.matches('.rename')) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggle.focus({preventScroll:true});
+      setPanelTools(card,false);
+    }
+  };
   const title = find('.name');
-  bindAgentDetails(id,title,find('.identity'));
+  bindAgentDetails(id,title);
   title.onclick = ()=>{
+    setPanelTools(card,true);
     closeAgentDetails();
     const p = roster.get(id);
     const input = document.createElement('input');
@@ -692,8 +745,11 @@ function createCard(id) {
   address.onfocus = ()=>{address.value=pages.get(id)?.url||'';address.select();};
   address.onblur = ()=>address.value=pages.get(id)?.url||'';
   address.onkeydown = event=>{
-    if (event.key==='Enter') action('navigate',{text:address.value});
-    if (['Enter','Escape'].includes(event.key)) address.blur();
+    if (event.key!=='Enter') return;
+    event.preventDefault();
+    action('navigate',{text:address.value});
+    toggle.focus({preventScroll:true});
+    setPanelTools(card,false);
   };
   for (const button of card.querySelectorAll('[data-action]')) {
     button.onclick = ()=>action(button.dataset.action,{account:Number(find('select').value)});
@@ -722,6 +778,8 @@ function createCard(id) {
   find('.addons').onclick = ()=>action('addons');
   card.onclick = ()=>highlight(id);
   viewSizes.observe(find('.view'));
+  viewSizes.observe(find('.profile-badge'));
+  viewSizes.observe(tools);
   cards.set(id,card);
   return card;
 }
@@ -747,7 +805,7 @@ function updateOtp(id) {
   const page = pages.get(id);
   const account = Number(card.querySelector('select').value);
   const row = card.querySelector('.otp-row');
-  const allowed = card.isConnected && !card.querySelector('.credentials').hidden && !document.hidden && !$('dialog[open]') && page?.secure &&
+  const allowed = card===openTools && card.isConnected && !card.querySelector('.credentials').hidden && !document.hidden && !$('dialog[open]') && page?.secure &&
     page.entries?.some(entry => entry.id === account && entry.totp);
   row.hidden = !allowed;
   const button = row.firstElementChild;
@@ -802,7 +860,8 @@ function updateCard(id) {
   const accounts = page.entries || [];
   const addons = page.extensions || [];
   const address = find('.address');
-  find('img').src = p.photo;
+  find('.profile-badge img').src = p.photo;
+  find('.badge-name').textContent = p.name;
   card.setAttribute('aria-label',p.name);
   const title = find('.name');
   title.textContent = p.name;
@@ -841,7 +900,7 @@ function updateCard(id) {
     const scope = signIn ? url.origin+url.pathname : url?.origin || '';
     if (scope!==card.dataset.loginScope) {
       card.dataset.loginScope = scope;
-      card.dataset.loginOpen = String(!!signIn);
+      card.dataset.loginOpen = 'false';
     }
   } else if (url?.protocol==='http:' && !page.loading) {
     delete card.dataset.loginScope;
@@ -891,6 +950,7 @@ function render() {
   main.classList.toggle('vertical',count===3);
   for (const b of document.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed',+b.dataset.size===count);
   const nodes = visible.map(id=>cards.get(id)||createCard(id));
+  if (openTools && !nodes.includes(openTools)) setPanelTools(openTools,false);
   if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) main.replaceChildren(...nodes);
   // @full-only
   for (const card of cards.values()) if (!card.isConnected) card.querySelector('.pick').checked=false;
@@ -1097,7 +1157,11 @@ const keyActions = {
   nextProfile:['Следующий профиль',()=>stepProfile(1)],
   flag:['Флажок профиля',()=>toggleBookmark(active)],
   search:['Поиск профиля',focusSearch,'Ctrl+KeyK'],
-  address:['Строка адреса',()=>cards.get(active)?.querySelector('.address').focus(),'Ctrl+KeyL'],
+  address:['Строка адреса',()=>{
+    const card = cards.get(active);
+    setPanelTools(card,true);
+    card?.querySelector('.address').focus();
+  },'Ctrl+KeyL'],
   rename:['Переименовать профиль',()=>clickCard('.name'),'F2'],
   enlarge:['Развернуть или вернуть панель',()=>clickCard('.expand')],
   stack:['Три панели столбиком',()=>document.querySelector('[data-size="3"]').click()],
@@ -1337,7 +1401,11 @@ bridge.addEventListener('message',({data})=>{
     return;
   }
   if (data.type==='downloads') return showDownloads(data);
-  if (data.type==='focus') {closeDownloads();return highlight(data.id);}
+  if (data.type==='focus') {
+    closeDownloads();
+    setPanelTools(openTools,false);
+    return highlight(data.id);
+  }
   if (data.type==='page' && roster.has(data.id)) {
     pages.set(data.id,data);
     updateCard(data.id);
@@ -1359,7 +1427,9 @@ bridge.addEventListener('message',({data})=>{
   roster.clear();
   for (const p of data.profiles) roster.set(p.id,p);
   for (const id of cards.keys()) if (!roster.has(id)) {
-    viewSizes.unobserve(cards.get(id).querySelector('.view'));
+    const card = cards.get(id);
+    if (card===openTools) setPanelTools(card,false);
+    for (const node of card.querySelectorAll('.view,.profile-badge,.panel-tools')) viewSizes.unobserve(node);
     pages.delete(id);
     cards.delete(id);
     otpStates.delete(id);

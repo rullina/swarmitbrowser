@@ -29,6 +29,32 @@ namespace SwarmIt {
             }
         }
 
+        static bool FrameCovers(DeskTab tab, Point point) {
+            var region=tab.Frame.Region;
+            return region==null||region.IsVisible(point.X-tab.Frame.Left,point.Y-tab.Frame.Top);
+        }
+
+        static async Task CheckPanelChrome(BrowserWindow window, DeskTab tab) {
+            await WaitFor(() => !tab.Badge.IsEmpty, "The profile badge did not get native bounds.");
+            await WaitForShell(window, "document.querySelector('.panel-tools').hidden");
+            var bounds=tab.Frame.Bounds;
+            var center=new Point(tab.Badge.Left+tab.Badge.Width/2,tab.Badge.Top+tab.Badge.Height/2);
+            window.UpdateBadgeHover(Point.Empty);
+            if(FrameCovers(tab,center))throw new Exception("WebView2 covered the profile badge.");
+            window.UpdateBadgeHover(center);
+            if(!FrameCovers(tab,center))throw new Exception("The badge blocked the website under the pointer.");
+            window.UpdateBadgeHover(Point.Empty);
+            if(FrameCovers(tab,center)||tab.Frame.Bounds!=bounds)
+                throw new Exception("Showing the badge changed the native viewport.");
+            await window.Shell.ExecuteScriptAsync("document.querySelector('.panel-toggle').click()");
+            await WaitForShell(window, "document.activeElement.matches('.address')");
+            await WaitFor(() => tab.BoardOverlays.Length>=2, "The open controls did not clip WebView2.");
+            if(tab.Frame.Bounds!=bounds)throw new Exception("Opening the address bar resized WebView2.");
+            await window.Shell.ExecuteScriptAsync("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+            await WaitForShell(window, "document.querySelector('.panel-tools').hidden");
+            await WaitFor(() => tab.BoardOverlays.Length==1, "The closed controls still clipped WebView2.");
+        }
+
         static void CheckRecentDownloads(string root) {
             var recent = new RecentDownloads();
             var folder = Directory.CreateDirectory(Path.Combine(root,"download-fixtures"));
@@ -104,6 +130,7 @@ namespace SwarmIt {
                     }
                     if (!first.Frame.Visible || !second.Frame.Visible || first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))
                         throw new Exception("Panels are hidden or overlap.");
+                    await CheckPanelChrome(window,first);
                     if (!first.Extensions.Contains("Fixture addon") || second.Extensions.Contains("Fixture addon"))
                         throw new Exception("Incorrect extension assignment: " + String.Join(", ", first.Extensions));
                     var firstView = first.Main.View;
@@ -128,12 +155,12 @@ namespace SwarmIt {
                         "const link=document.createElement('a');link.download='fixture-download.txt';link.href='/sample.txt';link.click()");
                     await WaitForShell(window, "document.querySelector('.fileName')?.textContent==='fixture-download.txt'");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('#downloadButton').click()");
-                    await WaitFor(() => first.Frame.Region!=null || second.Frame.Region!=null,
+                    await WaitFor(() => first.BoardOverlays.Length>1 || second.BoardOverlays.Length>1,
                         "Download popover did not clip the native panel.");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('#clearDownloads').click()");
                     await WaitForShell(window, "!document.querySelector('.fileName')");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('#downloadButton').click()");
-                    await WaitFor(() => first.Frame.Region==null && second.Frame.Region==null,
+                    await WaitFor(() => first.BoardOverlays.Length==1 && second.BoardOverlays.Length==1,
                         "Download popover did not restore native panels.");
                     if (File.ReadAllText(saved)!="sample") throw new Exception("Missing downloaded file.");
                     var dockBounds = first.Frame.Bounds;
@@ -142,10 +169,10 @@ namespace SwarmIt {
                         var region=first.Frame.Region;
                         return region!=null && !region.IsVisible(5,first.Frame.Height-2);
                     }, "The dock did not reveal itself over the native panel.");
-                    if (first.Frame.Bounds!=dockBounds || !first.Frame.Region.IsVisible(5,5))
+                    if (first.Frame.Bounds!=dockBounds || !first.Frame.Region.IsVisible(5,46))
                         throw new Exception("The dock moved the native panel or clipped its top.");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('#downloadButton').focus();renderDock([])");
-                    await WaitFor(() => first.Frame.Region==null && second.Frame.Region==null,
+                    await WaitFor(() => first.BoardOverlays.Length==1 && second.BoardOverlays.Length==1,
                         "Hiding the dock did not restore native panels.");
                     exited[0] = new TaskCompletionSource<bool>();
                     first.Environment.BrowserProcessExited += (s, e) => exited[0].TrySetResult(true);
@@ -223,7 +250,7 @@ namespace SwarmIt {
                     if (await window.Shell.ExecuteScriptAsync("document.querySelectorAll('article select option').length") != "1")
                         throw new Exception("Incorrect login prompt count on board.");
                     await WaitForShell(window, "document.querySelector('.credentials').hidden");
-                    await window.Shell.ExecuteScriptAsync("document.querySelector('.login-toggle').click()");
+                    await window.Shell.ExecuteScriptAsync("document.querySelector('.panel-toggle').click();document.querySelector('.login-toggle').click()");
                     await WaitForShell(window, "!document.querySelector('.credentials').hidden");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('.login-dismiss').click()");
                     await WaitForShell(window, "document.querySelector('.credentials').hidden");

@@ -282,6 +282,8 @@ function activityLabel(state,p,details=false) {
   return labels[state];
 }
 // @full-only
+const fiveHourWindow = 5 * 60 * 60;
+const lowQuotaThreshold = 25;
 const handoffAlerts = new Map();
 const quotaSound = $('#quotaSound'), handoffAlert = $('#handoffAlert');
 let handoffId, handoffExpiry;
@@ -303,7 +305,7 @@ function checkHandoffs() {
     const limits = p.limits, short = quotaWindow(p,'short');
     if (p.state!=='generating' || !p.generation || limits?.source!=='webview' ||
         limits.status!=='current' || !limits.connected || !limits.reliable || !(limits.staleAt*1000>now) ||
-        short?.durationSeconds!==18000 || short.remaining>=25) continue;
+        short?.durationSeconds!==fiveHourWindow || short.remaining>=lowQuotaThreshold) continue;
     if (!handoffAlerts.has(p.id)) {
       handoffAlerts.set(p.id,{generation:p.generation,dismissed:false});
       chime = true;
@@ -776,18 +778,41 @@ function verificationHelp(path) {
     return '2FA · проверьте способ на странице. Для Authenticator app откройте приложение.';
   return '';
 }
+// @full-only
+function updatePanelQuota(card,p) {
+  const indicator = card.querySelector('.panel-quota');
+  const short = quotaWindow(p,'short');
+  const hasFiveHours = short?.durationSeconds===fiveHourWindow;
+  const stale = quotaState(p)==='stale' || p.limits?.status==='cached';
+  let label = 'Пятичасовой лимит: нет данных';
+  let value = '—', level = 'unknown', fill = 0;
+  if (hasFiveHours && stale) label = 'Пятичасовой лимит: данные устарели';
+  if (hasFiveHours && !stale) {
+    fill = short.remaining;
+    value = fill>0 && fill<1 ? '<1%' : Math.floor(fill)+'%';
+    level = fill===0 ? 'empty' : fill<lowQuotaThreshold ? 'low' : 'ready';
+    label = 'Пятичасовой лимит: осталось '+fill.toLocaleString('ru-RU')+'%';
+  }
+  indicator.dataset.level = level;
+  indicator.style.setProperty('--remaining',fill+'%');
+  indicator.lastElementChild.textContent = value;
+  indicator.setAttribute('aria-label',label);
+  indicator.title = label;
+}
+// @end-full
 function updatePanelState(card,p) {
   const signal = card.querySelector('.panel-state');
   signal.hidden = !p.state || !Object.hasOwn(labels,p.state);
   const identity = card.querySelector('.identity');
   identity.dataset.activity = signal.hidden ? '' : p.state;
   // @full-only
+  updatePanelQuota(card,p);
   const left = handoffAlerts.get(p.id)?.left;
   identity.classList.toggle('low-quota',left!=null);
   if (left!=null) {
     const label = document.createElement('span');
-    label.textContent = ' · '+labels.generating;
-    signal.replaceChildren(left+'%',label);
+    label.textContent = labels.generating;
+    signal.replaceChildren(label);
     return;
   }
   // @end-full

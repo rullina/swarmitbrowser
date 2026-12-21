@@ -312,9 +312,11 @@ async function run(browser) {
   await require('./board_sidebar_checks.cjs')(page,profiles,send,last,output,multi);
   const at = Math.floor(Date.now()/1000);
   const measured=profiles.map(p=>p.id==='0' ? {...p,limits:{updatedAt:at,
-    short:{label:'5 часов',remaining:0,resetAt:at+9960},week:{label:'Неделя',remaining:64}}} :
+    short:{label:'5 часов',durationSeconds:18000,remaining:0,resetAt:at+9960},week:{label:'Неделя',remaining:64}}} :
     p.id==='1' ? {...p,limits:{updatedAt:at-60,staleAt:at-1,week:{remaining:17}}} :
-    p.id==='2' ? {...p,limits:{message:'Откройте ChatGPT для замера лимитов'}} : p);
+    p.id==='2' ? {...p,limits:{message:'Откройте ChatGPT для замера лимитов'}} :
+    ['3','4','5'].includes(p.id) ? {...p,limits:{updatedAt:at,
+      short:{durationSeconds:18000,remaining:{3:67,4:12,5:100}[p.id]}}} : p);
   const multiProfiles=profiles.map(p=>p.id==='0'?{...p,state:'done',unread:12}:p);
   await send({type:'roster',profiles:multi?multiProfiles:measured});
   await agent('0').hover();
@@ -428,6 +430,7 @@ async function run(browser) {
   assert.ok(await credentials.isVisible());
   await send({...chatPage,epoch:9});
   assert.ok(await credentials.isHidden());
+  if (!multi) await send({type:'roster',profiles:measured});
   for (const [width,height] of [[2560,1440],[2048,1152],[1706,960],[1920,1080],[1536,864],[1280,720]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -450,9 +453,19 @@ async function run(browser) {
     for (const selector of ['.bar img','.login-toggle svg']) {
       assert.equal(await page.locator(selector+':visible').count(),6,selector+' missing at '+width);
     }
+    if (!multi) {
+      assert.equal(await page.locator('.bar .panel-quota:visible').count(),6);
+      assert.ok(await page.locator('.bar').evaluateAll(bars=>bars.every(bar=>{
+        const quota = bar.querySelector('.panel-quota').getBoundingClientRect();
+        return quota.left>=bar.querySelector('.identity').getBoundingClientRect().right &&
+          quota.right<=bar.getBoundingClientRect().right;
+      })));
+    }
     if(width===1920)await page.screenshot({path:path.join(output,multi ? 'board-multi.png' : 'board.png')});
+    if(!multi && width===1280)await page.screenshot({path:path.join(output,'board-1280.png')});
   }
   if (!multi) {
+    await send({type:'roster',profiles});
     // At 150% scaling, all six selected panels and a full queue must still be usable.
     await page.locator('.pick').evaluateAll(items=>items.forEach(item=>item.click()));
     await page.click('#prepare');

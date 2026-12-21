@@ -21,7 +21,7 @@ function paint(p) {
   $("emoji").style.background = bg;
   $("emoji").style.borderColor = color;
   $("name").textContent = `${p.name || "Профиль"}`;
-  const bits = [p.character && p.character !== p.name ? p.character : p.mascot_name, p.proxy_label, p.sub_date ? "до " + p.sub_date : ""].filter(Boolean);
+  const bits = [p.proxy_label, p.sub_date ? "до " + p.sub_date : ""].filter(Boolean);
   $("sub").textContent = bits.join(" · ") || "SwarmIt Browser";
   // @full-only
   if (!$("fiveVal")) return;
@@ -66,7 +66,7 @@ async function syncProfile() {
     const reply = await chrome.runtime.sendMessage({type: "polka_profile"});
     if (!reply?.ok) throw Error();
     paint(reply.profile);
-    $("connection").textContent = "На связи · " + reply.profile.character;
+    $("connection").textContent = "На связи · " + reply.profile.name;
   } catch {
     $("connection").textContent = "Нет связи. Проверьте менеджер и привязку расширения.";
     if (typeof POLKA_PROFILE !== "undefined") paint(POLKA_PROFILE);

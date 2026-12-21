@@ -1,22 +1,21 @@
-"""Persistent call signs. The picture, profile name and role may change independently."""
+"""Default profile names and independent portrait and palette choices."""
 from __future__ import annotations
 
 import unicodedata
 
-# Unique callsign, original portrait label and exact local asset stem.
-PORTRAITS = (
-    ("Серёга","Серёга","01-serega-pirat"), ("Лизок","Лизок","02-lizok-ssk"),
-    ("Король Папич","Папич","03-papich"), ("Шваб","Шваб","04-klaus-schwab"),
-    ("Арс","Арс","05-arsen-markaryan"), ("Тайлер","Тайлер","06-tyler"),
-    ("Пашок","Пашок","07-durov"), ("Тейт","Тейт","08-andrew-tate"),
-    ("Босс","Босс","09-big-russian-boss"), ("Окси","Окси","10-oxxxymiron"),
-    ("Вячеслав","Славик","11-slava-kpss"), ("Ярик","Ярик","12-yarik"),
-    ("Инкогнито","Димас","13-dimas"), ("Никс","Никс","14-nix"),
-    ("Тони","Тони","15-tony"), ("Джарвис","Джарвис","16-jarvis"),
+# Default profile name and exact local asset stem.
+CAST = (
+    ("Серёга","01-serega-pirat"), ("Лизок","02-lizok-ssk"),
+    ("Папич","03-papich"), ("Шваб","04-klaus-schwab"),
+    ("Арс","05-arsen-markaryan"), ("Тайлер","06-tyler"),
+    ("Пашок","07-durov"), ("Тейт","08-andrew-tate"),
+    ("Босс","09-big-russian-boss"), ("Окси","10-oxxxymiron"),
+    ("Вячеслав","11-slava-kpss"), ("Ярик","12-yarik"),
+    ("Инкогнито","13-dimas"), ("Никс","14-nix"),
+    ("Тони","15-tony"), ("Джарвис","16-jarvis"),
 )
-CAST = tuple((name, face) for name, _, face in PORTRAITS)
 FILES = {face: (("large",) if i>=14 else ("32px","64px","256px"))
-         for i, (_, _, face) in enumerate(PORTRAITS)}
+         for i, (_, face) in enumerate(CAST)}
 RESERVE = (("Гузлик","duck"), ("Жабка","frog"), ("Мурчелло","cat"), ("Енотыч","raccoon"),
            ("Залипыч","bunny"), ("Хрустик","hamster"), ("Усач","bear"), ("Рофлик","fox"),
            ("Йети","panda"), ("Цукат","capybara"), ("Чипс","shiba"), ("Щербет","axolotl"),
@@ -26,7 +25,7 @@ EXTRA = "DFGIJL NQRSUVWYZABCEHKMOPTX".replace(" ", "")
 
 
 def first_free(used, prefer=""):
-    """Reserve initials across active and archived profiles alike."""
+    """Reserve palette slots across active and archived profiles alike."""
     free = [(name, face) for name, face in CAST if slot(name) not in used]
     if free:
         return next((pair for pair in free if pair[1] == prefer), free[0])
@@ -44,19 +43,20 @@ def first_free(used, prefer=""):
 
 
 def slot(name):
-    # Keep the original reserved letters and colors independent of Tate.
-    return {"Тайлер": "Ф", "Тони": "Э"}.get(name, name[:1])
+    # Stable palette slots for presets with shared initials.
+    return {"Папич": "К", "Тайлер": "Ф", "Тони": "Э"}.get(name, name[:1])
 
 
 def profile_name(name, taken):
-    base = "Папич" if name == "Король Папич" else name
+    base = name[:64]
     candidate = base
     suffix = 1
     while candidate.casefold() in taken:
         suffix += 1
-        candidate = f"{base} {suffix}"
+        ending = f" {suffix}"
+        candidate = base[:64-len(ending)] + ending
     return candidate
 
 
 def code(row):
-    return str(row["number"]) + row["character"][:1]
+    return str(row["number"]) + row["name"][:1]

@@ -9,7 +9,7 @@
   let titlePrefix = "";
 
   function makePrefix(p) {
-    const num = p.character?.[0] || "";
+    const num = Array.from(p.name || "")[0] || "";
     const em = p.emoji || "";
     return [em, num].filter(Boolean).join("") + " ";
   }
@@ -57,7 +57,7 @@
     const color = profile.color || "#1fa376";
     const bg = profile.bg || "#e6f7f1";
     const fg = profile.fg || "#0f6346";
-    const num = profile.character?.[0] || "";
+    const num = Array.from(profile.name || "")[0] || "";
 
     shadow.innerHTML = `
       <style>
@@ -89,9 +89,9 @@
         }
         .x:hover{opacity:1}
       </style>
-      <div class="pill" title="${(profile.mascot_name || "") + " · Перетащи или нажми чтобы свернуть"}">
+      <div class="pill" title="Перетащи или нажми, чтобы свернуть">
         <span class="em">${profile.emoji || "🐾"}</span>
-        ${collapsed ? `<span class="num">${num || "•"}</span>` : `<span class="num">${num || "•"}</span><span class="txt">${escapeHtml(profile.name || "")}</span><button class="x" aria-label="Свернуть" title="Свернуть">–</button>`}
+        ${collapsed ? `<span class="num">${escapeHtml(num || "•")}</span>` : `<span class="num">${escapeHtml(num || "•")}</span><span class="txt">${escapeHtml(profile.name || "")}</span><button class="x" aria-label="Свернуть" title="Свернуть">–</button>`}
       </div>`;
 
     const pill = shadow.querySelector(".pill");

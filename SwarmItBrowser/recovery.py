@@ -155,13 +155,13 @@ def restore(root, snapshot):
 
 
 def before_upgrade(root):
-    """Preserve a consistent SQLite image once before migrating a pre-workspace store."""
+    """Preserve a consistent SQLite image once before migrating an older profile schema."""
     source = root/"profiles.sqlite3"
     if not source.is_file():
         return
     with closing(sqlite3.connect(source.resolve().as_uri()+"?mode=ro", uri=True)) as c:
         cols = {r[1] for r in c.execute("PRAGMA table_info(profiles)")}
-        if not cols or "github_workspace" in cols:
+        if not cols or ({"github_workspace", "style_slot"} <= cols and "character" not in cols):
             return
         folder=root.parent/"Backups"
         folder.mkdir(exist_ok=True,mode=0o700)

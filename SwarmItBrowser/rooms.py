@@ -11,8 +11,9 @@ import sys
 import sqlite3
 
 from app_paths import APP_DIR
-from characters import FILES, PORTRAITS
+from characters import FILES
 from identity import character_color
+from usage import name_answer_enabled
 
 
 def ensure_host(folder: Path, error) -> Path:
@@ -46,16 +47,16 @@ def ensure_host(folder: Path, error) -> Path:
 
 def snapshot(store, validate_proxy):
     result = []
-    labels = {key: label for _, label, key in PORTRAITS}
     with store.tx(write=False) as c:
-        for r in c.execute("""SELECT id,name,number,character,mascot,proxy,color FROM profiles
+        name_answer = name_answer_enabled(c)
+        for r in c.execute("""SELECT id,name,number,style_slot,mascot,proxy,color FROM profiles
                               WHERE archived=0 ORDER BY number"""):
             if not re.fullmatch('[0-9a-f]{32}',r['id']):
                 continue
             face = r['mascot']
-            color = character_color(r['character'], r['color'])
-            result.append(dict(id=r['id'], name=r['name'], character=r['character'],
-                               portrait=face if face in FILES else '', label=labels.get(face,''),
+            color = character_color(r['style_slot'], r['color'])
+            result.append(dict(id=r['id'], name=r['name'], nameAnswer=name_answer,
+                               portrait=face if face in FILES else '',
                                proxy=validate_proxy(r['proxy']), color=color['hex'], color_bg=color['bg']))
     return result
 

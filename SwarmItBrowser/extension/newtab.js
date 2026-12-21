@@ -5,14 +5,14 @@ function paint(p) {
   const color = p.color || "#1fa376";
   const bg = p.bg || "#e6f7f1";
   const fg = p.fg || "#0f6346";
-  const num = p.character?.[0] || "";
+  const num = Array.from(p.name || "")[0] || "";
   document.title = `${p.emoji || "🐾"} ${num} ${p.name || "Профиль"}`;
   $("body").style.background = `radial-gradient(circle at 20% 15%, ${bg} 0%, #f7f8fa 58%)`;
   $("card").style.borderColor = color;
   SwarmFaces.show($("avatar"),p,81);
   $("avatar").style.background = bg;
   $("avatar").style.borderColor = color;
-  $("num").textContent = [num, p.character && p.character !== p.name ? p.character : p.mascot_name].filter(Boolean).join(" · ") || "Профиль";
+  $("num").textContent = p.badge || num || "Профиль";
   $("num").style.background = color;
   $("title").textContent = p.name || "Профиль";
 

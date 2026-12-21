@@ -325,6 +325,7 @@ function firstProfileStep(templates) {
 
 function renderList() {
   el('rofl').checked = !!state.rofl;
+  el('nameAnswer').checked = !!state.name_answer;
   el('chatgptSettings').hidden = !state.chatgpt_available;
   el('chatgptAddon').checked = !!state.chatgpt;
   el('compactChats').checked = state.compact !== false;
@@ -425,7 +426,7 @@ function renderList() {
       if (p.collection !== groupFilter.slice(2)) return false;
     }
     if (!term) return true;
-    return [p.name, p.character, p.badge, '#'+(p.badge||''), '#' + (p.number || ''), p.mascot_name, p.engine, p.proxy, p.collection, p.note, p.sub_date, proxyFor(p)?.label, ...(p.tags || [])]
+    return [p.name, p.badge, '#'+(p.badge||''), '#' + (p.number || ''), p.engine, p.proxy, p.collection, p.note, p.sub_date, proxyFor(p)?.label, ...(p.tags || [])]
       .join(' ').toLowerCase().includes(term);
   });
 
@@ -522,15 +523,15 @@ function renderRow(p) {
   mBtn.style.background = p.color_bg || '#f3f4f6';
   mBtn.style.borderColor = p.color || '#1fa376';
   mBtn.innerHTML = mascotSvg(p.mascot, p.color, 32);
-  mBtn.title = [p.character,p.mascot_name,'Настройки профиля'].filter(Boolean).join(' · ');
+  mBtn.title = [p.name,'Настройки профиля'].filter(Boolean).join(' · ');
   mBtn.setAttribute('aria-label',mBtn.title);
   mBtn.disabled = (!!p.archived && !p.github_template) || !!p.running;
   mBtn.onclick = () => edit('update',p);
 
   const idText = make('div', 'id-text');
   const idTitle = make('div', 'id-title');
-  const numPill = make('span', 'num-pill', p.character?.[0] || p.name[0]);
-  numPill.title = p.character || p.name;
+  const numPill = make('span', 'num-pill', Array.from(p.name)[0]);
+  numPill.title = p.name;
   numPill.style.background = p.color_bg || '#f4f6f7';
   numPill.style.color = p.color_fg || '#141414';
   idTitle.append(numPill, make('span', 'prof-name', p.name));
@@ -539,7 +540,7 @@ function renderRow(p) {
   idText.append(idTitle);
 
   const subRow = make('div', 'id-sub-row');
-  const subBits = [p.character !== p.name ? p.character : p.mascot_name!==p.name ? p.mascot_name : ''];
+  const subBits = [];
   if (p.launched) subBits.push(relativeTime(p.launched));
   if (!p.chat_status?.state || p.chat_status.state==='idle')
     subRow.append(make('span', 'id-sub', subBits.filter(Boolean).join(' · ')));
@@ -738,16 +739,13 @@ el('subForm').onsubmit = async e => {
 };
 
 // Profile Editor (Create / Copy / Update)
-function characterColor(callsign) {
-  return state.character_colors?.[({Тайлер: 'Ф', Тони: 'Э'})[callsign] || callsign?.[0]];
-}
 function defaultBrowser() {
   return ['Chromium', 'Chrome for Testing'].find(engine => state.browsers.includes(engine)) || state.browsers[0];
 }
 function paintPicker() {
   const mId = el('mascot').value || 'axolotl';
-  const callsign = operation === 'update' ? editing?.character : state.next_character?.name;
-  const fixed = characterColor(callsign);
+  const slot = operation === 'update' ? editing?.style_slot : state.next_profile?.style_slot;
+  const fixed = state.character_colors?.[slot];
   const color = el('color');
   const badge = el('characterColor');
   color.hidden = color.disabled = !!fixed;
@@ -822,7 +820,7 @@ function edit(mode, p = null, sourceTemplate = null) {
   // Mascot & Color dropdowns
   el('mascot').replaceChildren(...(state.mascots || []).map(m => new Option(`${m.emoji} ${m.name}`, m.id)));
   el('color').replaceChildren(...(state.palette || []).map(c => new Option(c.id.toUpperCase() + ' · ' + c.hex, c.hex)));
-  const next=state.next_character;
+  const next=state.next_profile;
   if (mode === 'update' && p) {
     el('mascot').value = p.mascot;
     const colors = el('color');
@@ -839,7 +837,7 @@ function edit(mode, p = null, sourceTemplate = null) {
 
   el('name').value = mode === 'update' ? p.name : '';
   el('name').required = mode === 'update';
-  el('name').placeholder = next?.label || 'Имя персонажа';
+  el('name').placeholder = next?.name || 'Имя профиля';
   el('engine').replaceChildren(...state.browsers.map(e => new Option(e, e)));
   el('engine').value = mode === 'update' && state.browsers.includes(p.engine) ? p.engine : defaultBrowser();
   el('engine').disabled = mode === 'update' && !!p.launched;
@@ -877,13 +875,13 @@ el('pickPreview').onclick=()=>{
   gallery.hidden=!gallery.hidden;
   el('pickPreview').setAttribute('aria-expanded',String(!gallery.hidden));
   if (gallery.hidden) return;
-  gallery.replaceChildren(...state.mascots.filter(m=>m.nickname).map(m=>{
+  gallery.replaceChildren(...state.mascots.filter(m=>m.style_slot).map(m=>{
     const b=make('button');
     b.type='button';
     b.title=m.name;
     b.setAttribute('aria-label',m.name);
     b.setAttribute('aria-pressed',String(m.id===el('mascot').value));
-    const color=characterColor(m.nickname);
+    const color=state.character_colors?.[m.style_slot];
     b.style.background=color?.bg || '';
     b.innerHTML=mascotSvg(m.id,color?.hex || '',32);
     b.onclick=()=>{choosePortrait(m.id);el('pickPreview').focus();};
@@ -1281,7 +1279,7 @@ function updateBulkPreview() {
   for (const id of ['bulkAccountTemplate','bulkCloneCount','bulkSite']) el(id).disabled=pack;
   el('bulkTemplate').disabled = pack || !!el('bulkAccountTemplateId').value;
   if (pack) {
-    el('bulkPreview').textContent=(el('packSize').value||15)+' чистых профилей с уникальными позывными. Список логинов и шаблон не используются.';
+    el('bulkPreview').textContent=(el('packSize').value||15)+' чистых профилей с уникальными именами. Список логинов и шаблон не используются.';
     return;
   }
   const lines = el('bulkText').value.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#'));
@@ -1513,14 +1511,15 @@ async function focusProfile(p) {
 function jumpTarget(text, rows) {
   const key = text.trim().toUpperCase().replace(/^#/, '');
   if (!key) return null;
-  const exact = rows.find(p => p.badge?.toUpperCase()===key || p.character?.[0]===key);
-  return exact || (rows.length === 1 ? rows[0] : null);
+  const exact = rows.find(p => p.name.toUpperCase()===key) || rows.find(p => p.badge?.toUpperCase()===key);
+  const initial = rows.filter(p => p.name.toUpperCase().startsWith(key));
+  return exact || (initial.length === 1 ? initial[0] : rows.length === 1 ? rows[0] : null);
 }
 el('search').onkeydown=async event=>{
   if (event.key!=='Enter' || event.repeat || event.isComposing || !['all','live'].includes(page)) return;
   event.preventDefault();
   const p=jumpTarget(el('search').value,lastVisibleRows);
-  if (!p) return message('Уточните поиск или введите первую букву позывного.');
+  if (!p) return message('Уточните поиск или введите полное имя профиля.');
   if (!p.running) return message('Окно '+p.name+' закрыто.');
   await focusProfile(p);
 };
@@ -1542,7 +1541,7 @@ el('editor').onclose = () => {
   el('profileProxyLogin').value = el('profileProxyPassword').value = '';
 };
 el('bulkDialog').onclose = () => { el('bulkText').value = ''; };
-for(const [id,pref] of [['rofl','rofl'],['compactChats','compact'],['chatgptAddon','chatgpt']])el(id).onchange=async e=>{
+for(const [id,pref] of [['nameAnswer','name_answer'],['rofl','rofl'],['compactChats','compact'],['chatgptAddon','chatgpt']])el(id).onchange=async e=>{
   const input=e.target;
   input.disabled=true;
   try { await request('set_'+pref,{enabled:input.checked});await refresh(true); }

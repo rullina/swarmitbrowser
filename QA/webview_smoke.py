@@ -136,7 +136,7 @@ def main():
             broker.checked_limits = False
             broker.key = secrets.token_urlsafe(32)
             broker.profiles = [
-                {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft", "character": ""}
+                {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft"}
                 for digit, name in (("1", "First fixture"), ("2", "Second fixture"))
             ]
             thread = threading.Thread(target=broker.serve_forever, daemon=True)

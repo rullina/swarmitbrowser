@@ -85,11 +85,13 @@ class BrowserProfiles(unittest.TestCase):
         papich, _, _, tyler, pasha, tate = imported
         before = self.profiles()
         self.assertEqual(before[first]["name"], "Мой проект")
-        self.assertEqual((before[papich]["name"], before[papich]["character"]), ("Папич", "Король Папич"))
-        self.assertEqual((before[tyler]["name"], before[tyler]["character"]), ("Тайлер", "Тайлер"))
+        self.assertEqual(before[papich]["name"], "Папич")
+        self.assertEqual(before[tyler]["name"], "Тайлер")
         self.assertEqual(before[tate]["name"], "Тейт")
         with self.manager.tx() as db:
-            db.execute("DROP INDEX unique_character_slot")
+            db.execute("DROP INDEX unique_style_slot")
+            db.execute("ALTER TABLE profiles RENAME COLUMN style_slot TO character")
+            db.execute("UPDATE profiles SET character=name WHERE name IN ('Пашок','Лизок')")
             db.execute("UPDATE profiles SET character=?, name=?, namekey=? WHERE id=?",
                        ("Файтер", "Файтер", "файтер", tyler))
             db.execute("CREATE UNIQUE INDEX unique_character_letter ON profiles(substr(character,1,1)) "
@@ -99,7 +101,7 @@ class BrowserProfiles(unittest.TestCase):
         by_id = {row["id"]: row for row in fresh.listing()["profiles"]}
         self.assertEqual(by_id[first]["name"], "Мой проект")
         self.assertEqual(by_id[second]["name"], "ChatGPT 97")
-        self.assertEqual((by_id[tyler]["name"], by_id[tyler]["character"]), ("Тайлер", "Тайлер"))
+        self.assertEqual(by_id[tyler]["name"], "Тайлер")
         self.assertEqual(by_id[pasha]["name"], "Пашок")
         self.assertEqual(by_id[tate]["name"], "Тейт")
 
@@ -108,7 +110,7 @@ class BrowserProfiles(unittest.TestCase):
         second = self.create()
         third = self.create()
         by_id = self.profiles()
-        self.assertEqual(by_id[second]["character"], "Лизок")
+        self.assertNotIn("character", by_id[second])
         self.assertEqual(by_id[second]["name"], "Лизок 2")
         self.assertEqual(by_id[third]["name"], "Папич")
 
@@ -234,7 +236,9 @@ class BrowserProfiles(unittest.TestCase):
         ids = self.perform({"action": "bulk_import", "engine": "Chrome", "proxies": [self.proxy],
                             "clone_count": 15})["ids"]
         with self.manager.tx() as db:
-            db.execute("DROP INDEX unique_character_slot")
+            db.execute("DROP INDEX unique_style_slot")
+            db.execute("ALTER TABLE profiles RENAME COLUMN style_slot TO character")
+            db.execute("UPDATE profiles SET character=name WHERE name IN ('Пашок','Лизок')")
             db.execute("UPDATE profiles SET character='Энтони',name='Энтони',namekey='энтони' WHERE id=?", (ids[14],))
             db.execute("UPDATE profiles SET name='Резок',namekey='резок' WHERE id=?", (ids[1],))
             db.execute("CREATE UNIQUE INDEX unique_character_slot ON profiles("
@@ -244,8 +248,8 @@ class BrowserProfiles(unittest.TestCase):
         profiles = self.profiles()
         self.assertEqual(profiles[ids[1]]["name"], "Лизок")
         self.assertEqual(profiles[ids[14]]["name"], "Тони")
-        self.assertEqual(profiles[ids[14]]["character"], "Тони")
-        self.assertEqual(profiles[ids[7]]["character"], "Тейт")
+        self.assertEqual(profiles[ids[14]]["style_slot"], "Э")
+        self.assertEqual(profiles[ids[7]]["name"], "Тейт")
 
     def test_tab_credential_requests_require_token_profile_and_site(self):
         first = self.create()

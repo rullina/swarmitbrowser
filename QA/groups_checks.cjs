@@ -26,7 +26,7 @@ async function check(browser) {
   }));
   const [left, right] = pages;
   const profiles = Array.from({length: 12}, (_, i) => ({
-    id: String(i), name: 'Чат ' + i, character: 'Чат ' + i, role: 'Редактор',
+    id: String(i), name: 'Чат ' + i, role: 'Редактор',
     photo: 'logo.svg', group: i < 6 ? 0 : 1, place: i === 1 ? 0 : i % 6 + 1,
     open: i !== 1, started: i !== 1, service: 'ChatGPT', node: '', state: 'idle'
   }));

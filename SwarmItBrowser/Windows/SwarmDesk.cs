@@ -16,7 +16,8 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace SwarmIt {
 public class Entry {
-    public string id, name, character, proxy, portrait, label, color, color_bg;
+    public bool nameAnswer;
+    public string id, name, proxy, portrait, color, color_bg;
 }
 #if !BROWSER_ONLY
 public class Seat {
@@ -72,13 +73,13 @@ static class AtlasMatch {
     static string Fold(string name){
         return Regex.Replace(name.Trim().ToLowerInvariant().Replace('ё','е'),@"\s+"," ");
     }
-    // The journal compares chat names literally. A portrait label is not an alias.
+    // The journal compares chat names literally. A portrait never affects the match.
     public static Job Resolve(Job[] jobs,Seat seat,Entry person,AtlasHint hint){
-        if(jobs==null||String.IsNullOrWhiteSpace(person.character))return null;
+        if(jobs==null||String.IsNullOrWhiteSpace(person.name))return null;
         var pin=Node(seat.node);
         if(pin==InvalidNode)return null;
         var scoped=jobs.Where(j=>pin==""||j.node==pin);
-        var name=person.character.Normalize();
+        var name=person.name.Normalize();
         var exact=scoped.Where(j=>j.name.Normalize()==name).ToArray();
         if(exact.Length==1){
             var job=exact[0];
@@ -104,7 +105,7 @@ class Pane {
     public DateTime FocusSince=DateTime.MaxValue;
     public object Profile(Seat seat,Entry info,string photo){
         return new {seat.id,seat.group,seat.place,seat.open,seat.started,seat.role,seat.node,seat.service,
-            info.name,info.character,photo=photo,info.color,info.color_bg,state=Status,job=Job,atlasHint=Hint};
+            info.name,photo=photo,info.color,info.color_bg,state=Status,job=Job,atlasHint=Hint};
     }
     public object Update(string state,string job,AtlasHint hint,bool refresh=false){
         bool changed=Status!=state||Job!=job||Hint.match!=hint.match||
@@ -287,7 +288,7 @@ public class DeskLimits {
 }
 #endif
 public class DeskProfile {
-    public string id, name, home, character, mascot, state;
+    public string id, name, home, mascot, state;
     public bool running;
     public int revision, unread;
 #if !BROWSER_ONLY
@@ -317,6 +318,7 @@ public class PageSelection {
 }
 #endif
 public class DeskResponse {
+    public bool nameAnswer;
 #if !BROWSER_ONLY
     public bool enabled;
     public AgentTask[] jobs;
@@ -530,7 +532,7 @@ class BrowserWindow:Form {
     internal readonly Dictionary<string,DeskTab> Profiles=new Dictionary<string,DeskTab>();
     internal readonly WebView2 Shell=new WebView2{Dock=DockStyle.Fill};
     readonly Timer timer=new Timer{Interval=2500};
-    bool pollingRoster, saving, copying, stopping, ready;
+    bool pollingRoster, saving, copying, stopping, ready, nameAnswer;
     int rosterVersion;
 #if !BROWSER_ONLY
     int boardGeneration;
@@ -1041,8 +1043,12 @@ class BrowserWindow:Form {
                 }
                 if(tab.Profile==null||tab.Profile.mascot!=profile.mascot)
                     tab.Photo=Desk.Photo(new Entry{portrait=profile.mascot});
+                bool changed=nameAnswer!=result.nameAnswer ||
+                    (result.nameAnswer && tab.Profile!=null && tab.Profile.name!=profile.name);
                 tab.Profile=profile;
-                roster.Add(new{profile.id,profile.name,profile.character,profile.revision,running=profile.running||tab.Floating!=null,
+                if(changed&&tab.Main!=null&&tab.Main.Ready)
+                    Desk.SetNameAnswer(tab.Main.View,result.nameAnswer?profile.name:null);
+                roster.Add(new{profile.id,profile.name,profile.revision,running=profile.running||tab.Floating!=null,
                     profile.state,profile.unread,lifecycle=tab.Lifecycle,photo=tab.Photo
 #if !BROWSER_ONLY
                     ,profile.limits,generation=tab.Generating&&!profile.running&&
@@ -1050,6 +1056,7 @@ class BrowserWindow:Form {
 #endif
                 });
             }
+            nameAnswer=result.nameAnswer;
             foreach(var id in Profiles.Keys.Where(id=>!seen.Contains(id)).ToArray()){
                 var tab=Profiles[id];
                 Profiles.Remove(id);
@@ -1249,6 +1256,7 @@ class BrowserWindow:Form {
             if(e.NavigationId!=page.Navigation)return;
             page.Loading=false;
             page.Ready=e.IsSuccess;
+            if(page.Ready&&tab.Main==page&&nameAnswer)Desk.SetNameAnswer(web,tab.Profile.name);
             page.Notice=e.IsSuccess?null:"Страница не загрузилась. Проверьте адрес и прокси.";
 #if !BROWSER_ONLY
             if(tab.Main==page){tab.NextLimitCheck=DateTime.UtcNow;ReadLimits(tab);}
@@ -1515,6 +1523,24 @@ static class Desk {
             AreBrowserExtensionsEnabled=true
         };
     }
+    // Remote documents receive no host objects or message handlers. Check
+    // the origin again inside the script in case navigation has already begun.
+    static string answerScript;
+    internal static async void SetNameAnswer(WebView2 view,string name){
+        try{
+            Uri uri;
+            if(view==null||view.IsDisposed||!Uri.TryCreate(view.CoreWebView2.Source,UriKind.Absolute,out uri)||
+                uri.Scheme!="https"||uri.Host!="chatgpt.com"||!uri.IsDefaultPort)return;
+            string body="(()=>{if(location.origin!=='https://chatgpt.com')return;"+
+                "document.dispatchEvent(new Event('swarmit-stop-name-answer'));\n";
+            if(!String.IsNullOrWhiteSpace(name)){
+                if(answerScript==null)answerScript=File.ReadAllText(Path.Combine(AppDir,"extension","name_answer.js"),Encoding.UTF8);
+                body+=answerScript+"\nconst stop=installNameAnswer(()=>"+Encode(name)+");"+
+                    "if(stop)document.addEventListener('swarmit-stop-name-answer',stop,{once:true});";
+            }
+            await view.ExecuteScriptAsync(body+"})()");
+        }catch(Exception ex){Console.Error.WriteLine("Name answer: "+ex.GetType().Name);}
+    }
     internal static string ActivityScript(){
         return "(()=>{\n"+Script("observe.js")+"\nreturn readWebViewActivity();})()";
     }
@@ -1639,7 +1665,7 @@ static class Desk {
         if(r.type=="copy"&&!String.IsNullOrEmpty(r.text)&&r.text.Length<=8000){
             try{
                 Clipboard.SetText(r.text,TextDataFormat.UnicodeText);
-                room.Info(roster[r.id].character+" · скопировано");
+                room.Info(roster[r.id].name+" · скопировано");
             }catch(Exception){room.Send(new{type="copyFailed",text=r.text});}
         }
     }
@@ -1702,6 +1728,12 @@ static class Desk {
                 p.View.CoreWebView2.WindowCloseRequested+=(s,e)=>{
                     ForgetAtlas();
                     p.Owner.Send(new{type="atlasOff"});
+                };
+            }
+            if(!map&&roster[p.Id].nameAnswer){
+                var view=p.View;
+                view.CoreWebView2.NavigationCompleted+=(s,e)=>{
+                    if(e.IsSuccess&&view==p.View)SetNameAnswer(view,roster[p.Id].name);
                 };
             }
             p.View.CoreWebView2.Navigate(url);

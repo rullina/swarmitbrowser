@@ -40,7 +40,7 @@ if (typeof POLKA_PROFILE !== "undefined") paintIcon().catch(() => {});
 
 function paintToolbarBadge() {
   if (typeof POLKA_PROFILE === "undefined") return;
-  const num = POLKA_PROFILE.character?.[0] || "";
+  const num = Array.from(POLKA_PROFILE.name || "")[0] || "";
   if (num) {
     chrome.action.setBadgeText({ text: num }).catch(() => {});
     chrome.action.setBadgeBackgroundColor({ color: POLKA_PROFILE.fg || "#141414" }).catch(() => {});

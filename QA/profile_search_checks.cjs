@@ -34,13 +34,13 @@ module.exports = async function(page,assert,profiles,send,last) {
     assert.ok(await count.evaluate((node,height)=>node.parentElement.offsetHeight===height &&
       getComputedStyle(node).whiteSpace==='nowrap',headingHeight));
   }
-  const withCallsign = profiles.map(p=>['0','11'].includes(p.id)?{...p,character:'Контур-7'}:p);
-  await send({type:'roster',profiles:withCallsign});
+  const withNames = profiles.map(p=>['0','11'].includes(p.id)?{...p,name:'Контур-7 '+p.name}:p);
+  await send({type:'roster',profiles:withNames});
   await search.fill('контур-7');
   assert.equal(await match.getAttribute('data-id'),'0');
   await search.press('ArrowDown');
   assert.equal(await match.getAttribute('data-id'),'11');
-  await send({type:'roster',profiles:withCallsign.map(p=>p.id==='11'?{...p,state:'done',unread:12}:p)});
+  await send({type:'roster',profiles:withNames.map(p=>p.id==='11'?{...p,state:'done',unread:12}:p)});
   assert.equal(await match.getAttribute('data-id'),'11');
   assert.equal(await match.locator('.agent-status').textContent(),'Готово ×12');
   assert.equal(await count.textContent(),'1 из '+total);

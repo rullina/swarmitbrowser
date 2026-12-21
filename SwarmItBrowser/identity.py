@@ -11,7 +11,7 @@ import struct
 import zlib
 from pathlib import Path
 
-MASCOTS = [dict(id=face, name=label, nickname=nick, emoji="") for nick,label,face in characters.PORTRAITS] + [
+MASCOTS = [dict(id=face, name=name, style_slot=characters.slot(name), emoji="") for name,face in characters.CAST] + [
     {"id": "axolotl",  "name": "Аксолотль", "emoji": "🦎"},
     {"id": "bunny",    "name": "Зайчик",    "emoji": "🐰"},
     {"id": "capybara", "name": "Капибара",  "emoji": "🦫"},
@@ -50,12 +50,11 @@ MASCOT_MAP = {m["id"]: m for m in MASCOTS}
 PALETTE_BY_HEX = {c["hex"].lower(): c for c in PALETTE}
 
 
-# A profile's callsign initial is unique, including archived profiles.
-# Use it to keep the character's color through portrait edits and group moves.
+# A stable palette slot keeps the color through renames and portrait edits.
 _CHARACTER_HEX = {
     "С": "#8153c6",  # Серёга · фиолетовый
     "Л": "#d0579b",  # Лизок · розовый
-    "К": "#bd8a25",  # Король Папич · золотой
+    "К": "#bd8a25",  # Папич · золотой
     "Ш": "#53687e",  # Шваб · стальной
     "А": "#40816b",  # Арс · эвкалиптовый
     "Ф": "#bb4652",  # Тайлер · карминовый

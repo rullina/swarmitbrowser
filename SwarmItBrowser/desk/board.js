@@ -591,7 +591,7 @@ function filterProfiles(event) {
   agentRail.classList.toggle('filtering',!!query);
   for (const [id,item] of railItems) {
     const p = roster.get(id);
-    item.slot.hidden = !normalize(p.name+' '+(p.character||'')).includes(query);
+    item.slot.hidden = !normalize(p.name).includes(query);
   }
   for (const page of agentRail.children) {
     const total = page.querySelectorAll('.agent-slot').length;

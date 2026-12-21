@@ -16,7 +16,6 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
   const now = Math.floor(Date.now()/1000);
   const limits = {updatedAt:now,short:{label:'5 часов',remaining:0,resetAt:now+10800},week:{remaining:64}};
   const review = profiles.map((p,i)=>i<2?{...p,name:names[i],state:'done',unread:i===0?12:2}:p);
-  review[0].character = 'Контур-7';
   if (!multi) review[0].limits = limits;
   await send({type:'roster',profiles:review});
   for (const {id} of review.slice(0,6)) {
@@ -53,7 +52,7 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
     await page.keyboard.press('Escape');
 
     await page.keyboard.press('Control+k');
-    await search.fill('Контур-7');
+    await search.fill(names[0]);
     assert.equal(await page.locator('.current-page .page-count').textContent(),'1 из 6');
     assert.equal(await page.locator('.current-page .separate:visible').count(),1);
     await screenshot('search-and-window-actions');

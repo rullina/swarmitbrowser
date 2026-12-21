@@ -26,9 +26,9 @@ async function run(browser) {
   });
   const portraits = path.join(app,'ui/avatars/64px');
   const profiles = fs.readdirSync(portraits).sort().map((file,i)=>({
-    id:String(i), name:['Серёга','Лизок','Папич','Шваб','Арс','Тайлер','Пашок','Тейт','Босс','Окси','Вячеслав','Ярик','Димас','Никс'][i],
+    id:String(i), name:['Серёга','Лизок','Папич','Шваб','Арс','Тайлер','Пашок','Тейт','Босс','Окси','Вячеслав','Ярик','Инкогнито','Никс'][i],
     photo:'data:image/png;base64,'+fs.readFileSync(path.join(portraits,file)).toString('base64'),
-    character:'',revision:1,running:i>=10,state:['generating','done','idle',null][i-10]
+    revision:1,running:i>=10,state:['generating','done','idle',null][i-10]
   }));
   await page.addInitScript(()=>{
     window.requests=[];

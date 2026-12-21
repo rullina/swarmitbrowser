@@ -36,7 +36,7 @@
       img.alt='';
       img.width=img.height=size;
       img.src='face-'+profile.mascot+'.png';
-      img.onerror=()=>{ if (node.contains(img)) node.textContent=profile.character?.[0] || "●"; };
+      img.onerror=()=>{ if (node.contains(img)) node.textContent=Array.from(profile.name || '')[0] || "●"; };
       node.replaceChildren(img);
       return;
     }

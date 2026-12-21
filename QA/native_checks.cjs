@@ -15,7 +15,7 @@ const fs=require('node:fs');
     p.on('pageerror',err=>errors.push(err.message));
     p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
     await p.addInitScript(()=>{
-      const profiles=Array.from({length:8},(_,i)=>({id:String(i),character:'Персонаж '+i,photo:'logo.svg',name:'А',role:'Роль',group:i===7?1:0,
+      const profiles=Array.from({length:8},(_,i)=>({id:String(i),name:'Персонаж '+i,photo:'logo.svg',role:'Роль',group:i===7?1:0,
          place:i<6?i+1:0,open:i<6,started:i<6,state:'idle',service:'ChatGPT',node:''}));
       let state={type:'sync',version:0,group:0,profiles,styles:['six','auto'],custom:[]};
       window.log=[];

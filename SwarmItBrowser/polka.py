@@ -217,9 +217,24 @@ def copy_bookmarks(src, dst):
 
 def _migrate_profiles(c):
     cols = {r["name"] for r in c.execute("PRAGMA table_info(profiles)").fetchall()}
+    # Old databases reserve a unique initial per character. Keep only that
+    # palette slot, so two user-visible names can start with the same letter.
+    legacy = "style_slot" not in cols
+    index = c.execute("SELECT sql FROM sqlite_master WHERE name='unique_character_slot'").fetchone()
+    legacy_names = legacy and not index
+    upgrade_names = legacy and (not index or "Тони" not in index["sql"])
+    if "character" in cols:
+        c.execute("DROP INDEX IF EXISTS unique_character_letter")
+        c.execute("DROP INDEX IF EXISTS unique_character_slot")
+        if legacy:
+            c.execute("ALTER TABLE profiles RENAME COLUMN character TO style_slot")
+            cols.add("style_slot")
+        else:
+            # A previous binary may have reintroduced the obsolete column.
+            c.execute("ALTER TABLE profiles DROP COLUMN character")
     additions = [
         ("number", "INTEGER DEFAULT 0"),
-        ("character", "TEXT NOT NULL DEFAULT ''"),
+        ("style_slot", "TEXT NOT NULL DEFAULT ''"),
         ("color", "TEXT DEFAULT ''"),
         ("mascot", "TEXT DEFAULT ''"),
         ("sub_date", "TEXT DEFAULT ''"),
@@ -232,17 +247,10 @@ def _migrate_profiles(c):
     for col, ddl in additions:
         if col not in cols:
             c.execute(f"ALTER TABLE profiles ADD COLUMN {col} {ddl}")
-    # Backfill number, color, mascot for any legacy rows
-    legacy_names = not c.execute("SELECT 1 FROM sqlite_master WHERE name='unique_character_slot'").fetchone()
-    if legacy_names:
-        c.execute("DROP INDEX IF EXISTS unique_character_letter")
-    index = c.execute("SELECT sql FROM sqlite_master WHERE name='unique_character_slot'").fetchone()
-    upgrade_names = not index or "Тони" not in index["sql"]
-    if upgrade_names:
-        c.execute("DROP INDEX IF EXISTS unique_character_slot")
-    rows = c.execute("SELECT id, number, color, mascot, character, name, namekey FROM profiles ORDER BY created, rowid").fetchall()
+    rows = c.execute("SELECT id, number, color, mascot, style_slot, name, namekey FROM profiles ORDER BY created, rowid").fetchall()
     seen = set()
-    initials = {characters.slot(r["character"]) for r in rows if r["character"]}
+    slots = set()
+    reserved = {characters.slot(r["style_slot"]) for r in rows if r["style_slot"]}
     names = {r["namekey"] for r in rows}
     max_num = max((r["number"] or 0 for r in rows), default=0)
     used_colors = [r["color"] for r in rows if r["color"]]
@@ -257,15 +265,16 @@ def _migrate_profiles(c):
             num = max_num
             changed = True
         seen.add(num)
-        nick = r["character"]
-        if nick in ("Файтер", "Энтони"):
-            nick = "Тайлер" if nick == "Файтер" else "Тони"
-            changed = True
-        if not nick:
-            nick, face = characters.first_free(initials, mas)
-            initials.add(characters.slot(nick))
+        nick = (r["style_slot"] or "").strip()
+        nick = {"Файтер": "Тайлер", "Энтони": "Тони", "Король Папич": "Папич"}.get(nick, nick)
+        slot = characters.slot(nick)
+        if not slot or slot in slots:
+            default, face = characters.first_free(reserved, mas)
+            nick = nick or default
+            slot = characters.slot(default)
             mas = mas or face
-            changed = True
+        slots.add(slot)
+        reserved.add(slot)
         if not col or not mas:
             rc, rm = identity.pick_random(used_colors, used_mascots)
             if not col:
@@ -276,21 +285,19 @@ def _migrate_profiles(c):
                 mas = rm
                 used_mascots.append(mas)
                 changed = True
-        if changed:
-            c.execute("UPDATE profiles SET number=?, color=?, mascot=?, character=? WHERE id=?",
-                      (num, col, mas, nick, r["id"]))
+        if changed or slot != r["style_slot"]:
+            c.execute("UPDATE profiles SET number=?, color=?, mascot=?, style_slot=? WHERE id=?",
+                      (num, col, mas, slot, r["id"]))
         old_default = (nick, r["name"]) in {("Лизок", "Резок"), ("Тони", "Энтони"), ("Тони", "Тони · инженер")}
         numbered = r["name"] == f"ChatGPT {num}" or (r["name"] == "Файтер" and nick == "Тайлер")
-        if (upgrade_names and old_default) or (legacy_names and numbered):
+        if not (r["name"] or "").strip() or (upgrade_names and old_default) or (legacy_names and numbered):
             names.discard(r["namekey"])
             name = characters.profile_name(nick, names)
             key = name.casefold()
             c.execute("UPDATE profiles SET name=?, namekey=?, revision=revision+1 WHERE id=?", (name, key, r["id"]))
             names.add(key)
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS unique_profile_number ON profiles(number) WHERE number>0")
-    c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unique_character_slot
-                 ON profiles(CASE character WHEN 'Тайлер' THEN 'Ф' WHEN 'Тони' THEN 'Э' ELSE substr(character,1,1) END)
-                 WHERE character!=''""")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS unique_style_slot ON profiles(style_slot) WHERE style_slot!=''")
 
 
 class Profiles:
@@ -443,7 +450,7 @@ class Profiles:
                 cs = live_chats.get(p["id"])
                 item["chat_status"] = cs if cs else None
                 m = identity.mascot_info(item.get("mascot", ""))
-                col = identity.character_color(p["character"], p["color"])
+                col = identity.character_color(p["style_slot"], p["color"])
                 item["mascot"] = m["id"]
                 item["mascot_name"] = m["name"]
                 item["emoji"] = m["emoji"]
@@ -460,13 +467,13 @@ class Profiles:
                 item["limits"] = self.limits(limits, item, item["usage"])
                 # @end-full
                 profiles.append(item)
-        nick, face = characters.first_free({characters.slot(r["character"]) for r in rows_raw if r["character"]})
+        nick, face = characters.first_free({r["style_slot"] for r in rows_raw if r["style_slot"]})
         number = max((p["number"] for p in rows_raw), default=0) + 1
         label = characters.profile_name(nick, {p["namekey"] for p in rows_raw})
-        return dict(next_character=dict(name=nick, label=label, mascot=face, number=number),
+        return dict(next_profile=dict(name=label, style_slot=characters.slot(nick), mascot=face, number=number),
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
                     proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
-                    compact=bool(prefs.get("compact", DEFAULT_COMPACT)),
+                    compact=bool(prefs.get("compact", DEFAULT_COMPACT)), name_answer=bool(prefs.get("name_answer")),
                     chatgpt_available=self.chatgpt_dir is not None, chatgpt=bool(prefs.get("chatgpt", 1)),
                     mascots=identity.MASCOTS, palette=identity.PALETTE, character_colors=identity.CHARACTER_COLORS)
 
@@ -559,11 +566,11 @@ class Profiles:
                               fields + (sub_date, color, mascot, autofill, src["id"]))
                     uid = src["id"]
                 else:
-                    existing = c.execute("SELECT number, color, mascot, character, namekey FROM profiles").fetchall()
+                    existing = c.execute("SELECT number, color, mascot, style_slot, namekey FROM profiles").fetchall()
                     num = max((r["number"] or 0 for r in existing), default=0) + 1
                     used_colors = [r["color"] for r in existing if r["color"]]
                     used_mascots = [r["mascot"] for r in existing if r["mascot"]]
-                    used = {characters.slot(r["character"]) for r in existing}
+                    used = {r["style_slot"] for r in existing}
                     nick, face = characters.first_free(used)
                     if not name:
                         name = characters.profile_name(nick, {r["namekey"] for r in existing})
@@ -574,10 +581,10 @@ class Profiles:
                     if src and not sub_date and data.get("copy_sub") is True:
                         sub_date = src["sub_date"] or ""
                     c.execute("""INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,tags,created,
-                                 number,color,mascot,sub_date,autofill,character,archived,github_template)
+                                 number,color,mascot,sub_date,autofill,style_slot,archived,github_template)
                                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                               (uid,) + fields + (time.time_ns() // 1_000_000, num, color, mascot, sub_date, autofill,
-                                                 nick, int(template), int(template)))
+                                                 characters.slot(nick), int(template), int(template)))
                     target = self.folder(uid)
                     target.mkdir(mode=0o700)
                     created = target
@@ -637,9 +644,9 @@ class Profiles:
             addon_dir = None
             if not already_running:
                 try:
-                    color = identity.character_color(p["character"], p["color"])
+                    color = identity.character_color(p["style_slot"], p["color"])
                     identity.apply_chrome_identity(folder, p["number"] or 0, p["name"], color["hex"],
-                                                   p["mascot"], p["character"][:1])
+                                                   p["mascot"], p["name"][:1])
                 except OSError:
                     raise Problem("Не удалось обновить настройки Chrome. Проверьте блокировку, Preferences и Local State.") from None
                 if self.receiver and p["engine"] in AUTO_ENGINES:
@@ -763,12 +770,12 @@ class Profiles:
                 for px in proxies:
                     proxy_book.register(c, px)
 
-                existing = c.execute("SELECT number, color, mascot, namekey, character FROM profiles").fetchall()
+                existing = c.execute("SELECT number, color, mascot, namekey, style_slot FROM profiles").fetchall()
                 num = max((r["number"] or 0 for r in existing), default=0)
                 used_c = [r["color"] for r in existing if r["color"]]
                 used_m = [r["mascot"] for r in existing if r["mascot"]]
                 taken_keys = {r["namekey"] for r in existing}
-                used = {characters.slot(r["character"]) for r in existing}
+                used = {r["style_slot"] for r in existing}
 
                 for idx, entry in enumerate(entries):
                     num += 1
@@ -786,10 +793,10 @@ class Profiles:
                     note = ""
                     c.execute(
                         """INSERT INTO profiles(id,name,namekey,engine,proxy,home,collection,note,tags,created,
-                           number,color,mascot,sub_date,autofill,character)
+                           number,color,mascot,sub_date,autofill,style_slot)
                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)""",
                         (uid, candidate[:64], candidate[:64].casefold(), engine, px, home, collection,
-                         note[:160], tags, time.time_ns() // 1_000_000, num, col, mas, sd, nick),
+                         note[:160], tags, time.time_ns() // 1_000_000, num, col, mas, sd, characters.slot(nick)),
                     )
                     target = self.folder(uid)
                     target.mkdir(mode=0o700)
@@ -927,7 +934,6 @@ class Profiles:
             "profiles": [
                 {
                     "number": p["number"],
-                    "character": p["character"],
                     "name": p["name"],
                     "engine": p["engine"],
                     "proxy": p["proxy"],
@@ -1033,7 +1039,8 @@ class Profiles:
         # @end-full
         if action == "roster":
             with self.tx(write=False) as c:
-                rows = c.execute("""SELECT id,name,revision,home,character,mascot,pid FROM profiles
+                name_answer = usage.name_answer_enabled(c)
+                rows = c.execute("""SELECT id,name,revision,home,mascot,pid FROM profiles
                                     WHERE archived=0 ORDER BY number""").fetchall()
                 # @full-only
                 readings = usage.readings(c)
@@ -1053,7 +1060,7 @@ class Profiles:
                 item["limits"] = self.limits(limits, item, readings.get(row["id"], {}))
                 # @end-full
                 profiles.append(item)
-            result = {"profiles": profiles}
+            result = {"profiles": profiles, "nameAnswer": name_answer}
             # @full-only
             if self.agent_enabled:
                 result["outstanding"] = self.tasks.outstanding
@@ -1181,7 +1188,7 @@ class Profiles:
                         raise Problem("Введите целый остаток от 0 до 100%.")
             return {}
         # @end-full
-        if action in ("set_rofl", "set_compact", "set_chatgpt"):
+        if action in ("set_rofl", "set_compact", "set_chatgpt", "set_name_answer"):
             key = action[4:]
             if type(data.get("enabled")) is not bool:
                 raise Problem("Выберите режим.")
@@ -1244,7 +1251,7 @@ class Profiles:
                           (new_c, new_m, row["id"]))
             usage.sync_extension_if_exists(self, row["id"])
             m = identity.mascot_info(new_m)
-            return {"color": identity.character_color(row["character"], new_c)["hex"],
+            return {"color": identity.character_color(row["style_slot"], new_c)["hex"],
                     "mascot": new_m, "mascot_name": m["name"], "emoji": m["emoji"]}
         if action == "stop":
             with self.tx() as c:
@@ -1417,8 +1424,7 @@ def main():
         if not (UI / filename).is_file():
             raise Problem("Распакуйте архив целиком. Не хватает файлов интерфейса в папке ui.")
     root = data_root()
-    if packaged_store() is not None:
-        recovery.before_upgrade(root)
+    recovery.before_upgrade(root)
     with Panel(Profiles(root, browsers)) as panel, ExitStack() as stack:
         stack.callback(panel.store.book.relays.close)
         try:

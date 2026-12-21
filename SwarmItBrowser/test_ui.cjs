@@ -145,9 +145,11 @@ const testScript=String.raw`
  assert.equal(typeof nodes.openGroups.onclick,'function');
  assert.match(SwarmFaces.svg('01-serega-pirat',32),/avatars\/32px\/01-serega-pirat/);
  assert.match(SwarmFaces.svg('16-jarvis',64),/avatars\/large\/16-jarvis/);
- const team=[{id:1,character:'Гузлик',badge:'1Г'},{id:2,character:'Жабка',badge:'2Ж'}];
+ const team=[{id:1,name:'Гузлик',badge:'1Г'},{id:2,name:'Жабка',badge:'2Ж'}];
  assert.equal(jumpTarget(' #2ж ',team).id,2);
  assert.equal(jumpTarget('ж',team).id,2);
+ assert.equal(jumpTarget('г',[...team,{id:3,name:'Глеб'}]),null);
+ assert.equal(jumpTarget('глеб',[...team,{id:3,name:'Глеб'}]).id,3);
  assert.equal(jumpTarget('1Г',team).id,1);
  assert.equal(jumpTarget('ни один',team),null);
  assert.equal(jumpTarget('',team.slice(0,1)),null);

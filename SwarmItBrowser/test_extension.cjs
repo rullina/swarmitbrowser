@@ -32,7 +32,7 @@ const fetch=async (target,options)=>{
    return {reload:true};
  }};
 };
-vm.runInNewContext(script('worker.js'),{chrome,fetch,AbortSignal,URL,POLKA_LOGIN_ROUTES,LOCAL_BINDING:'local-demo',POLKA_PROFILE:{number:15,character:'Усач',badge:'15У'},importScripts(){},setTimeout(){}});
+vm.runInNewContext(script('worker.js'),{chrome,fetch,AbortSignal,URL,POLKA_LOGIN_ROUTES,LOCAL_BINDING:'local-demo',POLKA_PROFILE:{number:15,name:'Усач',badge:'15У'},importScripts(){},setTimeout(){}});
 assert.deepEqual(badges,['У']);
 assert.match(script('sidepanel.html'),/id="copybar"/);
 assert.match(script('sidepanel.html'),/src="prompts.js"/);

@@ -47,7 +47,7 @@
       <button class="btn-ghost-top" id="totpToolBtn" title="Локальный аутентификатор"><i data-i="key"></i><span id="totpLabel">2FA</span></button>
       <label class="search">
         <i data-i="search"></i>
-        <input id="search" title="Введите первую букву позывного и нажмите Enter, чтобы перейти к окну" aria-label="Поиск профилей" placeholder="Поиск профилей…" type="search" maxlength="140">
+        <input id="search" title="Введите имя профиля и нажмите Enter, чтобы перейти к окну" aria-label="Поиск профилей" placeholder="Поиск профилей…" type="search" maxlength="140">
       </label>
       <button class="icon-circle" id="exportBtn" title="Экспорт резервной копии списка (JSON)" aria-label="Экспорт"><i data-i="download"></i></button>
       <button class="icon-circle" id="helpTop" title="Настройки и справка" aria-label="Настройки и справка"><i data-i="settings"></i></button>
@@ -160,7 +160,7 @@
         <div class="pick-controls">
           <div class="pair tight">
             <label>Маскот<select id="mascot"></select></label>
-            <label>Цвет<select id="color"></select><output id="characterColor" hidden>По позывному</output></label>
+            <label>Цвет<select id="color"></select><output id="characterColor" hidden>По палитре</output></label>
           </div>
           <button type="button" class="btn-ghost" id="randBtn">Сменить образ</button>
         </div>
@@ -413,6 +413,8 @@
       <label class="check"><input type="checkbox" id="chatgptAddon">Загружать ChatGPT от OpenAI в отдельных окнах</label>
       <p>Для Chromium и Chrome for Testing. Расширение может читать и изменять данные на сайтах. Откройте его через меню расширений и подтвердите подключение. Настройка действует со следующего запуска профилей.</p>
     </div>
+    <label class="check"><input type="checkbox" id="nameAnswer">Автоматически отправлять имя профиля в ответ на вопрос K01</label>
+    <p class="hint">Во всех профилях на chatgpt.com/local/ в ответ на вопрос с кодом [K01_CHAT_NAME_REQUIRED_V1]. Для групп перезапустите окно после изменения настройки или имени.</p>
     <label class="check"><input type="checkbox" id="compactChats">Компактные окна чатов без адресной строки</label>
     <p>Применяется при новом запуске ChatGPT, Claude и Gemini. Чтобы увидеть вкладки и кнопки расширений, отключите режим и перезапустите профиль.</p>
     <label class="check"><input type="checkbox" id="rofl">Рофл-режим · Twitch / xQc</label>
@@ -421,7 +423,7 @@
     <p>Выберите профили и нажмите «Окна». Перетащите ячейку за точки или используйте Alt + стрелки на ручке. Подпись окна меняется прямо в сетке. Кнопка ↗ переводит фокус на окно. На Windows 11 рамка ненадолго станет медовой.</p>
     <p>Для второго виртуального стола откройте Win+Tab и перенесите туда хотя бы одно окно. Переключение между столами — Win+Ctrl+← или →. Windows может потребовать перенести окна вручную.</p>
     <h4>Быстрые команды</h4>
-    <p>Позывной назначается автоматически. В поиске введите первую букву, например <code>С</code> и нажмите Enter для перехода к открытому окну. Архив резервирует позывные.</p>
+    <p>Введите имя или номер профиля в поиске и нажмите Enter для перехода к открытому окну. Имена архивных профилей остаются занятыми.</p>
     <p><code>/</code> поиск · <code>G</code> сетки · <code>J</code> выбор профиля · <code>I</code> завоз · <code>N</code> новый профиль. Команды работают вне форм.</p>
     <h4>Расширение и вход</h4>
     <!-- @full-only -->

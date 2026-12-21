@@ -21,7 +21,7 @@ class AddedFeatures(unittest.TestCase):
     def setUp(self):
         directory=TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root=Path(directory.name)
+        self.root=Path(directory.name)/"profiles"
         self.sim=SimulatedProcesses()
         self.manager=Profiles(self.root, {"Chrome":"FakeBrowser"}, self.sim,self.sim.running.__contains__)
         self.manager.receiver=True
@@ -59,7 +59,7 @@ class AddedFeatures(unittest.TestCase):
         folder=Path(result['path'])
         files={f.name for f in folder.iterdir()}
         self.assertTrue({'manifest.json','local.js','identity.js','worker.js','watch.js','parse.js',
-                         'badge.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
+                         'badge.js','name_answer.js','name_answer_start.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
                          'ext.css','faces.js','prompts.js','observe.js','chat_status.js','site_credentials.js',
                          'icon16.png','icon48.png','icon128.png'}.issubset(files))
         binding=json.loads((folder/'local.js').read_text().split(' = ')[1].strip().rstrip(';'))
@@ -78,38 +78,100 @@ class AddedFeatures(unittest.TestCase):
         r=self.do(dict(clean,clone_count=15))
         self.assertEqual((r["created"],r["addons_ready"]),(15,0))
         profiles=sorted(self.manager.listing()["profiles"],key=lambda p:p["number"])
-        self.assertEqual([(p["character"],p["mascot"]) for p in profiles],list(characters.CAST[:15]))
+        self.assertEqual([(p["name"],p["mascot"]) for p in profiles],
+                         list(characters.CAST[:15]))
         self.assertEqual([p["name"] for p in profiles[:4]],["Серёга","Лизок","Папич","Шваб"])
         self.assertEqual(len({p["mascot"] for p in profiles}),15)
-        self.assertEqual([p["character"] for p in profiles[6:8]],["Пашок","Тейт"])
+        self.assertEqual([p["name"] for p in profiles[6:8]],["Пашок","Тейт"])
         self.assertEqual([p["badge"] for p in profiles[:2]],["1С","2Л"])
         self.assertTrue(all(not p["creds_count"] and not p["running"] for p in profiles))
         self.do(dict(clean,clone_count=15))
         self.do(dict(clean,clone_count=20))
         profiles=Profiles(self.root, {"Chrome":"fake"}).listing()["profiles"]
         self.assertEqual(len({p["number"] for p in profiles}),50)
-        self.assertEqual(len({characters.slot(p["character"]) for p in profiles}),50)
+        self.assertEqual(len({p["style_slot"] for p in profiles}),50)
 
-    def test_callsigns_are_assigned_once_and_preserved_in_the_extension(self):
+    def test_one_name_across_create_copy_rename_and_extension(self):
         uid=self.do(dict(action="create",name="Работа", engine="Chrome",
                          proxy="http://proxy.example:80", character="Тигр"))["id"]
-        self.assertEqual(self.get(uid)["character"],"Серёга")
+        self.assertNotIn("character",self.get(uid))
         other=self.create("Свой проект")
         self.do(dict(self.get(other), action="archive"))
         copy=self.do(dict(self.get(uid),action="copy",name="Копия",character="Тигр"))["id"]
-        self.assertEqual(self.get(copy)["character"],"Король Папич")
-        with self.manager.tx() as db:
-            db.execute("UPDATE profiles SET character=? WHERE id=?", ("Рысь", uid))
+        self.assertEqual(self.get(copy)["name"],"Копия")
         binding=self.setup_usage(uid)
-        self.do(dict(self.get(uid),action="update",character="тигр",mascot="cat"))
+        self.do(dict(self.get(uid),action="update",name="Рабочий",character="тигр",mascot="cat"))
         target=self.root/"usage-addon"/uid
         tags=json.loads((target/"identity.js").read_text("utf8").split(" = ")[1].strip().rstrip(";"))
-        self.assertEqual((tags["badge"],tags["character"],tags["name"]),("1Р","Рысь","Работа"))
+        self.assertNotIn("character",tags)
+        self.assertEqual((tags["badge"],tags["name"]),("1Р","Рабочий"))
         self.assertEqual(self.setup_usage(uid),binding)
         self.do(dict(self.get(uid),action="randomize"))
         self.assertEqual(self.get(uid)["badge"],"1Р")
         self.do(dict(self.get(other),action="restore"))
-        self.assertEqual(self.get(other)["badge"],"2Л")
+        self.assertEqual(self.get(other)["badge"],"2С")
+
+    def test_upgrade_two_names_preserves_sessions_archive_and_palette(self):
+        import recovery
+        import rooms
+        profiles = [self.create(name) for name in ("Анна", "Андрей", "Архив", "Без имени")]
+        first, second, archived, blank = profiles
+        self.do(dict(self.get(archived), action="archive"))
+        marker = self.manager.folder(first) / "session-marker"
+        marker.write_text("keep")
+        colors = {uid: self.get(uid)["color"] for uid in profiles}
+        with self.manager.tx() as db:
+            db.execute("DROP INDEX unique_style_slot")
+            db.execute("ALTER TABLE profiles RENAME COLUMN style_slot TO character")
+            db.executemany("UPDATE profiles SET character=? WHERE id=?",
+                           zip(("Серёга", "Лизок", "Король Папич", "Шваб"), profiles))
+            db.execute("UPDATE profiles SET name='',namekey='' WHERE id=?", (blank,))
+            db.execute("""CREATE UNIQUE INDEX unique_character_slot ON profiles(
+                CASE character WHEN 'Тайлер' THEN 'Ф' WHEN 'Тони' THEN 'Э' ELSE substr(character,1,1) END)
+                WHERE character!=''""")
+        recovery.before_upgrade(self.root)
+        self.assertTrue(any((self.root.parent / "Backups").glob("before-upgrade-*.sqlite3")))
+        for _ in range(2):
+            store = Profiles(self.root, self.manager.browsers)
+            current = {row["id"]: row for row in store.listing()["profiles"]}
+            self.assertEqual([current[u]["name"] for u in profiles], ["Анна","Андрей","Архив","Шваб"])
+            self.assertEqual(colors, {uid: current[uid]["color"] for uid in profiles})
+            self.assertTrue(current[archived]["archived"])
+            self.assertEqual(marker.read_text(), "keep")
+            self.assertTrue(all("character" not in p for p in store.export_backup()["profiles"]))
+            with store.tx(write=False) as db:
+                self.assertNotIn("character", {row["name"] for row in db.execute("PRAGMA table_info(profiles)")})
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        self.assertEqual([p["name"] for p in rooms.snapshot(store, str)], ["Анна","Андрей","Шваб"])
+        self.assertEqual(self.get(self.create("Антон"))["badge"],"5А")
+        self.do(dict(self.get(archived),action="restore"))
+        self.assertEqual(self.get(archived)["name"], "Архив")
+
+    def test_name_answer_reads_current_profile_and_opt_in(self):
+        import rooms
+        uid = self.create("Север")
+        binding = self.setup_usage(uid)
+        def read():
+            return usage.handle_profile(self.manager, {"binding":binding}, self.origin(uid))
+        self.assertFalse(read()["nameAnswer"])
+        with self.assertRaises(Problem):
+            self.do(dict(action="set_name_answer",enabled="false"))
+        self.do(dict(action="set_name_answer",enabled=True))
+        self.assertTrue(Profiles(self.root,self.manager.browsers).listing()["name_answer"])
+        self.manager.browser_request(dict(action="rename",profile_id=uid,revision=self.get(uid)["revision"],
+                                          name="Инкогнито"))
+        roster = self.manager.browser_request({"action":"roster"})
+        self.assertTrue(roster["nameAnswer"])
+        self.assertTrue(read()["nameAnswer"])
+        self.assertTrue(rooms.snapshot(self.manager,str)[0]["nameAnswer"])
+        for row in [read(),roster["profiles"][0],rooms.snapshot(self.manager,str)[0]]:
+            self.assertEqual(row["name"], "Инкогнито")
+            self.assertNotIn("character",row)
+        self.do(dict(action="set_name_answer",enabled=False))
+        self.assertFalse(read()["nameAnswer"])
+        self.do(dict(self.get(uid), action="archive"))
+        with self.assertRaises(ValueError):
+            read()
 
     def test_legacy_import(self):
         first=self.create()
@@ -412,7 +474,7 @@ class AddedFeatures(unittest.TestCase):
 
         reopened = Profiles(self.root, self.manager.browsers, self.sim, self.sim.running.__contains__)
         p = reopened.listing()["profiles"][0]
-        self.assertEqual((p["id"], p["character"], p["color"]), (uid, "Серёга", "#8153c6"))
+        self.assertEqual((p["id"], p["name"], p["color"]), (uid, "Личный", "#8153c6"))
         reopened.perform(dict(p, action="randomize"))
         revised = reopened.listing()["profiles"][0]
         self.assertEqual(revised["color"], p["color"])
@@ -449,7 +511,7 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(migrated["number"], 1)
         self.assertTrue(migrated["color"].startswith("#"))
         self.assertTrue(migrated["mascot"])
-        self.assertEqual((migrated["name"],migrated["character"],migrated["badge"]), ("Old","Серёга","1С"))
+        self.assertEqual((migrated["name"],migrated["badge"]), ("Old","1O"))
         self.assertEqual((migrated["tags"], migrated["github_template"]), ([], 0))
 
     def test_totp_bulk_import_cooldown_and_backup(self):

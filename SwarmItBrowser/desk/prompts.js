@@ -6,7 +6,7 @@
     return list.length?list:[identity];
   }
   function fill(text,p) {
-    const values={'имя':p.character||p.name||'','группа':Number.isInteger(p.group)?String(p.group+1):'',
+    const values={'имя':p.name||'','группа':Number.isInteger(p.group)?String(p.group+1):'',
       'роль':p.role||'исполнитель','узел':p.node||''};
     return text.replace(/\{(имя|группа|роль|узел)\}/g,(_,k)=>values[k]).trim();
   }

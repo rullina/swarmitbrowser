@@ -15,7 +15,7 @@ FILES = (
     "desk/board.html", "desk/board.css", "desk/board.js", "desk/board.svg", "desk/logo.svg",
     "extension/manifest.json", "extension/*.html", "extension/ext.css", "extension/badge.js",
     "extension/panel.js", "extension/worker.js", "extension/newtab.js",
-    "extension/site_credentials.js",
+    "extension/site_credentials.js", "extension/name_answer.js", "extension/name_answer_start.js",
     "Windows/*.dll", "Windows/*.txt", "Windows/*.manifest", "Windows/*.config",
     "Windows/SwarmDesk.cs", "Windows/Build.cmd",
 )

@@ -44,7 +44,7 @@ async function run(browser) {
   const chats = new Map();
   const portraits=path.join(desk,'../ui/avatars/64px');
   const photos=fs.readdirSync(portraits).sort();
-  const profiles = ['Серёга','Папич','Тайлер'].map((name,i)=>({name,id:String(i),character:name,running:false,
+  const profiles = ['Серёга','Папич','Тайлер'].map((name,i)=>({name,id:String(i),running:false,
     photo:'data:image/png;base64,'+fs.readFileSync(path.join(portraits,photos[[0,2,5][i]])).toString('base64')}));
   for(const p of profiles) {
     const chat = await browser.newPage();

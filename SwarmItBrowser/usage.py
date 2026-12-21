@@ -34,7 +34,7 @@ EXT_ASSETS = (
               # @full-only
               "watch.js", "parse.js", "chat_status.js",
               # @end-full
-              "worker.js", "badge.js", "popup.html", "panel.js", "sidepanel.html",
+              "worker.js", "badge.js", "name_answer.js", "name_answer_start.js", "popup.html", "panel.js", "sidepanel.html",
               "newtab.html", "newtab.js", "ext.css", "site_credentials.js")
 
 
@@ -136,7 +136,7 @@ def validate(obj):
 def _binding_profile(c, binding, origin, *, github_login=False):
     if not isinstance(binding, str) or not re.fullmatch("[0-9a-f]{64}", binding):
         raise ValueError()
-    r = c.execute("""SELECT p.id, p.name, p.number, p.character, p.color, p.mascot, p.sub_date, r.reload, b.label AS proxy_label
+    r = c.execute("""SELECT p.id, p.name, p.number, p.style_slot, p.color, p.mascot, p.sub_date, r.reload, b.label AS proxy_label
                      FROM readings r
                      JOIN profiles p ON r.uid = p.id
                      LEFT JOIN proxy_book b ON p.proxy = b.address
@@ -149,10 +149,10 @@ def _binding_profile(c, binding, origin, *, github_login=False):
 
 def _identity(row):
     m = identity.mascot_info(row["mascot"])
-    col = identity.character_color(row["character"], row["color"])
+    col = identity.character_color(row["style_slot"], row["color"])
     return {
         "number": row["number"] or 0, "name": row["name"],
-        "character": row["character"], "badge": characters.code(row),
+        "badge": characters.code(row),
         "color": col["hex"], "bg": col["bg"], "fg": col["fg"],
         "mascot": m["id"], "portrait": m["id"] in characters.FILES, "mascot_name": m["name"], "emoji": m["emoji"],
         "sub_date": row["sub_date"] or "", "proxy_label": row["proxy_label"] or "",
@@ -169,8 +169,8 @@ def _target(store, uid):
 def write_extension_files(target: Path, row, code: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     m = identity.mascot_info(row["mascot"])
-    col = identity.character_color(row["character"], row["color"])
-    prefix = row["character"][:1] + " · "
+    col = identity.character_color(row["style_slot"], row["color"])
+    prefix = row["name"][:1] + " · "
 
     files = {}
     for f in EXT_ASSETS:
@@ -316,6 +316,11 @@ def accept(store, data, origin):
         return {"reload": bool(r["reload"])}
 
 
+def name_answer_enabled(c):
+    row = c.execute("SELECT value FROM ui_settings WHERE key='name_answer'").fetchone()
+    return bool(row and row[0] == 1)
+
+
 def handle_profile(store, data, origin):
     if not isinstance(data, dict) or set(data) != {"binding"}:
         raise ValueError()
@@ -330,7 +335,7 @@ def handle_profile(store, data, origin):
                        stamp=item["updatedAt"], status=item["message"])
         # @end-full
         store.contact(row["id"])
-        return {**_identity(row), **reading}
+        return {**_identity(row), **reading, "nameAnswer": name_answer_enabled(c)}
 
 
 def handle_health(store, data, origin):

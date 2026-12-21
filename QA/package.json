@@ -2,7 +2,7 @@
   "name": "swarmit-browser-qa",
   "private": true,
   "scripts": {
-    "test": "node usage_checks.cjs && node board_checks.cjs && node relay_checks.cjs && node compare_checks.cjs && node native_checks.cjs && node groups_checks.cjs && node checkdemo.cjs && node layout_checks.cjs && node import_session_checks.cjs"
+    "test": "node name_answer_checks.cjs && node usage_checks.cjs && node board_checks.cjs && node relay_checks.cjs && node compare_checks.cjs && node native_checks.cjs && node groups_checks.cjs && node checkdemo.cjs && node layout_checks.cjs && node import_session_checks.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"

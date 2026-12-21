@@ -117,7 +117,7 @@ const layoutEditor = (() => {
     }
     const label = p ? p.name : 'Нет профиля';
     const name = make('span','tile-name',label);
-    name.title = p?.character && p.character!==p.name ? label+' · '+p.character : label;
+    name.title = label;
     const focus = button('Перейти к окну ' + label, 'tile-open', async () => {
       try { await request('layout_focus', {id:cell.uid}); }
       catch (err) { notify(err.message,true); }

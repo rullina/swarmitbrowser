@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SwarmIt · Лимиты",
   "version": "2.2.1",
-  "description": "Статусы чатов, позывной, данные входа для текущего сайта и код 2FA ChatGPT.",
+  "description": "Статусы чатов, имя профиля, данные входа для текущего сайта и код 2FA ChatGPT.",
   "permissions": [
     "storage",
     "sidePanel",
@@ -59,6 +59,11 @@
         "observe.js",
         "chat_status.js"
       ]
+    },
+    {
+      "matches": ["https://chatgpt.com/*"],
+      "run_at": "document_idle",
+      "js": ["name_answer.js", "name_answer_start.js"]
     },
     {
       "matches": [

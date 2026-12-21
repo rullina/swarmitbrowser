@@ -49,7 +49,6 @@
   const members=()=>at(g);
   const byId=id=>profiles.find(p=>p.id===id);
   const opened=()=>members().filter(p=>p.open);
-  const titleOf=p=>p.character || p.name;
   const modal=$('modal'),body=$('body');
   if(native)document.body.classList.add('native');
   function atlasInfo(p,now=Date.now()){
@@ -148,7 +147,7 @@
         if(!sameSeat(p)||!sameSeat(other))return staleSelection();
         callback(other.place);
       });
-      b.append(el('kbd','',String(other.place)),face(other),titleOf(other),el('small','',other.role));list.append(b);
+      b.append(el('kbd','',String(other.place)),face(other),other.name,el('small','',other.role));list.append(b);
     }
     body.append(list);
   }
@@ -174,7 +173,7 @@
       return choosePlace(p,other,i=>{close();move(byId(p.id),i);});
     }
     if(zoom===p.id)zoom='';
-    commit();toast(titleOf(p)+' → Группа '+(other+1)+' · место '+p.place);
+    commit();toast(p.name+' → Группа '+(other+1)+' · место '+p.place);
   }
   function swap(src,position){
     if(!src||src.group!==g||!src.place||src.place===position||position<1||position>6)return;
@@ -230,7 +229,7 @@
       const text=SwarmPrompts.fill(template,p);
       const b=btn('Копировать · '+text.slice(0,110),async()=>{
         if(native){host({type:'copy',id:p.id,text});return;}
-        try{await navigator.clipboard.writeText(text);toast(titleOf(p)+' · скопировано');}
+        try{await navigator.clipboard.writeText(text);toast(p.name+' · скопировано');}
         catch{manualCopy(text);}
       });
       b.textContent='';if(!i)b.append(icon('prompt'));
@@ -282,7 +281,7 @@
       const choices=Array.from({length:6},(_,i)=>seat(i+1));
       places.replaceChildren(new Option('Выберите место',''));
       choices.forEach((other,i)=>places.add(new Option(
-        (i+1)+' · '+(other?'Заменить чат «'+titleOf(other)+'»':'Свободно'),String(i+1))));
+        (i+1)+' · '+(other?'Заменить чат «'+other.name+'»':'Свободно'),String(i+1))));
       places.onchange=()=>{
         position=Number(places.value);
         expected=choices[position-1]?.id;
@@ -309,7 +308,7 @@
       commit();
       close();
     }
-    const intro=row(face(p,58),el('h2','',titleOf(p)),el('span','',p.name!==titleOf(p)?'· '+p.name:''));
+    const intro=row(face(p,58),el('h2','',p.name));
     explainNode();
     body.append(intro,label('Роль в проекте',role),label('Узел Атласа',node),format,match,label('Сервис',service),conflict,
       el('p','','Кнопка с буфером в заголовке копирует текст. Вставить его в чат можно через Ctrl+V.'),
@@ -329,7 +328,7 @@
         if(!sameSeat(p)||(position&&seat(position)))return staleSelection();
         enter(p,true,position);
       });
-      b.append(face(p),titleOf(p),el('small','',p.group!==g?'Из группы '+(p.group+1):p.place?'Свёрнут · '+p.place:p.started?'Открыть':'Кто я?'));
+      b.append(face(p),p.name,el('small','',p.group!==g?'Из группы '+(p.group+1):p.place?'Свёрнут · '+p.place:p.started?'Открыть':'Кто я?'));
       list.append(b);
     }
     body.append(el('p','','Выберите персонажа. Чат из другой группы переместится сюда. Чтобы освободить место, нажмите на имя в заголовке чата.'),list);
@@ -368,7 +367,7 @@
     const list=$('ownerOptions');
     const rows=profiles.filter(p=>info.get(p.id)?.kind==='waiting').sort((a,b)=>
       Number(a.group!==g)-Number(b.group!==g)||(a.place||7)-(b.place||7));
-    const key=JSON.stringify(rows.map(p=>[p.id,p.group,p.place,titleOf(p),p.role,info.get(p.id).node]));
+    const key=JSON.stringify(rows.map(p=>[p.id,p.group,p.place,p.name,p.role,info.get(p.id).node]));
     if(ownerRowsKey===key)return;
     ownerRowsKey=key;
     const focused=document.activeElement;
@@ -379,7 +378,7 @@
       const node=info.get(p.id).node;
       const place=p.place?'Группа '+(p.group+1)+' · место '+p.place:'Группа '+(p.group+1)+' · без места';
       const here=p.group===g&&p.place;
-      const entry=here?btn(titleOf(p)+' · '+node+' · '+place,()=>{
+      const entry=here?btn(p.name+' · '+node+' · '+place,()=>{
         const current=byId(p.id);
         const item=current&&atlasInfo(current);
         if(!atlas||!current||current.group!==g||current.place!==p.place||item.kind!=='waiting'||item.node!==node)return liveSignals();
@@ -387,7 +386,7 @@
         if(!native)document.querySelector('article.active .role')?.focus();
       }):el('div','owner-location');
       entry.textContent='';entry.dataset.ownerProfile=p.id;
-      entry.append(face(p),el('strong','',titleOf(p)),el('span','owner-role',p.role),el('code','',node),el('small','',place));
+      entry.append(face(p),el('strong','',p.name),el('span','owner-role',p.role),el('code','',node),el('small','',place));
       list.append(entry);
     }
     const restored=[...list.querySelectorAll('button')].find(b=>b.dataset.ownerProfile===focus&&b.title===focused.title);
@@ -410,7 +409,7 @@
       const task=tasks[i%tasks.length];
       const b=btn(task,()=>{demoTask=p.id;render();});
       b.textContent='';b.setAttribute('aria-pressed',String(demoTask===p.id));
-      b.append(face(p,48),el('strong','',task),el('small','',[titleOf(p),item.node,atlasSignals[item.kind][1]].filter(Boolean).join(' · ')));
+      b.append(face(p,48),el('strong','',task),el('small','',[p.name,item.node,atlasSignals[item.kind][1]].filter(Boolean).join(' · ')));
       grid.append(b);
     });
     const selected=byId(demoTask),item=selected&&atlasInfo(selected);
@@ -429,7 +428,7 @@
       const speak=el('div','speaker');speak.append(el('i'),p.service);
       thread.append(el('div','question',p.question),speak,el('p','',p.answer),el('p','mockStatus',p.hint||''));
       const compose=el('div','compose'),text=el('textarea');
-      text.rows=1;text.placeholder='Черновик…';text.id=p.id+'-draft';text.value=draft[p.id]||'';text.spellcheck=false;text.setAttribute('aria-label','Черновик · '+titleOf(p));
+      text.rows=1;text.placeholder='Черновик…';text.id=p.id+'-draft';text.value=draft[p.id]||'';text.spellcheck=false;text.setAttribute('aria-label','Черновик · '+p.name);
       const size=()=>text.rows=Math.min(5,Math.max(1,Math.ceil(text.value.length/47)));
       text.oninput=()=>{draft[p.id]=text.value;size();};size();
       compose.append(text,el('span','draft','Демо'));
@@ -450,9 +449,9 @@
     tab.ondragend=()=>{dragged='';document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));};
     bindDrop(a,p.place);
     function identity(label,fn){
-      const b=btn(label+' · '+titleOf(p)+' · '+p.role,fn);
+      const b=btn(label+' · '+p.name+' · '+p.role,fn);
       b.className='role';b.textContent='';
-      b.append(face(p,23),el('span','',titleOf(p)),el('small','',p.role));
+      b.append(face(p,23),el('span','',p.name),el('small','',p.role));
       return b;
     }
     const signals=el('div','signals');
@@ -520,7 +519,7 @@
       const empty=el('div','empty');
       empty.append(el('h2','','Кого открыть в этой группе?'));
       const choices=el('div','choices');
-      members().forEach(p=>{const b=btn('',()=>enter(p));b.append(face(p,36),titleOf(p));choices.append(b);});
+      members().forEach(p=>{const b=btn('',()=>enter(p));b.append(face(p,36),p.name);choices.append(b);});
       empty.append(choices,btn('＋ Добавить чат',()=>choosePerson()));stage.replaceChildren(empty);
     }else stage.replaceChildren(...slots.map(column=>{
       const stack=el('section','stack');
@@ -536,7 +535,7 @@
     }));
     for(const t of stage.querySelectorAll('article .thread'))t.scrollTop=scrolls.get(t.closest('article').dataset.id)||0;
     $('windowsBar').hidden=mode!=='chrome';
-    if(mode==='chrome')$('windowsBar').replaceChildren(el('small','','Окна Windows'),...members().filter(p=>p.started).map(p=>{const b=btn('',()=>enter(p));b.append(face(p,20),titleOf(p));return b;}));
+    if(mode==='chrome')$('windowsBar').replaceChildren(el('small','','Окна Windows'),...members().filter(p=>p.started).map(p=>{const b=btn('',()=>enter(p));b.append(face(p,20),p.name);return b;}));
     liveSignals();
     layout();
   }

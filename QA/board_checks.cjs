@@ -579,6 +579,7 @@ async function run(browser) {
   if (!multi) await enable();
   await page.click('[data-size="2"]');
   await require('./sol_board_checks.cjs')(page,profiles,files,send,last,output,multi);
+  await require('./handoff_alert_checks.cjs')(page,profiles,send,last,output,multi);
 
   if (multi) {
     assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);

@@ -47,7 +47,10 @@ class FixtureBroker(BaseHTTPRequestHandler):
                 short, week = data["sample"]["short"], data["sample"]["week"]
                 assert short["remaining"] == 11 and week["remaining"] == 82
                 assert 0 < short["resetAt"] - time.time() <= 166 * 60 and not week.get("resetAt")
-                profile["limits"] = data["sample"]
+                assert short["durationSeconds"] == 18000
+                now = int(time.time())
+                profile["limits"] = dict(data["sample"], source="webview", connected=True,
+                                         reliable=True, updatedAt=now, staleAt=now+150)
                 self.server.checked_limits = True
             result = {}
         elif action == "agent_mode" and not self.server.multi:

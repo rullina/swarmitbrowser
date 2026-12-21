@@ -230,6 +230,50 @@ class Room:Form {
 #endif
 
 #if !BROWSER_ONLY
+// Native playback also works when the board hasn't received a user gesture.
+static class QuotaChime {
+    static int playing;
+    static double Tone(double t,double hz){
+        if(t<=0)return 0;
+        var phase=2*Math.PI*hz*t;
+        var envelope=(1-Math.Exp(-t*180))*Math.Exp(-t*6.8);
+        return envelope*(Math.Sin(phase)+0.13*Math.Sin(phase*2.01)*Math.Exp(-t*12));
+    }
+    internal static byte[] Wave(){
+        const int rate=24000, count=rate*9/10;
+        using(var stream=new MemoryStream(44+count*2))
+        using(var writer=new BinaryWriter(stream)){
+            // RIFF PCM, 16-bit mono. Fade both notes to zero at the end.
+            writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+            writer.Write(36+count*2);
+            writer.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(rate);
+            writer.Write(rate*2);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write(Encoding.ASCII.GetBytes("data"));
+            writer.Write(count*2);
+            for(int i=0;i<count;i++){
+                double t=(double)i/rate, fade=Math.Min(1,(count-1-i)/(rate*0.06));
+                writer.Write((short)(11500*fade*(Tone(t,659.25)+0.85*Tone(t-0.15,987.77))));
+            }
+            return stream.ToArray();
+        }
+    }
+    internal static void Play(){
+        if(System.Threading.Interlocked.Exchange(ref playing,1)!=0)return;
+        Task.Run(()=>{
+            try{
+                using(var stream=new MemoryStream(Wave()))
+                using(var player=new System.Media.SoundPlayer(stream))player.PlaySync();
+            }catch(Exception ex){Console.Error.WriteLine("Quota chime: "+ex.GetType().Name);}
+            finally{System.Threading.Interlocked.Exchange(ref playing,0);}
+        });
+    }
+}
 public class DeskLimitWindow {
     public double? remaining;
     public long? resetAt, durationSeconds;
@@ -394,8 +438,8 @@ class DeskTab {
 #if !BROWSER_ONLY
     public DateTime NextLimitCheck=DateTime.MaxValue, LastLimitSent;
     public string LastLimit;
-    public bool Checking;
-    public int Quiet;
+    public bool Checking, Generating;
+    public int Quiet, Generation;
     public string Signal="open", Conversation;
 #endif
     public DeskSurface Current { get { return Popup??Main; } }
@@ -654,6 +698,10 @@ class BrowserWindow:Form {
             return;
         }
 #if !BROWSER_ONLY
+        if(command.type=="quotaChime"){
+            QuotaChime.Play();
+            return;
+        }
         if(command.type=="agentMode"){
             if(!changingMode)SwitchMode(command.enabled);
             return;
@@ -958,7 +1006,8 @@ class BrowserWindow:Form {
                 roster.Add(new{profile.id,profile.name,profile.character,profile.revision,running=profile.running||tab.Floating!=null,
                     profile.state,profile.unread,lifecycle=tab.Lifecycle,photo=tab.Photo
 #if !BROWSER_ONLY
-                    ,profile.limits
+                    ,profile.limits,generation=tab.Generating&&!profile.running&&
+                        tab.Main!=null&&tab.Main.Ready?tab.Generation:0
 #endif
                 });
             }
@@ -1348,10 +1397,16 @@ class BrowserWindow:Form {
             }
             if(!IsLive(tab)||page!=tab.Main||navigation!=page.Navigation||source!=core.Source||page.Loading)return;
             var conversation=url==null?null:url.GetLeftPart(UriPartial.Path);
+            // A brief idle state can fall between roster polls. Count starts locally,
+            // without sending chat URLs or message identifiers to the board.
+            bool continuing=tab.Signal=="generating"&&
+                (tab.Conversation==conversation||tab.Conversation==DefaultHome);
             if(tab.Conversation!=conversation){
                 tab.Signal="open";tab.Quiet=0;tab.Conversation=conversation;
             }
             var state=sample.status=="login"?"login":sample.activity;
+            tab.Generating=state=="generating";
+            if(tab.Generating&&!continuing)tab.Generation++;
             if(state=="generating"||state=="limit"||state=="login"||state=="idle"){
                 tab.Quiet=0;tab.Signal=state;
             }else if(state=="answer"){

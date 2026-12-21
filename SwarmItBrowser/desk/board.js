@@ -260,12 +260,78 @@ function activity(profile) {
   if (profile.running) return 'browser';
   return page?.error ? 'error' : page?.loading ? 'loading' : page ? 'open' : 'waiting';
 }
-function activityLabel(state,p) {
+function activityLabel(state,p,details=false) {
+  // @full-only
+  const left = handoffAlerts.get(p.id)?.left;
+  if (state==='generating' && left!=null) return details
+    ? labels[state]+' · Осталось '+left+'% пятичасового лимита'
+    : left+'% · '+labels[state];
+  // @end-full
   if (state==='done' && p.unread>1) return 'Готово ×'+p.unread;
   if (state==='limit' && p.unread>0) return 'Лимит · ✓ '+p.unread;
   return labels[state];
 }
 // @full-only
+const handoffAlerts = new Map();
+const quotaSound = $('#quotaSound'), handoffAlert = $('#handoffAlert');
+let handoffId, handoffExpiry;
+try { quotaSound.checked = localStorage.getItem('board.quotaSound')!=='off'; } catch {}
+quotaSound.onchange = ()=>{
+  try { localStorage.setItem('board.quotaSound',quotaSound.checked?'on':'off'); }
+  catch { notice('Не удалось сохранить настройку звука'); }
+};
+function checkHandoffs() {
+  const now = Date.now();
+  let expires = Infinity, chime = false;
+  // Keep acknowledgement for this request even if a reading goes missing or recovers.
+  for (const [id,alert] of handoffAlerts) {
+    const p = roster.get(id);
+    if (p?.state!=='generating' || (p.generation && p.generation!==alert.generation)) handoffAlerts.delete(id);
+    else alert.left = null;
+  }
+  for (const p of roster.values()) {
+    const limits = p.limits, short = quotaWindow(p,'short');
+    if (p.state!=='generating' || !p.generation || limits?.source!=='webview' ||
+        limits.status!=='current' || !limits.connected || !limits.reliable || !(limits.staleAt*1000>now) ||
+        short?.durationSeconds!==18000 || short.remaining>=25) continue;
+    if (!handoffAlerts.has(p.id)) {
+      handoffAlerts.set(p.id,{generation:p.generation,dismissed:false});
+      chime = true;
+    }
+    handoffAlerts.get(p.id).left = short.remaining.toLocaleString('ru-RU');
+    expires = Math.min(expires,limits.staleAt*1000);
+  }
+  clearTimeout(handoffExpiry);
+  if (Number.isFinite(expires)) handoffExpiry = setTimeout(refreshQuotaAge,expires-now);
+  showHandoffAlert();
+  if (chime && quotaSound.checked) send({type:'quotaChime'});
+}
+function showHandoffAlert(next=false) {
+  const ids = [...handoffAlerts].filter(([,alert])=>alert.left!=null && !alert.dismissed).map(([id])=>id);
+  handoffAlert.hidden = !ids.length;
+  if (!ids.length) { handoffId = null; return; }
+  if (!ids.includes(handoffId)) handoffId = ids[0];
+  else if (next) handoffId = ids[(ids.indexOf(handoffId)+1)%ids.length];
+  const p = roster.get(handoffId), percent = handoffAlerts.get(handoffId).left+'%';
+  const name = $('#handoffProfile'), remaining = $('#handoffRemaining');
+  if (name.textContent!==p.name) name.textContent = name.title = p.name;
+  if (remaining.textContent!==percent) remaining.textContent = percent;
+  handoffAlert.style.setProperty('--left',p.limits.short.remaining+'%');
+  $('#showHandoff').setAttribute('aria-label','К задаче · '+p.name);
+  $('#nextHandoff').hidden = ids.length<2;
+  $('#nextHandoff').textContent = 'Ещё '+(ids.length-1);
+}
+$('#nextHandoff').onclick = ()=>showHandoffAlert(true);
+$('#showHandoff').onclick = ()=>{
+  const p = roster.get(handoffId);
+  if (p.running) external(p);
+  else select(p.id);
+};
+$('#dismissHandoff').onclick = ()=>{
+  handoffAlerts.get(handoffId).dismissed = true;
+  showHandoffAlert();
+  layout();
+};
 function quotaTime(value) {
   return Number.isFinite(value) && value>0 && value<=8640000000000 ? dateTime.format(value*1000) : '—';
 }
@@ -291,7 +357,7 @@ function showAgentDetails(id,anchor) {
   detailId = id;
   detailAnchor = anchor;
   const node = (tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
-  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p),p)));
+  agentDetails.replaceChildren(node('strong',p.name),node('p',activityLabel(activity(p),p,true)));
   // @full-only
   delete agentDetails.dataset.quota;
   if (agentRail.contains(anchor)) {
@@ -380,12 +446,15 @@ function updateAgent(id) {
   const state = activity(p), text = activityLabel(state,p);
   item.name.textContent = p.name;
   item.status.textContent = text;
-  item.button.setAttribute('aria-label',p.name+' · '+text);
+  item.button.setAttribute('aria-label',p.name+' · '+activityLabel(state,p,true));
   item.button.setAttribute('aria-current',id===active);
   item.face.firstElementChild.textContent = p.name.trim().slice(0,1).toUpperCase();
   if (p.photo && item.img.getAttribute('src')!==p.photo) item.img.src = p.photo;
   item.img.hidden = !p.photo;
   item.button.dataset.activity = state;
+  // @full-only
+  item.button.classList.toggle('low-quota',handoffAlerts.get(id)?.left!=null);
+  // @end-full
   item.button.dataset.quota = quotaState(p);
   item.separate.hidden = !!p.running;
   item.separate.title = 'Открыть отдельный браузер';
@@ -459,6 +528,11 @@ function revealPage() {
   target?.scrollIntoView({block:'nearest'});
 }
 function refreshQuotaAge() {
+  // @full-only
+  checkHandoffs();
+  for (const card of main.children) updatePanelState(card,roster.get(card.dataset.id));
+  renderDock(order.filter(id=>roster.get(id)?.running));
+  // @end-full
   for (const id of railItems.keys()) updateAgent(id);
   if (detailAnchor) showAgentDetails(detailId,detailAnchor);
 }
@@ -471,7 +545,7 @@ setInterval(refreshQuotaAge,30000);
 let dockKey;
 function renderDock(ids) {
   const profiles = ids.map(id=>roster.get(id));
-  const key = JSON.stringify(profiles.map(p=>[p.id,p.name,p.photo,p.state,p.unread]));
+  const key = JSON.stringify(profiles.map(p=>[p.id,p.name,p.photo,p.state,activityLabel(activity(p),p)]));
   if (key===dockKey) return;
   dockKey = key;
   $('footer').hidden = !ids.length;
@@ -685,6 +759,23 @@ function verificationHelp(path) {
     return '2FA · проверьте способ на странице. Для Authenticator app откройте приложение.';
   return '';
 }
+function updatePanelState(card,p) {
+  const signal = card.querySelector('.panel-state');
+  signal.hidden = !p.state || !Object.hasOwn(labels,p.state);
+  const identity = card.querySelector('.identity');
+  identity.dataset.activity = signal.hidden ? '' : p.state;
+  // @full-only
+  const left = handoffAlerts.get(p.id)?.left;
+  identity.classList.toggle('low-quota',left!=null);
+  if (left!=null) {
+    const label = document.createElement('span');
+    label.textContent = ' · '+labels.generating;
+    signal.replaceChildren(left+'%',label);
+    return;
+  }
+  // @end-full
+  signal.textContent = signal.hidden ? '' : activityLabel(p.state,p);
+}
 function updateCard(id) {
   const card = cards.get(id), p = roster.get(id);
   if (!card || !p) return;
@@ -699,10 +790,7 @@ function updateCard(id) {
   const title = find('.name');
   title.textContent = p.name;
   title.setAttribute('aria-label',p.name+' · Переименовать профиль');
-  const signal = find('.panel-state');
-  signal.hidden = !p.state || !Object.hasOwn(labels,p.state);
-  signal.textContent = signal.hidden ? '' : activityLabel(p.state,p);
-  find('.identity').dataset.activity = signal.hidden ? '' : p.state;
+  updatePanelState(card,p);
   find('.view').textContent = page.error || (page.loading?'Открываем профиль…':'');
   if (document.activeElement!==address) address.value=page.url||'';
   address.title = page.url || 'Адрес';
@@ -1260,6 +1348,9 @@ bridge.addEventListener('message',({data})=>{
     otpStates.delete(id);
   }
   order = [...new Set([...order.filter(id=>roster.has(id)),...roster.keys()])];
+  // @full-only
+  checkHandoffs();
+  // @end-full
   render();
 });
 // @full-only

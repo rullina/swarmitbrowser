@@ -70,6 +70,11 @@ async function run() {
     await page.waitForSelector('#openBrowser:enabled');
     assert.equal(await page.locator('#openGroups,#dashboard,#hudPool,#usageForm,#otherForm,#reloadOpt').count(), 0);
     assert.doesNotMatch(await page.locator('body').textContent(), /Codex|Оркестратор|Мост чатов|Лимиты GPT/i);
+    await page.click('#exportBtn');
+    assert.match(await page.innerText('#exportDialog'), /Backup.cmd[\s\S]*Verify.cmd[\s\S]*Restore.cmd/);
+    const download = page.waitForEvent('download');
+    await page.click('#exportList');
+    assert.match((await download).suggestedFilename(), /^swarmit-list-.*\.json$/);
     await page.click('#rows [title="Настройки профиля"]');
     assert.equal(await page.inputValue('#home'), 'https://chatgpt.com/');
     await page.keyboard.press('Escape');

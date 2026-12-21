@@ -42,6 +42,9 @@ class SimulatedProcesses:
 
 class ProfileTests(unittest.TestCase):
     def setUp(self):
+        probe = patch("proxy_book.check_endpoint")
+        probe.start()
+        self.addCleanup(probe.stop)
         temp = TemporaryDirectory(prefix="тест в папке ")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)

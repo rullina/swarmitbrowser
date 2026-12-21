@@ -113,7 +113,7 @@ def backup(root):
     return dest
 
 
-def restore(root, snapshot):
+def snapshot_digest(root, snapshot):
     copies = root.parent/"Backups"
     if snapshot.parent != copies or not snapshot.is_dir():
         raise OSError("Выберите локальную резервную копию.")
@@ -122,6 +122,22 @@ def restore(root, snapshot):
     seal = vault.decrypt_secret((snapshot/"integrity.dpapi").read_bytes())
     if not seal.startswith(SEAL_PREFIX):
         raise OSError("Неизвестный формат резервной копии.")
+    return seal[len(SEAL_PREFIX):]
+
+
+def verify(root, snapshot):
+    """Check the full local snapshot without touching the live profile store."""
+    expected = snapshot_digest(root, snapshot)
+    data = snapshot / "profiles"
+    if inventory(data) != expected:
+        raise OSError("Резервная копия повреждена или изменена.")
+    check_database(data, offline=False)
+    with closing(sqlite3.connect((data / "profiles.sqlite3").resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        return db.execute("SELECT COUNT(*) FROM profiles").fetchone()[0]
+
+
+def restore(root, snapshot):
+    expected = snapshot_digest(root, snapshot)
     if root.exists():
         reject_link(root)
         # A broken database or missing profile folder may be the reason to restore.
@@ -139,7 +155,7 @@ def restore(root, snapshot):
     previous = root.parent/("before-restore-"+secrets.token_hex(6))
     with tempfile.TemporaryDirectory(dir=root.parent) as temp:
         stage = Path(temp)/"profiles"
-        copy_verified(snapshot/"profiles", stage, seal.split(":",1)[1])
+        copy_verified(snapshot/"profiles", stage, expected)
         # Old process IDs must not attach new windows to unrelated processes.
         with closing(sqlite3.connect(stage/"profiles.sqlite3")) as db, db:
             db.execute("UPDATE profiles SET pid=0")

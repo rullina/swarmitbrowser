@@ -13,6 +13,9 @@ from test_polka import SimulatedProcesses
 
 class ProfileSessions(TestCase):
     def setUp(self):
+        probe = patch("proxy_book.check_endpoint")
+        probe.start()
+        self.addCleanup(probe.stop)
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)

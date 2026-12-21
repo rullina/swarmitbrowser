@@ -518,9 +518,13 @@ async function run(browser) {
   await page.locator('.chip').last().click();
   assert.equal((await last('external')).id,'13');
   await page.click('[data-size="2"]');
+  await page.evaluate(()=>select('0'));
   await page.reload();
   if (!multi) await enable();
   await send({type:'roster',profiles});
+  assert.deepEqual((await last('layout')).views.map(v=>v.id),['2','0']);
+  assert.equal(await page.getAttribute('article.active','data-id'),'0');
+  await page.click('#prev');
   assert.deepEqual((await last('layout')).views.map(v=>v.id),['3','1']);
   assert.equal(await page.locator('.agent-bookmark[data-bookmark="2"]').getAttribute('aria-pressed'),'true');
   assert.match(await page.locator('#next').getAttribute('title'),/Alt\+Shift\+N/);

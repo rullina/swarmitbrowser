@@ -1446,16 +1446,18 @@ el('bulkProxyForm').onsubmit = async e => {
 };
 
 // Export backup JSON (non-secret metadata)
-el('exportBtn').onclick = async () => {
+el('exportBtn').onclick = () => el('exportDialog').showModal();
+el('exportList').onclick = async () => {
+  el('exportDialog').close();
   try {
     const data = await request('export_backup');
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `swarmit-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `swarmit-list-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    message('Резервная копия списка сохранена (без паролей)');
+    message('Список сохранён без сеансов и раскладок');
   } catch (e) { message(e.message); }
 };
 

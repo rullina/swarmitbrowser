@@ -68,7 +68,9 @@ def transfer(client, upstream):
     peers = (client, upstream)
     while True:
         pending = isinstance(upstream, ssl.SSLSocket) and upstream.pending()
-        ready, _, _ = select.select(peers, (), (), 0 if pending else 300)
+        # A pooled connection or an event stream can legitimately be quiet
+        # for more than five minutes. Let either peer terminate the tunnel.
+        ready, _, _ = select.select(peers, (), (), 0 if pending else None)
         if pending and upstream not in ready:
             ready.append(upstream)
         if not ready:
@@ -124,6 +126,7 @@ class ProxyConnection(socketserver.BaseRequestHandler):
 
 class ProxyServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
+    request_queue_size = 128
 
 
 class ProxyRelays:
@@ -140,7 +143,7 @@ class ProxyRelays:
                 server = ProxyServer(("127.0.0.1", 0), ProxyConnection)
                 server.endpoint = urlsplit(address)
                 server.credentials = username.encode("utf-8"), password.encode("utf-8")
-                threading.Thread(target=server.serve_forever, daemon=True).start()
+                threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
                 self.servers[key] = server
             return f"socks5://127.0.0.1:{server.server_address[1]}"
 

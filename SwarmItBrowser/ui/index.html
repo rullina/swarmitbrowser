@@ -49,7 +49,7 @@
         <i data-i="search"></i>
         <input id="search" title="Введите первую букву позывного и нажмите Enter, чтобы перейти к окну" aria-label="Поиск профилей" placeholder="Поиск профилей…" type="search" maxlength="140">
       </label>
-      <button class="icon-circle" id="exportBtn" title="Экспорт резервной копии списка (JSON)" aria-label="Экспорт"><i data-i="download"></i></button>
+      <button class="icon-circle" id="exportBtn" title="Перенос профилей и экспорт списка" aria-label="Перенос профилей и экспорт списка"><i data-i="download"></i></button>
       <button class="icon-circle" id="helpTop" title="Настройки и справка" aria-label="Настройки и справка"><i data-i="settings"></i></button>
       <button class="btn-black" id="add"><i data-i="plus"></i><span>Новый</span></button>
     </div>
@@ -403,6 +403,28 @@
 </dialog>
 
 <!-- Guide Dialog -->
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+  <div class="dialog-title">
+    <h2 id="exportTitle">Перенос профилей</h2>
+    <button type="button" class="icon" data-close aria-label="Закрыть"><i data-i="x"></i></button>
+  </div>
+  <div class="body guide-body">
+    <h4>Обновление на этом компьютере</h4>
+    <p>Закройте профили, доску, группы и менеджер. В сборке Windows запустите <b>Backup.cmd</b>.
+    В новой сборке проверьте копию через <b>Verify.cmd</b>.</p>
+    <p>Откройте ту же редакцию под тем же пользователем Windows. Она найдёт прежнее хранилище автоматически.
+    Для возврата к копии есть <b>Restore.cmd</b>.</p>
+    <p>В копии есть раскладки и данные сеансов. Не отправляйте её другим людям.
+    У доски и отдельных окон разные входы. Сайт может запросить вход снова.</p>
+    <h4>Список в JSON</h4>
+    <p>Только сведения о профилях и адреса прокси. Восстановить входы и порядок окон из списка нельзя.</p>
+  </div>
+  <div class="actions">
+    <button id="exportList">Скачать список JSON</button>
+    <button class="btn-black" data-close>Закрыть</button>
+  </div>
+</dialog>
+
 <dialog id="guide">
   <div class="dialog-title">
     <h2>Как устроен SWARM IT</h2>

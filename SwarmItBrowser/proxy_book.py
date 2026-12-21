@@ -3,15 +3,27 @@ import ipaddress
 import os
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
+import ssl
 import subprocess
 import threading
 import time
+from urllib.parse import urlsplit
 
 from proxy_relay import ProxyRelays
 import vault
 
 IP_PAGE = "https://api64.ipify.org/"
+
+
+def check_endpoint(address):
+    """Probe only the configured upstream, never a site or a local auth relay."""
+    endpoint = urlsplit(address)
+    with socket.create_connection((endpoint.hostname, endpoint.port), timeout=3) as conn:
+        if endpoint.scheme == "https":
+            with ssl.create_default_context().wrap_socket(conn, server_hostname=endpoint.hostname):
+                pass
 
 
 def connectivity(address):
@@ -90,7 +102,9 @@ class ProxyBook:
     def route(self, c, address):
         address = self.validate(address)
         row = c.execute("SELECT auth_enc FROM proxy_book WHERE address=?", (address,)).fetchone()
-        if not row or not row["auth_enc"]:
+        if not row:
+            raise self.error("Прокси отсутствует в списке. Проверьте настройки профиля.")
+        if not row["auth_enc"]:
             return address
         try:
             return self.relays.route(address, row["auth_enc"], vault.decrypt_secret)
@@ -131,6 +145,8 @@ class ProxyBook:
 
     def require_closed_profiles(self, c, address):
         used = c.execute("SELECT pid FROM profiles WHERE proxy=?", (address,)).fetchall()
+        if used:
+            self.store.require_idle_workspace()
         if any(self.store.alive(item["pid"]) for item in used):
             raise self.error("Сначала закройте все профили с этим прокси.")
 

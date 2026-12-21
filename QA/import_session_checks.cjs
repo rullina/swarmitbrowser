@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs/promises');
 const http = require('node:http');
@@ -36,9 +36,10 @@ function signInSite(req, res) {
   }
 }
 
-async function startPanel(root, login) {
-  const proc = spawn(process.env.SWARMIT_TEST_PYTHON || 'python',
-    [path.join(__dirname, 'import_session_panel.py'), root, executablePath, login],
+const python = process.env.SWARMIT_TEST_PYTHON || 'python';
+const helper = path.join(__dirname, 'import_session_panel.py');
+async function startPanel(root, login, previous = false) {
+  const proc = spawn(python, [helper, ...(previous ? ['--previous'] : []), root, executablePath, login],
     { stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = readline.createInterface({ input: proc.stdout });
   const exited = once(proc, 'exit');
@@ -80,6 +81,7 @@ async function checkProfile(manager, root, profile, email, password, firstRun) {
   try {
     const [context] = browser.contexts();
     const [page] = context.pages();
+    page.setDefaultTimeout(8000);
     if (firstRun) {
       await page.getByLabel('Email').fill(email);
       await page.getByLabel('Password').fill(password);
@@ -102,23 +104,31 @@ async function checkProfile(manager, root, profile, email, password, firstRun) {
 }
 
 async function main() {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'swarmit-session-check-'));
-  const site = http.createServer(signInSite).listen(0, '127.0.0.1');
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'swarmit-session-check-'));
+  let root = path.join(base, 'old', 'profiles');
+  const login = 'http://session.example.test/auth/login';
+  let signIns = 0;
+  const site = http.createServer((req, res) => {
+    if (req.url !== login) return res.writeHead(404).end();
+    if (req.method === 'POST') signIns++;
+    signInSite(req, res);
+  }).listen(0, '127.0.0.1');
+  site.on('connect', (_, socket) => socket.destroy());
   await once(site, 'listening');
-  const login = 'http://127.0.0.1:' + site.address().port + '/auth/login';
+  const proxy = 'http://127.0.0.1:' + site.address().port;
   let panel, manager;
   try {
-    panel = await startPanel(root, login);
+    panel = await startPanel(root, login, true);
     manager = await chromium.launch({ executablePath });
     const page = await manager.newPage();
     page.setDefaultTimeout(8000);
     await page.goto(panel.url);
     await page.waitForFunction(() => state.browsers.includes('Chrome'));
     // Create the shared template via the same local command used by the form.
-    await page.evaluate(() => request('create', {
-      name: 'Template for import', engine: 'Chrome', proxy: 'http://proxy.example.test:8080',
+    await page.evaluate(proxy => request('create', {
+      name: 'Template for import', engine: 'Chrome', proxy,
       github_template: true, init_site: 'github.com', init_login: 'template-user', init_password: 'fixture',
-    }));
+    }), proxy);
     await page.evaluate(() => refresh(true));
     const [template] = await page.evaluate(() => state.profiles);
     await page.locator('#bulkImportBtn').click();
@@ -148,6 +158,8 @@ async function main() {
     manager = null;
     await panel.close();
     panel = null;
+    execFileSync(python, [helper, '--upgrade', base], { stdio: 'inherit' });
+    root = path.join(base, 'installed', 'profiles');
     panel = await startPanel(root, login);
     manager = await chromium.launch({ executablePath });
     const reopened = await manager.newPage();
@@ -156,12 +168,13 @@ async function main() {
     for (const [i, profile] of profiles.entries()) {
       await checkProfile(reopened, root, profile, ...users[i], false);
     }
-    console.log('Import session OK: both profiles kept their own sign-in after restarting Chromium and the manager.');
+    assert.equal(signIns, 2, 'Exactly one login per account including migration and restore');
+    console.log('Both isolated Chromium sessions survived portable migration, backup and restore through the HTTP proxy.');
   } finally {
     if (manager) await manager.close();
     if (panel) await panel.close();
     await new Promise(resolve => site.close(resolve));
-    await fs.rm(root, { recursive: true, force: true, maxRetries: 3 });
+    await fs.rm(base, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 

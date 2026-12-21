@@ -1,5 +1,6 @@
 """Check migration and restart using a clean copy of the Windows package."""
 from contextlib import ExitStack, closing, contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -106,7 +107,12 @@ def check_bundled_extension(browser, temp, env):
         Thread(target=receiver.serve_forever, daemon=True).start()
         stack.callback(receiver.shutdown)
         fixture.receiver = True
-        fixture.save("create", dict(name="Packaged Chromium", engine="Chromium", proxy="http://127.0.0.1:9"))
+        # A local endpoint accepts the preflight but refuses all remote traffic.
+        proxy = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler))
+        Thread(target=proxy.serve_forever, daemon=True).start()
+        stack.callback(proxy.shutdown)
+        fixture.save("create", dict(name="Packaged Chromium", engine="Chromium",
+                                    proxy=f"http://127.0.0.1:{proxy.server_port}"))
         profile, = fixture.listing()["profiles"]
         fixture.perform(dict(profile, action="launch"))
         deadline = time.monotonic() + 30

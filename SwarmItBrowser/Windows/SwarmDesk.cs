@@ -609,7 +609,7 @@ class BrowserWindow:Form {
         FormClosing+=(s,e)=>ReleaseKeys();
         Shown+=async (s,e)=>{
             try{
-                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(sessionRoot,"board"));
+                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(sessionRoot,"board"),Desk.ShellOptions(Desk.AtlasProxy));
                 await Shell.EnsureCoreWebView2Async(env);
                 var core=Shell.CoreWebView2;
                 core.SetVirtualHostNameToFolderMapping("swarmit.example",Desk.UI,CoreWebView2HostResourceAccessKind.Deny);
@@ -1080,11 +1080,9 @@ class BrowserWindow:Form {
         try{
             var route=await broker.Send(new{action="route",profile_id=tab.Profile.id});
             if(!IsLive(tab))return;
-            var proxy=Regex.Match(route.proxy??"",@"\A(https?|socks5)://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9.:]+\]):([0-9]{1,5})\z");
-            int port;
-            if(!proxy.Success||!Int32.TryParse(proxy.Groups[2].Value,out port)||port<1||port>65535)
-                throw new DeskBrokerException("Проверьте прокси профиля.");
             var options=Desk.ProfileOptions(route.proxy);
+            await Desk.CheckProxy(route.proxy);
+            if(!IsLive(tab))return;
             var folder=Path.Combine(sessionRoot,tab.Profile.id);
             try{
                 tab.Environment=await CoreWebView2Environment.CreateAsync(null,folder,options);
@@ -1485,13 +1483,44 @@ static class Desk {
 #endif
     public static string Encode(object x){return json.Serialize(x);}
     public static T Decode<T>(string text){return json.Deserialize<T>(text);}
-    internal static CoreWebView2EnvironmentOptions ProfileOptions(string proxy){
-        // Board and Groups can open the same profile concurrently. WebView2
-        // requires matching options for every controller sharing its data folder.
+    const string OfflineProxy="http://offline.invalid:80";
+    internal static readonly string AtlasProxy=Environment.GetEnvironmentVariable("SWARMIT_ATLAS_PROXY")??OfflineProxy;
+    static Uri ProxyEndpoint(string proxy){
+        Uri uri;
+        if(!Regex.IsMatch(proxy??"",@"\A(https?|socks5)://([a-z0-9.-]+|\[[a-f0-9.:]+\]):[0-9]{1,5}\z")||
+           !Uri.TryCreate(proxy,UriKind.Absolute,out uri)||uri.Port<1||uri.Port>65535||
+           uri.HostNameType==UriHostNameType.Basic||uri.HostNameType==UriHostNameType.Unknown)
+            throw new DeskBrokerException("Проверьте прокси профиля.");
+        return uri;
+    }
+    internal static async Task CheckProxy(string proxy){
+        var uri=ProxyEndpoint(proxy);
+        try{
+            using(var client=new System.Net.Sockets.TcpClient(uri.HostNameType==UriHostNameType.IPv6?
+                    System.Net.Sockets.AddressFamily.InterNetworkV6:System.Net.Sockets.AddressFamily.InterNetwork)){
+                var connect=client.ConnectAsync(uri.DnsSafeHost,uri.Port);
+                if(await Task.WhenAny(connect,Task.Delay(3000))!=connect)throw new TimeoutException();
+                await connect;
+            }
+        }catch(Exception){
+            throw new DeskBrokerException("Прокси недоступен. Проверьте подключение и повторите попытку.");
+        }
+    }
+    internal static CoreWebView2EnvironmentOptions ShellOptions(string proxy){
+        var uri=ProxyEndpoint(proxy);
+        var rules="MAP * ~NOTFOUND";
+        if(proxy!=OfflineProxy)rules+=", EXCLUDE "+uri.DnsSafeHost;
         return new CoreWebView2EnvironmentOptions{
-            AdditionalBrowserArguments="--proxy-server="+proxy,
-            AreBrowserExtensionsEnabled=true
+            AdditionalBrowserArguments="--proxy-server="+proxy+" --proxy-bypass-list=<-loopback>"+
+                " --host-resolver-rules=\""+rules+"\" --disable-quic --disable-background-networking"+
+                " --webrtc-ip-handling-policy=disable_non_proxied_udp"
         };
+    }
+    internal static CoreWebView2EnvironmentOptions ProfileOptions(string proxy){
+        // Board and Groups must use identical options for their shared folder.
+        var options=ShellOptions(proxy);
+        options.AreBrowserExtensionsEnabled=true;
+        return options;
     }
     internal static string ActivityScript(){
         return "(()=>{\n"+Script("observe.js")+"\nreturn readWebViewActivity();})()";
@@ -1653,11 +1682,10 @@ static class Desk {
         try {
             bool map=p.Id=="atlas";
             string url=AtlasUrl;
-            var options=new CoreWebView2EnvironmentOptions();
+            var route=map?AtlasProxy:roster[p.Id].proxy;
+            var options=map?ShellOptions(route):ProfileOptions(route);
+            await CheckProxy(route);
             if(!map){
-                var pr=roster[p.Id].proxy;
-                if(!Regex.IsMatch(pr,@"^(https?|socks5)://[a-zA-Z0-9.\[\]:-]+:[0-9]{1,5}$"))throw new InvalidDataException();
-                options=ProfileOptions(pr);
                 var service=plan.profiles.First(x=>x.id==p.Id).service;
                 url=service=="Claude"?"https://claude.ai/":service=="Gemini"?"https://gemini.google.com/":"https://chatgpt.com/";
             }
@@ -1684,7 +1712,8 @@ static class Desk {
             }
             p.View.CoreWebView2.Navigate(url);
             if(!p.Owner.Covered)Sync(p.Owner);
-        }catch(Exception){if(p.View!=null){p.View.Dispose();p.View=null;}p.Owner.Info("Панель не запустилась. Проверьте WebView2 и папку данных.");}
+        }catch(DeskBrokerException ex){p.Owner.Info(ex.Message);}
+        catch(Exception){if(p.View!=null){p.View.Dispose();p.View=null;}p.Owner.Info("Панель не запустилась. Проверьте WebView2 и папку данных.");}
         finally{p.Loading=false;}
     }
     static async void ToggleSettings(Pane p,bool open) {
@@ -1820,7 +1849,7 @@ static class Desk {
     }
     static async void Boot(){
         try{
-            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Root,"interface"));
+            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Root,"interface"),ShellOptions(OfflineProxy));
             foreach(var r in rooms)await r.Start(env);
             int tick=0;
             timer=new Timer{Interval=950};
@@ -1841,6 +1870,10 @@ static class Desk {
     [System.Runtime.InteropServices.DllImport("shell32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
     static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
     [STAThread] static void Main(string[] args){
+        // WebView2 appends inherited switches after our own, overriding
+        // proxy settings and even the per-profile user data directory.
+        Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",null);
+        Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER",null);
         var broker=DeskBroker.FromEnvironment();
         bool browser=args.Length==1&&args[0]=="--browser";
         if(browser)SetCurrentProcessExplicitAppUserModelID("SwarmIt.Browser.Board");

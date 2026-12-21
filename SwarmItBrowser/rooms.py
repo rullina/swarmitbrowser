@@ -70,8 +70,13 @@ def launch(store, error, validate_proxy, *, browser_channel=None):
     folder.mkdir(exist_ok=True,mode=0o700)
     env = {**os.environ, 'SWARMIT_GROUPS_ROOT':str(folder.resolve())}
     if browser_channel:
-        if not store.browser_request({"action": "roster"})["profiles"]:
-            raise error('Сначала создайте хотя бы один профиль.')
+        # The board shell also hosts the remote Atlas iframe. Give it a
+        # fixed route for its lifetime, independent of tab focus.
+        with store.tx(write=False) as c:
+            first = c.execute("SELECT proxy FROM profiles WHERE archived=0 ORDER BY number LIMIT 1").fetchone()
+            if not first:
+                raise error('Сначала создайте хотя бы один профиль.')
+            env["SWARMIT_ATLAS_PROXY"] = store.book.route(c, first["proxy"])
         url, key = browser_channel
         env.update(SWARMIT_DESK_URL=url, SWARMIT_DESK_KEY=key)
         return subprocess.Popen([str(app), '--browser'], cwd=str(app.parent), shell=False, env=env)
@@ -81,6 +86,7 @@ def launch(store, error, validate_proxy, *, browser_channel=None):
     with store.tx(write=False) as c:
         for profile in profiles:
             profile['proxy'] = store.book.route(c, profile['proxy'])
+    env["SWARMIT_ATLAS_PROXY"] = profiles[0]["proxy"]
     temp = folder / (secrets.token_hex(8)+'.tmp')
     try:
         temp.write_text(json.dumps(profiles,ensure_ascii=False),encoding='utf-8')

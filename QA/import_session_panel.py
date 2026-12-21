@@ -5,17 +5,34 @@ from pathlib import Path
 import sys
 import threading
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "SwarmItBrowser"))
+source = Path(__file__).resolve().parents[1] / "SwarmItBrowser"
+if sys.argv[1:2] == ["--previous"]:
+    sys.argv.pop(1)
+    source = Path(os.environ.get("SWARMIT_PREVIOUS_SOURCE", source))
+sys.path.insert(0, str(source))
 from polka import DEFAULT_HOME, Panel, Profiles, start_process, vault
 
 
 def main():
-    data_path, browser, fixture = sys.argv[1:]
     if os.name != "nt":
         # Only the dummy credentials in this disposable store are encoded this way.
         vault.encrypt_secret = lambda value: value.encode()
         vault.decrypt_secret = lambda value: value.decode()
 
+    if sys.argv[1:2] == ["--upgrade"]:
+        from app_paths import persistent_store
+        import recovery
+        base = Path(sys.argv[2])
+        root = persistent_store(base / "old", base / "installed" / "profiles")
+        snapshot = recovery.backup(root)
+        if recovery.verify(root, snapshot) != 3:
+            raise RuntimeError("Missing profile or template in the full snapshot")
+        previous = recovery.restore(root, snapshot)
+        if not previous.is_dir():
+            raise RuntimeError("The original store was not retained")
+        return
+
+    data_path, browser, fixture = sys.argv[1:]
     processes = []
 
     def launch(args):

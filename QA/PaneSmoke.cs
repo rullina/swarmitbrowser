@@ -76,6 +76,10 @@ namespace SwarmIt {
         }
 
         static async Task CheckTabs(Form owner) {
+            foreach(var invalid in new[]{"","http://bad:0","http://bad:70000","http://bad:80,direct://","http://bad:80 --no-proxy-server","http://bad:80\n"}){
+                try{Desk.ProfileOptions(invalid);throw new Exception("Invalid proxy accepted.");}
+                catch(DeskBrokerException){}
+            }
             var broker = DeskBroker.FromEnvironment();
             if (broker == null || Environment.GetEnvironmentVariable("SWARMIT_DESK_KEY") != null ||
                 Environment.GetEnvironmentVariable("SWARMIT_DESK_URL") != null)
@@ -111,7 +115,7 @@ namespace SwarmIt {
                     var groupProfile = new Pane {
                         Owner = (Room)owner,
                         Env = await CoreWebView2Environment.CreateAsync(null,
-                            Path.Combine(root, "sessions", first.Profile.id), Desk.ProfileOptions("http://127.0.0.1:1"))
+                            Path.Combine(root, "sessions", first.Profile.id), Desk.ProfileOptions(Desk.AtlasProxy))
                     };
                     using (var groupView = await Desk.NewView(groupProfile)) {
                         if (groupView.CoreWebView2.BrowserProcessId != firstView.CoreWebView2.BrowserProcessId)
@@ -371,7 +375,7 @@ namespace SwarmIt {
 
         static async Task Check(Room first, Room second) {
             var data = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fixture");
-            var environment = await CoreWebView2Environment.CreateAsync(null, data);
+            var environment = await CoreWebView2Environment.CreateAsync(null, data, Desk.ProfileOptions(Desk.AtlasProxy));
             Console.WriteLine("WebView2 " + environment.BrowserVersionString);
             var exited = new TaskCompletionSource<bool>();
             environment.BrowserProcessExited += (s, e) => exited.TrySetResult(true);

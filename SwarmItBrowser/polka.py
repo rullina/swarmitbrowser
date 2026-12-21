@@ -135,6 +135,8 @@ def profile_tags(raw):
 def proxy_address(value: str) -> str:
     """One explicitly selected proxy, with no direct fallback or access data."""
     error = "Введите прокси в формате хост:порт, например proxy.example.com:8080."
+    if not isinstance(value, str):
+        raise Problem(error)
     if "@" in value:
         raise Problem("Укажите адрес отдельно от логина и пароля прокси.")
     m = re.fullmatch(r"(http|https|socks5)://(\[[a-fA-F0-9:.]+\]|[A-Za-z0-9.\-]+):([0-9]{1,5})/?", value, re.I)
@@ -146,6 +148,10 @@ def proxy_address(value: str) -> str:
             host = "[" + str(ipaddress.IPv6Address(host[1:-1])) + "]"
         elif re.fullmatch(r"[0-9.]+", host):
             host = str(ipaddress.IPv4Address(host))
+        # Chromium treats a numeric final label as an IPv4 literal, even
+        # for malformed names or nonstandard hex notation.
+        elif re.fullmatch(r"(?:0x[0-9a-f]*|[0-9]+)", host.split(".")[-1], re.I):
+            raise ValueError()
         elif len(host) > 253 or any(not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", part)
                                     for part in host.split(".")):
             raise ValueError()
@@ -169,12 +175,25 @@ def start_page(s: str) -> str:
     raise Problem("Укажите адрес с https:// или http:// без данных для входа либо оставьте поле пустым.")
 
 
+def network_args(proxy, local_origin):
+    # Remove Chromium's implicit loopback/link-local exceptions. Only the
+    # manager's own IPC endpoint may bypass the proxy, on its exact HTTP port.
+    route = proxy_address(proxy)
+    host = urlsplit(route).hostname
+    rules = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"
+    if host not in ("127.0.0.1", "offline.invalid"):
+        rules += ", EXCLUDE " + host
+    return ["--proxy-server=" + route, "--proxy-bypass-list=<-loopback>;" + local_origin,
+            "--host-resolver-rules=" + rules, "--disable-quic", "--disable-background-networking",
+            "--webrtc-ip-handling-policy=disable_non_proxied_udp"]
+
+
 def browser_args(exe, folder, proxy, home, check=False, extension_dir=None, *,
                  chatgpt_dir=None, engine=None, compact=False):
     # No arbitrary user-supplied switches or paths. Browser handles its own HTTP auth.
     args = [str(exe), "--user-data-dir=" + str(folder), "--profile-directory=Default",
             "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
-            "--proxy-server=" + proxy_address(proxy)]
+            *network_args(proxy, f"http://127.0.0.1:{usage.PORT}")]
     if engine == "Edge":
         args.append("--disable-features=msEdgeFRE")
     # Chromium expects a single comma-separated switch. Never interpret a
@@ -374,6 +393,14 @@ class Profiles:
             raise Problem(CLOSED)
         return row
 
+    def require_idle_workspace(self):
+        # Never block on workspace_lock inside a SQLite transaction. The
+        # launcher holds it while obtaining the initial routing snapshot.
+        if self.workspace_lock.locked() or any(
+                process is not None and process.poll() is None
+                for process in (self.board_process, self.groups_process)):
+            raise Problem("Закройте доску и группы перед изменением прокси.")
+
     def contact(self, uid):
         with self.contact_lock:
             self.last_contact[uid] = time.monotonic()
@@ -544,6 +571,8 @@ class Profiles:
                 proxy_book.register(c, proxy)
                 self.book.add_profile_auth(c, proxy, data)
                 if action == "update":
+                    if proxy != src["proxy"]:
+                        self.require_idle_workspace()
                     if src["launched"] and engine != src["engine"]:
                         raise Problem("Для смены браузера создайте копию профиля.")
                     if "github_workspace" in data and not src["github_template"]:
@@ -613,19 +642,34 @@ class Profiles:
         synced = action != "update" or usage.sync_extension_if_exists(self, uid)
         return dict(id=uid, copied=copied, synced=synced)
 
+    def launch_profile(self, c, payload, link, shared):
+        p = self.resolve(c, payload, allow_running=bool(link))
+        if shared:
+            if p["archived"] or not p["github_workspace"] or p["github_workspace"] != payload.get("workspace"):
+                raise Problem("Связь с шаблоном изменилась. Проверьте настройки профиля.")
+            p = c.execute("""SELECT * FROM profiles WHERE id=? AND archived=1
+                             AND github_template=1 AND revision=?""",
+                          (p["github_workspace"], payload.get("workspace_revision"))).fetchone()
+            if not p:
+                raise Problem("Шаблон GitHub изменился. Обновите список и выберите его заново.")
+        if p["archived"] and not (p["github_template"] and link == usage.GITHUB_PAGE):
+            raise Problem("Сначала верните профиль из архива.")
+        return p
+
     def run(self, payload, check, link=None, *, standalone=False, shared=False):
+        # Probe outside the write transaction so a slow proxy never blocks
+        # unrelated profiles, including board updates and extension heartbeats.
+        with self.tx(write=False) as c:
+            candidate = self.launch_profile(c, payload, link, shared)
+            address = proxy_address(candidate["proxy"])
+        try:
+            proxy_book.check_endpoint(address)
+        except OSError as exc:
+            raise Problem("Прокси недоступен. Запуск отменён. Проверьте прокси и повторите попытку.") from exc
         with self.tx() as c:
-            p = self.resolve(c, payload, allow_running=bool(link))
-            if shared:
-                if p["archived"] or not p["github_workspace"] or p["github_workspace"] != payload.get("workspace"):
-                    raise Problem("Связь с шаблоном изменилась. Проверьте настройки профиля.")
-                p = c.execute("""SELECT * FROM profiles WHERE id=? AND archived=1
-                                 AND github_template=1 AND revision=?""",
-                              (p["github_workspace"], payload.get("workspace_revision"))).fetchone()
-                if not p:
-                    raise Problem("Шаблон GitHub изменился. Обновите список и выберите его заново.")
-            if p["archived"] and not (p["github_template"] and link == usage.GITHUB_PAGE):
-                raise Problem("Сначала верните профиль из архива.")
+            p = self.launch_profile(c, payload, link, shared)
+            if p["id"] != candidate["id"] or p["proxy"] != address:
+                raise Problem("Прокси профиля изменился. Обновите список.")
             exe = self.browsers.get(p["engine"])
             if not exe:
                 raise Problem("Этот браузер не найден. Установите его или сделайте копию для другого браузера.")
@@ -865,6 +909,7 @@ class Profiles:
             skipped = len(set(clean_ids) - existing)
             clean_ids = [uid for uid in clean_ids if uid in existing]
             if op == "set_proxy":
+                self.require_idle_workspace()
                 px = proxy_address(field(data, "proxy", 300, True))
                 proxy_book.register(c, px)
                 for uid in clean_ids:
@@ -1434,6 +1479,7 @@ def main():
         engine, executable = next(iter(browsers.items()))
         args = [executable, "--user-data-dir=" + str(root / "panel"),
                 "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+                *network_args("http://offline.invalid:80", panel.origin),
                 "--app=" + url, "--window-size=1280,820"]
         if engine == "Edge":
             args.append("--disable-features=msEdgeFRE")
@@ -1479,13 +1525,19 @@ def startup():
         if sys.argv[1:] == ["--backup"]:
             destination = recovery.backup(root)
             ctypes.windll.user32.MessageBoxW(None, str(destination), "SWARM IT · Копия создана", 0x40)
-        elif sys.argv[1:2] == ["--restore"]:
+        elif sys.argv[1:2] in (["--restore"], ["--verify"]):
             snapshots = sorted(p for p in (root.parent/"Backups").glob("*") if (p/"integrity.dpapi").is_file())
             if not snapshots:
                 raise Problem("Нет локальных резервных копий.")
             selected = Path(sys.argv[2]).resolve() if len(sys.argv)>2 else snapshots[-1]
             if selected not in snapshots:
                 raise Problem("Укажите папку копии внутри Backups.")
+            if sys.argv[1] == "--verify":
+                count = recovery.verify(root, selected)
+                note = (f"Копия {selected.name} цела. Всего профилей с архивом и шаблонами — {count}.\n"
+                        "Данные не заменялись. Срок действия входов определяют сайты.")
+                ctypes.windll.user32.MessageBoxW(None, note, "SWARM IT · Копия проверена", 0x40)
+                return
             prompt = "Восстановить копию " + selected.name + "?\nТекущие данные сохранятся отдельно."
             if ctypes.windll.user32.MessageBoxW(None, prompt, "SWARM IT", 0x124)==6:
                 previous = recovery.restore(root, selected)

@@ -26,6 +26,11 @@ class FixtureBroker(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        # A direct loopback request has only a path and must fail the test.
+        if not self.path.startswith(self.server.origin + "/"):
+            self.server.direct.append(self.path)
+            return self.send_body(403, b"", "text/plain")
+        self.path = self.path[len(self.server.origin):]
         if self.path == "/sample.txt":
             return self.send_body(200, b"sample", "text/plain")
         if self.path == "/draft":
@@ -73,7 +78,7 @@ class FixtureBroker(BaseHTTPRequestHandler):
         elif action == "extensions":
             result = {"extensions": [self.server.addon] if data["profile_id"] == self.server.profiles[0]["id"] else []}
         elif action == "route":
-            result = {"proxy": "http://127.0.0.1:1"}
+            result = {"proxy": self.server.origin}
         elif action == "rename":
             profile = self.server.profiles[0]
             if data["profile_id"] != profile["id"] or data["revision"] != profile["revision"]:
@@ -130,6 +135,8 @@ def main():
         ], cwd=work, timeout=60, check=True)
         with ThreadingHTTPServer(("127.0.0.1", 0), FixtureBroker) as broker:
             origin = f"http://127.0.0.1:{broker.server_port}"
+            broker.origin = origin
+            broker.direct = []
             broker.addon = str(addon)
             broker.multi = multi
             broker.checked_batch = False
@@ -142,8 +149,10 @@ def main():
             thread = threading.Thread(target=broker.serve_forever, daemon=True)
             thread.start()
             try:
-                env = {**os.environ, "SWARMIT_DESK_KEY": broker.key, "SWARMIT_DESK_URL": origin + "/desk"}
+                env = {**os.environ, "SWARMIT_ATLAS_PROXY": origin, "SWARMIT_DESK_KEY": broker.key, "SWARMIT_DESK_URL": origin + "/desk"}
                 subprocess.run([str(app)], cwd=work, env=env, timeout=120, check=True)
+                if broker.direct:
+                    raise RuntimeError("A WebView2 request bypassed the fixture proxy.")
                 if broker.checked_batch == multi:
                     raise RuntimeError("Missing or mixed board excerpts.")
                 if broker.checked_limits == multi:

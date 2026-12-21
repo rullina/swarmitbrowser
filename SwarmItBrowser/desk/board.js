@@ -44,6 +44,7 @@ let size = innerWidth >= 1800 ? 6 : 4;
 try {
   const saved = JSON.parse(localStorage.getItem('board'));
   if (Array.isArray(saved?.order)) order = [...new Set(saved.order)];
+  if (typeof saved?.active==='string') active = saved.active;
   if ([1,2,3,4,6].includes(saved?.size)) size = saved.size;
   if (Array.isArray(saved?.bookmarks)) bookmarks = new Set(saved.bookmarks.filter(id=>typeof id==='string'));
   if (Number.isInteger(saved?.safeRight) && saved.safeRight>=0 && saved.safeRight<=320) safeRight = saved.safeRight;
@@ -59,7 +60,7 @@ function notice(text) {
   timer = setTimeout(()=> $('output').hidden = true, 3300);
 }
 function save() {
-  try { localStorage.setItem('board', JSON.stringify({size,order,bookmarks:[...bookmarks],safeRight,collapsed:document.body.classList.contains('collapsed')})); }
+  try { localStorage.setItem('board', JSON.stringify({size,order,active,bookmarks:[...bookmarks],safeRight,collapsed:document.body.classList.contains('collapsed')})); }
   catch { notice('Не удалось сохранить раскладку'); }
 }
 function layout() {
@@ -605,6 +606,7 @@ function filterProfiles(event) {
 }
 function select(id) {
   active = id;
+  save();
   filter.value = '';
   render();
   revealPage();
@@ -727,7 +729,7 @@ function createCard(id) {
 }
 function highlight(id) {
   if (!cards.get(id)?.isConnected) return;
-  active = id;
+  if (active!==id) { active = id; save(); }
   for (const card of main.children) card.classList.toggle('active',card.dataset.id===id);
   for (const item of agentRail.querySelectorAll('.agent-button')) item.setAttribute('aria-current',item.dataset.id===id);
   const tiles = [...main.children];

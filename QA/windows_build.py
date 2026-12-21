@@ -73,7 +73,7 @@ def main():
     ], check=True)
 
     package = dist / name
-    for command in ("Backup", "Restore"):
+    for command in ("Backup", "Verify", "Restore"):
         (package/(command+".cmd")).write_text(
             f'@echo off\n"%~dp0{name}.exe" --{command.lower()}\n', encoding="ascii")
     for folder in ("ui", "desk", "extension"):

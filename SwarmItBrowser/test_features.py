@@ -19,6 +19,9 @@ from test_polka import SimulatedProcesses
 
 class AddedFeatures(unittest.TestCase):
     def setUp(self):
+        probe = patch("proxy_book.check_endpoint")
+        probe.start()
+        self.addCleanup(probe.stop)
         directory=TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root=Path(directory.name)

@@ -1,4 +1,5 @@
 from contextlib import closing
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -31,6 +32,33 @@ class OfflineRecoveryTests(unittest.TestCase):
                 stub.start()
                 self.addCleanup(stub.stop)
 
+    def test_profile_order_layout_and_webview_store_survive_verified_snapshot(self):
+        store = Profiles(self.root, {"Chrome": "fixture"})
+        for name in ("Zulu", "Alpha"):
+            store.save("create", dict(name=name, engine="Chrome", proxy="socks5://other.example:1080"))
+        roster = store.browser_request({"action": "roster"})["profiles"]
+        order = [roster[i]["id"] for i in (2, 0, 1)]
+        plan = dict(name="custom", preset="focus", targets=[dict(display="primary", desktop="current")],
+                    cells=[dict(uid=uid, desk=0, role="") for uid in order])
+        store.layouts.perform(dict(action="layout_save", plan=plan))
+        paths = ["groups/seats.json", "groups/views/board/EBWebView/Default/Local Storage/leveldb/000003.log",
+                 f"groups/views/{order[0]}/EBWebView/Default/Network/Cookies", f"profiles/{order[1]}/Local State"]
+        for path in paths:
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(json.dumps(order).encode())
+        snapshot = recovery.backup(self.root)
+        (self.root / paths[0]).write_bytes(b"changed")
+        before = recovery.inventory(self.root)
+        self.assertEqual(recovery.verify(self.root, snapshot), 3)
+        self.assertEqual(before, recovery.inventory(self.root))
+        recovery.restore(self.root, snapshot)
+        restored = Profiles(self.root, store.browsers)
+        self.assertEqual(restored.browser_request({"action": "roster"})["profiles"], roster)
+        self.assertEqual(restored.layouts.plans()[0]["cells"], plan["cells"])
+        for path in paths:
+            self.assertEqual(json.loads((self.root / path).read_bytes()), order)
+
     def test_new_location_and_rollback(self):
         snapshot = recovery.backup(self.root)
         (self.root / self.marker).write_text("edited")
@@ -45,6 +73,8 @@ class OfflineRecoveryTests(unittest.TestCase):
     def test_damaged_copy_does_not_replace_current(self):
         snapshot = recovery.backup(self.root)
         (snapshot / "profiles" / self.marker).write_text("changed")
+        with self.assertRaises(OSError):
+            recovery.verify(self.root, snapshot)
         with self.assertRaises(OSError):
             recovery.restore(self.root, snapshot)
         self.assertEqual((self.root / self.marker).read_text(), "original")

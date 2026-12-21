@@ -39,3 +39,17 @@ assert.deepEqual(webQuotaText('Weekly 77%'),{});
 assert.deepEqual(webQuotaText('5h 77% remaining\n5h 20% remaining'),{});
 assert.equal(webQuotaText('Semanal 45% restante').week.remaining,45);
 assert.equal(webQuotaText('5 heures 9％ disponible').short.remaining,9);
+
+const resetSample = (hint,weekly=false)=>webQuotaText(
+  (weekly?'Недельный лимит':'5-часовой лимит')+' · Осталось 89%\n'+hint,1000000)[weekly?'week':'short'].resetAt;
+for (const [hint,minutes,weekly] of [
+  ['Сброс через 2 ч 46 мин',166],['Сброс через 2\u202fч\u00a046\u00a0мин.',166],
+  ['Сброс через 1 час 1 минуту',61],['Сброс через 46 мин',46],['Resets in 2h 46m',166],
+  ['Сброс через 3 дн. 2 ч 30 мин',4470,true],['Resets in 1 day 5 hours 3 minutes',1743,true],
+  ['Сброс через 6 дней 23 часа',10020,true],['Сброс через 5 ч',300]
+]) assert.equal(resetSample(hint,weekly),1000+minutes*60,hint);
+for (const invalid of ['Сброс через 5 ч 1 мин','Сброс через 2 ч 99 мин','Сброс через 2 ч 40',
+                       'Сброс через 12 ч','Сброс через 3 ч -2 мин','Сброс через 1 ч 2 ч']) {
+  assert.equal(resetSample(invalid),undefined,invalid);
+}
+assert.equal(resetSample('Сброс через 7 дн. 1 ч',true),undefined);

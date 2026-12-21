@@ -50,7 +50,7 @@
       })) schedule();
     });
     observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,
-      attributes:true,attributeFilter:['aria-label','aria-description','aria-expanded','aria-controls',
+      attributes:true,attributeFilter:['aria-label','aria-description','aria-describedby','title','aria-expanded','aria-controls',
         'inert','hidden','aria-hidden','aria-valuenow','class','style']});
     chrome.runtime.onMessage.addListener(message=>{
       if (message?.type==='swarm_read_quota') observe(true);

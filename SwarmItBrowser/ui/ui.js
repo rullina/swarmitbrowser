@@ -1105,6 +1105,8 @@ function allowance(p, big = false) {
   item.append(make('small', old ? 'stale' : '', note));
   if (!big && !p.archived) {
     item.title = `Лимиты ChatGPT · ${p.name} · ${note}`;
+    for (const w of [q?.short,q?.week]) if (w?.resetAt*1000>Date.now())
+      item.title += '\n'+w.label+' · восстановление '+new Date(w.resetAt*1000).toLocaleString('ru');
   }
   // @end-full
   if (!big && !p.archived) item.onclick = () => openUsage(p);

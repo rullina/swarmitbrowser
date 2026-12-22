@@ -669,15 +669,7 @@ function draggable(node,id,handle=node) {
     event.preventDefault();
     const items = handle===node ? order : rows;
     move(id,items[items.indexOf(id)+offset]);
-    if (handle===node) {
-      cards.get(id)?.querySelector('.handle').focus();
-    } else {
-      requestAnimationFrame(()=>{
-        if (!node.isConnected) return;
-        setPanelTools(node,true);
-        handle.focus();
-      });
-    }
+    cards.get(id)?.querySelector('.handle').focus();
   };
 }
 function setPanelTools(card, visible) {
@@ -984,7 +976,20 @@ function render() {
   for (const b of document.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed',+b.dataset.size===count);
   const nodes = visible.map(id=>cards.get(id)||createCard(id));
   if (openTools && !nodes.includes(openTools)) setPanelTools(openTools,false);
-  if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) main.replaceChildren(...nodes);
+  if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) {
+    const focusedCard = document.activeElement?.closest('article');
+    const focusedIndex = nodes.indexOf(focusedCard);
+    if (focusedIndex<0) {
+      main.replaceChildren(...nodes);
+    } else {
+      // Moving the focused card would blur the handle and close the panel tools.
+      for (const card of [...main.children]) {
+        if (!nodes.includes(card)) card.remove();
+      }
+      focusedCard.before(...nodes.slice(0,focusedIndex));
+      focusedCard.after(...nodes.slice(focusedIndex+1));
+    }
+  }
   // @full-only
   for (const card of cards.values()) if (!card.isConnected) card.querySelector('.pick').checked=false;
   // @end-full

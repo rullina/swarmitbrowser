@@ -26,6 +26,12 @@ module.exports = async function checkSidebar(page,profiles,send,last,output,mult
   const labels=['Генерирует','Готово','Свободен','Нужен вход','Лимит','Готово ×2'];
   const live = profiles.map((p,i)=>i<6?{...p,state:signals[i],unread:i===5?2:0}:p);
   await send({type:'roster',profiles:live});
+  const badges = sidebar.locator('.current-page .agent-face .agent-dot');
+  assert.equal(await badges.locator('svg:visible').count(),6);
+  const symbols = await badges.locator('path').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('d')));
+  assert.equal(new Set(symbols).size,5);
+  assert.equal(symbols[1],symbols[5]);
+  assert.match(await agent('0').getAttribute('aria-label'),/Генерирует$/);
   assert.deepEqual(await page.locator('.panel-state:visible').allTextContents(),labels);
   assert.equal(await page.getAttribute('#boardBrand','data-activity'),'limit');
   await page.keyboard.press('F9');
@@ -106,4 +112,47 @@ module.exports = async function checkSidebar(page,profiles,send,last,output,mult
   assert.equal(await page.locator('.panel-state:visible').count(),0);
   assert.equal(await agent('0').getAttribute('data-activity'),'open');
   assert.equal(await page.getAttribute('#boardBrand','data-activity'),'done');
+};
+
+module.exports.checkAnswerSound = async function checkAnswerSound(page,profiles,send,multi) {
+  await page.reload();
+  const chimes = ()=>page.evaluate(()=>window.requests.filter(m=>m.type==='answerChime').length);
+  const sound = page.locator('#answerSound');
+  if (multi) {
+    assert.equal(await sound.count(),0);
+    assert.equal(await chimes(),0);
+    return;
+  }
+  const answers = profiles.map(p=>({...p,answers:p.state==='done'?2:0}));
+  const publish = ()=>send({type:'roster',profiles:answers});
+  await publish();
+  assert.equal(await chimes(),0);
+  // One profile is outside the visible page and one answer is already read.
+  Object.assign(answers[6],{state:'idle',answers:1});
+  Object.assign(answers[11],{state:'done',answers:3});
+  await publish();
+  assert.equal(await chimes(),1);
+  await publish();
+  answers[11].state = 'login';
+  await publish();
+  assert.equal(await chimes(),1);
+  await page.click('#boardKeys');
+  await sound.uncheck();
+  assert.equal(await page.locator('#quotaSound').isChecked(),true);
+  await page.click('#closeKeys');
+  answers[6].answers++;
+  await publish();
+  assert.equal(await chimes(),1);
+  await page.reload();
+  await publish();
+  assert.equal(await chimes(),0);
+  await page.click('#boardKeys');
+  assert.equal(await sound.isChecked(),false);
+  await sound.check();
+  await page.click('#closeKeys');
+  await publish();
+  assert.equal(await chimes(),0);
+  answers[6].answers++;
+  await publish();
+  assert.equal(await chimes(),1);
 };

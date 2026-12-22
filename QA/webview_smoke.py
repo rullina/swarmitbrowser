@@ -42,7 +42,9 @@ class FixtureBroker(BaseHTTPRequestHandler):
         elif action == "web_limits" and not self.server.multi:
             profile = next(p for p in self.server.profiles if p["id"] == data["profile_id"])
             state = data["activity"]
-            profile.update(state=None if state == "open" else state, unread=int(state == "done"))
+            new_answer = state == "done" and profile.get("state") != "done"
+            profile.update(state=None if state == "open" else state, unread=int(state == "done"),
+                           answers=profile["answers"] + int(new_answer))
             if data["sample"]["status"] == "current":
                 short, week = data["sample"]["short"], data["sample"]["week"]
                 assert short["remaining"] == 11 and week["remaining"] == 82
@@ -136,7 +138,7 @@ def main():
             broker.checked_limits = False
             broker.key = secrets.token_urlsafe(32)
             broker.profiles = [
-                {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft", "character": ""}
+                {"id": digit * 32, "name": name, "revision": 1, "home": origin + "/draft", "character": "", "answers": 0}
                 for digit, name in (("1", "First fixture"), ("2", "Second fixture"))
             ]
             thread = threading.Thread(target=broker.serve_forever, daemon=True)

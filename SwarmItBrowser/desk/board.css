@@ -86,11 +86,11 @@ header.compact .toolbar-start{grid-row:1;grid-column:1}
   @keyframes handoff-in{from{opacity:0;transform:translateY(-3px)}}
 }
 #agentMode{flex:none;gap:8px;padding-inline:9px}
-#quotaSound{appearance:none;margin:0;cursor:pointer}
-#agentMode span,#quotaSound{width:30px;height:18px;border-radius:10px;padding:2px;background:#a5a6ac;display:flex}
-#agentMode span:before,#quotaSound:before{content:"";width:14px;height:14px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003}
-#agentMode[aria-checked=true] span,#quotaSound:checked{background:#248a3d}
-#agentMode[aria-checked=true] span:before,#quotaSound:checked:before{transform:translateX(12px)}
+.sound-toggle{appearance:none;margin:0;cursor:pointer;flex:none}
+#agentMode span,.sound-toggle{width:30px;height:18px;border-radius:10px;padding:2px;background:#a5a6ac;display:flex}
+#agentMode span:before,.sound-toggle:before{content:"";width:14px;height:14px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003}
+#agentMode[aria-checked=true] span,.sound-toggle:checked{background:#248a3d}
+#agentMode[aria-checked=true] span:before,.sound-toggle:checked:before{transform:translateX(12px)}
 #bridgeToggle,#agents{padding-inline:9px;color:var(--blue)}
 #bridgeToggle[aria-expanded=true]{background:#e2edfb}
 #selection{display:flex;align-items:center;background:var(--blue);color:white;border-radius:9px;padding:1px 3px}
@@ -112,8 +112,8 @@ header.compact .toolbar-start{grid-row:1;grid-column:1}
   #prepare:before{content:attr(data-count);font-size:13px}
 }
 @media(prefers-reduced-motion:no-preference){
-  #agentMode span,#quotaSound{transition:background .16s}
-  #agentMode span:before,#quotaSound:before{transition:transform .16s ease-out}
+  #agentMode span,.sound-toggle{transition:background .16s}
+  #agentMode span:before,.sound-toggle:before{transition:transform .16s ease-out}
 }
 /* @end-full */
 
@@ -164,10 +164,13 @@ body.collapsed{grid-template-columns:68px minmax(0,1fr)}
 #boardBrand{position:relative;display:flex}
 .agent-dot{position:absolute;bottom:-1px;right:-1px;width:11px;height:11px;border:2px solid white;
   border-radius:50%;background:var(--dot,#9aa1ad);font:700 10px/1 system-ui;color:white;display:grid;place-items:center}
-:is([data-activity=limit],[data-activity=error],[data-activity=login],[data-activity=done]) .agent-dot{width:15px;height:15px}
-:is([data-activity=limit],[data-activity=error],[data-activity=login]) .agent-dot:after{content:"!"}
-[data-activity=done] .agent-dot:after{content:"✓"}
-[data-activity=generating] .agent-dot{background:white;border-color:var(--dot);border-top-color:#aed5ff;box-shadow:0 0 0 1px white}
+#boardBrand:is([data-activity=limit],[data-activity=error],[data-activity=login],[data-activity=done]) .agent-dot{width:15px;height:15px}
+#boardBrand:is([data-activity=limit],[data-activity=error],[data-activity=login]) .agent-dot:after{content:"!"}
+#boardBrand[data-activity=done] .agent-dot:after{content:"✓"}
+#boardBrand[data-activity=generating] .agent-dot{background:white;border-color:var(--dot);border-top-color:#aed5ff;box-shadow:0 0 0 1px white}
+.agent-face .agent-dot{width:18px;height:18px;bottom:-2px;right:-3px;background:var(--dot,#657186);pointer-events:none}
+.agent-face .agent-dot svg{width:12px;height:12px}
+.agent-face .agent-dot path{stroke-width:2.8}
 .agent-meters{grid-column:1;display:flex;width:30px;gap:3px;justify-self:center;margin-top:3px}
 [data-quota=missing] .agent-meters{display:none}
 .agent-meter{flex:1;height:3px;overflow:hidden;border-radius:10px;background:#d3d6df}
@@ -193,7 +196,8 @@ body.collapsed{grid-template-columns:68px minmax(0,1fr)}
 .collapsed .agent-bookmark{position:absolute;left:-1px;top:0;width:18px;height:18px;border-radius:6px;background:#f9fbff}
 .collapsed .agent-bookmark svg{width:12px;height:12px}
 @media(prefers-reduced-motion:no-preference){
-  [data-activity=generating] .agent-dot{animation:working 1s linear infinite}
+  #boardBrand[data-activity=generating] .agent-dot,
+  .agent-button[data-activity=generating] .agent-dot svg{animation:working 1s linear infinite}
   @keyframes working{to{transform:rotate(1turn)}}
 }
 

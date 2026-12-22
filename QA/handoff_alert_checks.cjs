@@ -66,6 +66,7 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
   await send({type:'window',maximized:true});
   for (const {id} of items) await send({type:'page',id,url:'https://chatgpt.com/',epoch:1,secure:true});
   const grid = (await last('layout')).views;
+  await page.locator('article .panel-toggle').first().click();
   const address = page.locator('article .address').first();
   await address.fill('unsaved');
   target.limits = sample(24.99);
@@ -106,7 +107,7 @@ module.exports = async function checkHandoffAlerts(page,profiles,send,last,outpu
   }
   await page.click('[data-size="6"]');
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth && getComputedStyle(el,'::before').content!=='none'));
-  await panel.hover();
+  await page.locator('#profile-1').hover();
   await page.locator('#agentDetails').waitFor();
   assert.match(await page.innerText('#agentDetails'),/Генерирует · Осталось 23% пятичасового лимита/);
   await page.mouse.move(7,5);

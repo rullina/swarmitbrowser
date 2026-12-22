@@ -29,6 +29,9 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
   const bookmark = page.locator('.agent-bookmark[data-bookmark="0"]');
   const panel = page.locator('article[data-id="0"]');
   const panelName = panel.locator('.name');
+  const openPanel = ()=>panel.locator('.panel-toggle').click();
+  const viewportBounds = async ()=>(await last('layout')).views.map(({id,left,top,width,height})=>
+    ({id,left,top,width,height}));
   const state = panel.locator('.panel-state');
   const tooltip = page.getByRole('tooltip');
   const downloads = page.locator('#downloadButton');
@@ -60,7 +63,7 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
     await search.press('Escape');
     await search.press('Escape');
 
-    const grid = (await last('layout')).views;
+    const grid = await viewportBounds();
     assert.equal(grid.length,6);
     assert.ok(await railButton.locator('.agent-name').evaluate(el=>el.scrollWidth>el.clientWidth));
     assert.equal(await railButton.getAttribute('aria-label'),names[0]+' · Готово ×12');
@@ -72,7 +75,8 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
     else assert.match(await tooltip.innerText(),/5 часов\s+0%/);
     await screenshot('profile-details');
 
-    await state.hover();
+    await openPanel();
+    await panelName.hover();
     await page.waitForFunction(()=>document.querySelector('article[data-id="0"] .name').hasAttribute('aria-describedby'));
     assert.equal(await tooltip.count(),1);
     assert.equal(await railButton.getAttribute('aria-describedby'),null);
@@ -86,12 +90,12 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
     assert.equal(await panelName.getAttribute('aria-describedby'),'agentDetails');
     assert.equal(await panelName.getAttribute('aria-label'),names[0]+' · Переименовать профиль');
     assert.equal(await page.locator('article[data-id="1"] .name').textContent(),names[1]);
-    assert.deepEqual((await last('layout')).views,grid);
+    assert.deepEqual(await viewportBounds(),grid);
     assert.equal(await bookmark.getAttribute('aria-pressed'),'true');
     await screenshot('long-panel-name');
     await page.keyboard.press('Escape');
     await tooltip.waitFor({state:'hidden'});
-    assert.deepEqual((await last('layout')).views,grid);
+    assert.deepEqual(await viewportBounds(),grid);
 
     await page.click('#boardKeys');
     await page.getByRole('button',{name:'Atlas Live',exact:true}).click();
@@ -107,7 +111,10 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
   }
 
   await page.setViewportSize({width:980,height:720});
-  assert.ok(await state.evaluate(el=>el.scrollWidth>el.clientWidth));
+  assert.equal(await state.textContent(),'Готово ×12');
+  const badgeName = panel.locator('.badge-name');
+  assert.ok(await badgeName.evaluate(el=>el.scrollWidth>el.clientWidth));
+  await openPanel();
   await panel.locator('.handle').focus();
   await page.keyboard.press('Tab');
   assert.equal(await panelName.getAttribute('aria-describedby'),'agentDetails');

@@ -700,7 +700,10 @@ function createCard(id) {
   toggle.setAttribute('aria-controls',tools.id);
   let leaveTimer;
   toggle.onpointerenter = event=>{
-    if (event.pointerType==='mouse' && !event.buttons) setPanelTools(card,true);
+    if (event.pointerType!=='mouse' || event.buttons) return;
+    // A tile can move under a stationary pointer during keyboard reordering.
+    if (openTools?.querySelector('.panel-chrome').matches(':focus-within')) return;
+    setPanelTools(card,true);
   };
   chrome.onpointerenter = ()=>clearTimeout(leaveTimer);
   chrome.onpointerleave = ()=>{
@@ -976,20 +979,7 @@ function render() {
   for (const b of document.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed',+b.dataset.size===count);
   const nodes = visible.map(id=>cards.get(id)||createCard(id));
   if (openTools && !nodes.includes(openTools)) setPanelTools(openTools,false);
-  if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) {
-    const focusedCard = document.activeElement?.closest('article');
-    const focusedIndex = nodes.indexOf(focusedCard);
-    if (focusedIndex<0) {
-      main.replaceChildren(...nodes);
-    } else {
-      // Moving the focused card would blur the handle and close the panel tools.
-      for (const card of [...main.children]) {
-        if (!nodes.includes(card)) card.remove();
-      }
-      focusedCard.before(...nodes.slice(0,focusedIndex));
-      focusedCard.after(...nodes.slice(focusedIndex+1));
-    }
-  }
+  if (main.children.length!==nodes.length || nodes.some((n,i)=>main.children[i]!==n)) main.replaceChildren(...nodes);
   // @full-only
   for (const card of cards.values()) if (!card.isConnected) card.querySelector('.pick').checked=false;
   // @end-full

@@ -572,17 +572,26 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(self.get(uid)["chat_status"]["state"],"done")
         report(5,"done")
         self.assertEqual(self.get(uid)["chat_status"]["unread"],2)
+        report(5,"done")  # heartbeat
         report(3,"closed")
         self.assertEqual(self.get(uid)["chat_status"]["unread"],1)
         report(5,"idle")
         self.assertEqual(self.get(uid)["chat_status"]["unread"],0)
+        roster = self.manager.browser_request({"action": "roster"})["profiles"][0]
+        self.assertEqual((roster["unread"], roster["answers"]), (0, 2))
         with patch("chat_state.time.time",return_value=1):
             report(5,"done")
         self.assertEqual(self.get(uid)["chat_status"]["state"],"done")
         self.sim.running.clear()
         self.assertEqual(self.get(uid)["chat_status"]["state"],"idle")
+        report(5,"done")  # a heartbeat after the status expired
+        self.assertEqual(self.manager.browser_request({"action": "roster"})["profiles"][0]["answers"], 3)
         self.do(dict(action="usage_off",id=uid))
         self.assertIsNone(self.get(uid)["chat_status"])
+        for state in ("generating", "done", "done", "idle"):
+            self.manager.browser_request({"action": "web_limits", "profile_id": uid,
+                                          "activity": state, "sample": {"status": "unavailable"}})
+        self.assertEqual(self.manager.browser_request({"action": "roster"})["profiles"][0]["answers"], 4)
 
     def test_template_login_extension_and_account_code(self):
         self.manager.browsers["Chromium"] = "fixture-browser"

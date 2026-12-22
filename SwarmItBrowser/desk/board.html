@@ -176,8 +176,11 @@
     <span><input id="safeRight" type="number" min="0" max="320" step="1" inputmode="numeric"> пикс.</span>
   </label>
   <!-- @full-only -->
+  <label class="safe-setting" for="answerSound">Звук, когда ответ готов
+    <input id="answerSound" class="sound-toggle" type="checkbox" checked>
+  </label>
   <label class="safe-setting" for="quotaSound">Звук при остатке меньше 25% пятичасового лимита
-    <input id="quotaSound" type="checkbox" checked>
+    <input id="quotaSound" class="sound-toggle" type="checkbox" checked>
   </label>
   <!-- @end-full -->
   <p id="keyFeedback" role="status">Выберите действие и нажмите нужную клавишу или сочетание.</p>

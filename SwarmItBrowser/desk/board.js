@@ -24,7 +24,9 @@ const icons = {
   key:'M13 11a5 5 0 1 0-1-2L3 18v3h4v-3h3v-3z', copy:'M9 9h11v12H9zM15 6V3H4v12h2',
   outside:'M14 3h7v7M21 3L10 14M10 5H4v15h15v-6',
   detach:'M8 8h12v12H8zM8 16H4V4h12v4M8 12h12',
-  menu:'M5 7h14M5 12h14M5 17h14'
+  menu:'M5 7h14M5 12h14M5 17h14',
+  check:'m5 12 4 4L19 6', alert:'M12 5v8m0 5h.01',
+  progress:'M12 4a8 8 0 1 1-8 8', idle:'M12 12h.01', dots:'M5 12h.01m7 0h.01m7 0h.01'
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -39,6 +41,8 @@ function decorate(root) {
 decorate(document);
 const labels = {generating:'Генерирует',done:'Готово',limit:'Лимит',idle:'Свободен',login:'Нужен вход',
   browser:'Браузер',open:'Открыт',loading:'Загрузка',waiting:'Не открыт',error:'Ошибка загрузки'};
+const activityIcons = {generating:'progress',done:'check',limit:'alert',idle:'idle',login:'key',
+  browser:'outside',open:'single',loading:'dots',waiting:'minus',error:'alert'};
 let order = [], active, dragged, columns, timer, lastLayout, expanded = false;
 let bookmarks = new Set(), safeRight = 144;
 let size = innerWidth >= 1800 ? 6 : 4;
@@ -293,13 +297,16 @@ function activityLabel(state,p,details=false) {
 const fiveHourWindow = 5 * 60 * 60;
 const lowQuotaThreshold = 25;
 const handoffAlerts = new Map();
-const quotaSound = $('#quotaSound'), handoffAlert = $('#handoffAlert');
+const answerSound = $('#answerSound'), quotaSound = $('#quotaSound'), handoffAlert = $('#handoffAlert');
 let handoffId, handoffExpiry;
-try { quotaSound.checked = localStorage.getItem('board.quotaSound')!=='off'; } catch {}
-quotaSound.onchange = ()=>{
-  try { localStorage.setItem('board.quotaSound',quotaSound.checked?'on':'off'); }
-  catch { notice('Не удалось сохранить настройку звука'); }
-};
+for (const toggle of [answerSound,quotaSound]) {
+  const key = 'board.'+toggle.id;
+  try { toggle.checked = localStorage.getItem(key)!=='off'; } catch {}
+  toggle.onchange = ()=>{
+    try { localStorage.setItem(key,toggle.checked?'on':'off'); }
+    catch { notice('Не удалось сохранить настройку звука'); }
+  };
+}
 function checkHandoffs() {
   const now = Date.now();
   let expires = Infinity, chime = false;
@@ -456,7 +463,7 @@ function createAgent(id) {
   bookmark.onclick = ()=>toggleBookmark(id);
   separate.onclick = ()=>send({type:'detach',id});
   bindAgentDetails(id,button);
-  return {slot,button,bookmark,separate,face,img:face.querySelector('img'),
+  return {slot,button,bookmark,separate,face,img:face.querySelector('img'),badge:face.querySelector('.agent-dot'),
     name:button.querySelector('.agent-name'),status:button.querySelector('.agent-status'),
     meters:button.querySelectorAll('.agent-meter')};
 }
@@ -471,7 +478,10 @@ function updateAgent(id) {
   item.face.firstElementChild.textContent = p.name.trim().slice(0,1).toUpperCase();
   if (p.photo && item.img.getAttribute('src')!==p.photo) item.img.src = p.photo;
   item.img.hidden = !p.photo;
-  item.button.dataset.activity = state;
+  if (item.button.dataset.activity!==state) {
+    item.button.dataset.activity = state;
+    item.badge.replaceChildren(icon(activityIcons[state]));
+  }
   // @full-only
   item.button.classList.toggle('low-quota',handoffAlerts.get(id)?.left!=null);
   // @end-full
@@ -1455,6 +1465,10 @@ bridge.addEventListener('message',({data})=>{
   const snapshot = JSON.stringify(data.profiles);
   if (snapshot===previousRoster) return;
   previousRoster = snapshot;
+  // @full-only
+  if (answerSound.checked && data.profiles.some(p=>p.answers>roster.get(p.id)?.answers))
+    send({type:'answerChime'});
+  // @end-full
   roster.clear();
   for (const p of data.profiles) roster.set(p.id,p);
   for (const id of cards.keys()) if (!roster.has(id)) {

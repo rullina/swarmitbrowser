@@ -379,13 +379,18 @@ namespace SwarmIt {
         }
 
         static async Task CheckActivity(BrowserWindow window,DeskTab tab) {
-            var wave=QuotaChime.Wave();
-            if(Encoding.ASCII.GetString(wave,0,4)!="RIFF"||Encoding.ASCII.GetString(wave,8,4)!="WAVE"||
-                BitConverter.ToInt32(wave,40)!=wave.Length-44||!wave.Skip(44).Any(b=>b!=0))
-                throw new Exception("Invalid or empty notification sound.");
-            int chimes=0;
+            var quota=BoardChime.Quota.Wave();
+            var answer=BoardChime.Answer.Wave();
+            foreach(var wave in new[]{quota,answer})
+                if(Encoding.ASCII.GetString(wave,0,4)!="RIFF"||Encoding.ASCII.GetString(wave,8,4)!="WAVE"||
+                    BitConverter.ToInt32(wave,40)!=wave.Length-44||!wave.Skip(44).Any(b=>b!=0))
+                    throw new Exception("Invalid or empty notification sound.");
+            if(quota.SequenceEqual(answer))throw new Exception("Notifications use the same sound.");
+            int chimes=0,answers=0;
             window.Shell.CoreWebView2.WebMessageReceived+=(sender,e)=>{
-                if(Desk.Decode<BoardCommand>(e.WebMessageAsJson).type=="quotaChime")chimes++;
+                var type=Desk.Decode<BoardCommand>(e.WebMessageAsJson).type;
+                if(type=="quotaChime")chimes++;
+                if(type=="answerChime")answers++;
             };
             var view=tab.Main.View;
             await view.ExecuteScriptAsync(
@@ -412,6 +417,7 @@ namespace SwarmIt {
             await WaitFor(()=>tab.Signal=="done"&&!tab.Checking,"WebView2 did not confirm a final reply.");
             if(tab.Quiet<2)throw new Exception("WebView2 missed the confirmation poll.");
             await WaitForShell(window,"document.querySelector('#handoffAlert').hidden");
+            await WaitFor(()=>answers==1,"Missing answer notification.");
             if(chimes!=2)throw new Exception("Repeated sound for a single request.");
             Console.WriteLine("PASS: one low-quota chime per active request and automatic dismissal");
             Console.WriteLine("PASS: collapsed rail and confirmed reply on a local WebView2 page");

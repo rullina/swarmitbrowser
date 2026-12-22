@@ -1040,6 +1040,10 @@ class Profiles:
                 limits = monitor.snapshots(c)
                 # @end-full
             running = {r["id"] for r in rows if self.alive(r["pid"])}
+            # @full-only
+            answers = self.chats.answer_counts()
+            board_answers = self.board_chats.answer_counts()
+            # @end-full
             status = self.chat_snapshot(running)
             profiles = []
             for row in rows:
@@ -1050,6 +1054,7 @@ class Profiles:
                 item["state"] = chat.get("state")
                 item["unread"] = chat.get("unread", 0)
                 # @full-only
+                item["answers"] = answers.get(row["id"], 0) + board_answers.get(row["id"], 0)
                 item["limits"] = self.limits(limits, item, readings.get(row["id"], {}))
                 # @end-full
                 profiles.append(item)

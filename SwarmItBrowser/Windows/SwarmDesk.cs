@@ -231,16 +231,27 @@ class Room:Form {
 
 #if !BROWSER_ONLY
 // Native playback also works when the board hasn't received a user gesture.
-static class QuotaChime {
-    static int playing;
-    static double Tone(double t,double hz){
+sealed class BoardChime {
+    static readonly object Audio = new object();
+    internal static readonly BoardChime Quota = new BoardChime(false), Answer = new BoardChime(true);
+    readonly bool answer;
+    int queued;
+    BoardChime(bool answer){this.answer=answer;}
+    static double QuotaTone(double t,double hz){
         if(t<=0)return 0;
         var phase=2*Math.PI*hz*t;
         var envelope=(1-Math.Exp(-t*180))*Math.Exp(-t*6.8);
         return envelope*(Math.Sin(phase)+0.13*Math.Sin(phase*2.01)*Math.Exp(-t*12));
     }
-    internal static byte[] Wave(){
-        const int rate=24000, count=rate*9/10;
+    static double AnswerTone(double t,double hz){
+        if(t<=0)return 0;
+        var phase=2*Math.PI*hz*t;
+        var envelope=(1-Math.Exp(-t*260))*Math.Exp(-t*14);
+        return envelope*(Math.Sin(phase)+Math.Exp(-t*32)*(0.28*Math.Sin(phase*2)+0.10*Math.Sin(phase*3.97)));
+    }
+    internal byte[] Wave(){
+        const int rate=24000;
+        int count=answer?rate*52/100:rate*9/10;
         using(var stream=new MemoryStream(44+count*2))
         using(var writer=new BinaryWriter(stream)){
             // RIFF PCM, 16-bit mono. Fade both notes to zero at the end.
@@ -258,19 +269,24 @@ static class QuotaChime {
             writer.Write(count*2);
             for(int i=0;i<count;i++){
                 double t=(double)i/rate, fade=Math.Min(1,(count-1-i)/(rate*0.06));
-                writer.Write((short)(11500*fade*(Tone(t,659.25)+0.85*Tone(t-0.15,987.77))));
+                double tone=answer
+                    ? 6500*(AnswerTone(t,698.46)+0.8*AnswerTone(t-0.08,1046.50)+AnswerTone(t-0.19,880.00))
+                    : 11500*(QuotaTone(t,659.25)+0.85*QuotaTone(t-0.15,987.77));
+                writer.Write((short)(fade*tone));
             }
             return stream.ToArray();
         }
     }
-    internal static void Play(){
-        if(System.Threading.Interlocked.Exchange(ref playing,1)!=0)return;
+    internal void Play(){
+        if(System.Threading.Interlocked.Exchange(ref queued,1)!=0)return;
         Task.Run(()=>{
             try{
+                // SoundPlayer shares one audio channel. Let a second kind of chime finish too.
+                lock(Audio)
                 using(var stream=new MemoryStream(Wave()))
                 using(var player=new System.Media.SoundPlayer(stream))player.PlaySync();
-            }catch(Exception ex){Console.Error.WriteLine("Quota chime: "+ex.GetType().Name);}
-            finally{System.Threading.Interlocked.Exchange(ref playing,0);}
+            }catch(Exception ex){Console.Error.WriteLine("Board chime: "+ex.GetType().Name);}
+            finally{System.Threading.Interlocked.Exchange(ref queued,0);}
         });
     }
 }
@@ -292,6 +308,7 @@ public class DeskProfile {
     public int revision, unread;
 #if !BROWSER_ONLY
     public DeskLimits limits;
+    public int answers;
 #endif
 }
 public class DeskCredential {
@@ -727,8 +744,8 @@ class BrowserWindow:Form {
             return;
         }
 #if !BROWSER_ONLY
-        if(command.type=="quotaChime"){
-            QuotaChime.Play();
+        if(command.type=="quotaChime"||command.type=="answerChime"){
+            (command.type=="answerChime"?BoardChime.Answer:BoardChime.Quota).Play();
             return;
         }
         if(command.type=="agentMode"){
@@ -1076,7 +1093,7 @@ class BrowserWindow:Form {
                 roster.Add(new{profile.id,profile.name,profile.character,profile.revision,running=profile.running||tab.Floating!=null,
                     profile.state,profile.unread,lifecycle=tab.Lifecycle,photo=tab.Photo
 #if !BROWSER_ONLY
-                    ,profile.limits,generation=tab.Generating&&!profile.running&&
+                    ,profile.limits,profile.answers,generation=tab.Generating&&!profile.running&&
                         tab.Main!=null&&tab.Main.Ready?tab.Generation:0
 #endif
                 });

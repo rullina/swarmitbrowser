@@ -227,12 +227,18 @@
 <template id="panel">
   <article>
     <div class="view"></div>
-    <div class="profile-badge" aria-hidden="true">
+    <div class="profile-badge">
       <img alt="">
       <div class="identity">
         <span class="badge-name"></span>
         <span class="panel-state" hidden></span>
       </div>
+      <!-- @full-only -->
+      <span class="panel-quota" role="img">
+        <span class="quota-battery" aria-hidden="true"></span>
+        <span aria-hidden="true"></span>
+      </span>
+      <!-- @end-full -->
     </div>
     <div class="panel-chrome">
       <button class="panel-toggle" data-icon="menu" title="Управление страницей" aria-label="Управление страницей" aria-expanded="false"></button>

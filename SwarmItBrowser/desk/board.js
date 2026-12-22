@@ -290,6 +290,8 @@ function activityLabel(state,p,details=false) {
   return labels[state];
 }
 // @full-only
+const fiveHourWindow = 5 * 60 * 60;
+const lowQuotaThreshold = 25;
 const handoffAlerts = new Map();
 const quotaSound = $('#quotaSound'), handoffAlert = $('#handoffAlert');
 let handoffId, handoffExpiry;
@@ -311,7 +313,7 @@ function checkHandoffs() {
     const limits = p.limits, short = quotaWindow(p,'short');
     if (p.state!=='generating' || !p.generation || limits?.source!=='webview' ||
         limits.status!=='current' || !limits.connected || !limits.reliable || !(limits.staleAt*1000>now) ||
-        short?.durationSeconds!==18000 || short.remaining>=25) continue;
+        short?.durationSeconds!==fiveHourWindow || short.remaining>=lowQuotaThreshold) continue;
     if (!handoffAlerts.has(p.id)) {
       handoffAlerts.set(p.id,{generation:p.generation,dismissed:false});
       chime = true;
@@ -452,7 +454,7 @@ function createAgent(id) {
   button.ondblclick = ()=>{if (!roster.get(id).running) expand(id);};
   draggable(button,id);
   bookmark.onclick = ()=>toggleBookmark(id);
-  separate.onclick = ()=>external(roster.get(id));
+  separate.onclick = ()=>send({type:'detach',id});
   bindAgentDetails(id,button);
   return {slot,button,bookmark,separate,face,img:face.querySelector('img'),
     name:button.querySelector('.agent-name'),status:button.querySelector('.agent-status'),
@@ -475,7 +477,7 @@ function updateAgent(id) {
   // @end-full
   item.button.dataset.quota = quotaState(p);
   item.separate.hidden = !!p.running;
-  item.separate.title = 'Открыть отдельный браузер';
+  item.separate.title = 'Открыть в отдельном окне с тем же сеансом';
   item.separate.setAttribute('aria-label',item.separate.title+' · '+p.name);
   setBookmark(item.bookmark,id);
   quotaWindows.forEach(([key],i)=>{
@@ -834,18 +836,41 @@ function verificationHelp(path) {
     return '2FA · проверьте способ на странице. Для Authenticator app откройте приложение.';
   return '';
 }
+// @full-only
+function updatePanelQuota(card,p) {
+  const indicator = card.querySelector('.panel-quota');
+  const short = quotaWindow(p,'short');
+  const hasFiveHours = short?.durationSeconds===fiveHourWindow;
+  const stale = quotaState(p)==='stale' || p.limits?.status==='cached';
+  let label = 'Пятичасовой лимит: нет данных';
+  let value = '—', level = 'unknown', fill = 0;
+  if (hasFiveHours && stale) label = 'Пятичасовой лимит: данные устарели';
+  if (hasFiveHours && !stale) {
+    fill = short.remaining;
+    value = fill>0 && fill<1 ? '<1%' : Math.floor(fill)+'%';
+    level = fill===0 ? 'empty' : fill<lowQuotaThreshold ? 'low' : 'ready';
+    label = 'Пятичасовой лимит: осталось '+fill.toLocaleString('ru-RU')+'%';
+  }
+  indicator.dataset.level = level;
+  indicator.style.setProperty('--remaining',fill+'%');
+  indicator.lastElementChild.textContent = value;
+  indicator.setAttribute('aria-label',label);
+  indicator.title = label;
+}
+// @end-full
 function updatePanelState(card,p) {
   const signal = card.querySelector('.panel-state');
   signal.hidden = !p.state || !Object.hasOwn(labels,p.state);
   const identity = card.querySelector('.identity');
   identity.dataset.activity = signal.hidden ? '' : p.state;
   // @full-only
+  updatePanelQuota(card,p);
   const left = handoffAlerts.get(p.id)?.left;
   identity.classList.toggle('low-quota',left!=null);
   if (left!=null) {
     const label = document.createElement('span');
-    label.textContent = ' · '+labels.generating;
-    signal.replaceChildren(left+'%',label);
+    label.textContent = labels.generating;
+    signal.replaceChildren(label);
     return;
   }
   // @end-full
@@ -1394,10 +1419,13 @@ bridge.addEventListener('message',({data})=>{
     return;
   }
   if (data.type==='notice') return notice(data.text);
-  if (data.type==='reattach') {
+  if (data.type==='floating' && roster.has(data.id)) {
+    // Apply the move immediately, even if a manager poll is still in flight.
+    roster.get(data.id).running = data.running;
+    previousRoster = null;
     lastLayout = null;
-    if (rows.includes(data.id)) select(data.id);
-    layout();
+    if (data.running) render();
+    else select(data.id);
     return;
   }
   if (data.type==='downloads') return showDownloads(data);

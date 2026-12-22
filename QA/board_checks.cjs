@@ -333,9 +333,11 @@ async function run(browser) {
   await require('./board_sidebar_checks.cjs')(page,profiles,send,last,output,multi);
   const at = Math.floor(Date.now()/1000);
   const measured=profiles.map(p=>p.id==='0' ? {...p,limits:{updatedAt:at,
-    short:{label:'5 часов',remaining:0,resetAt:at+9960},week:{label:'Неделя',remaining:64}}} :
+    short:{label:'5 часов',durationSeconds:18000,remaining:0,resetAt:at+9960},week:{label:'Неделя',remaining:64}}} :
     p.id==='1' ? {...p,limits:{updatedAt:at-60,staleAt:at-1,week:{remaining:17}}} :
-    p.id==='2' ? {...p,limits:{message:'Откройте ChatGPT для замера лимитов'}} : p);
+    p.id==='2' ? {...p,limits:{message:'Откройте ChatGPT для замера лимитов'}} :
+    ['3','4','5'].includes(p.id) ? {...p,limits:{updatedAt:at,
+      short:{durationSeconds:18000,remaining:{3:67,4:12,5:100}[p.id]}}} : p);
   const multiProfiles=profiles.map(p=>p.id==='0'?{...p,state:'done',unread:12}:p);
   await send({type:'roster',profiles:multi?multiProfiles:measured});
   await agent('0').hover();
@@ -456,6 +458,7 @@ async function run(browser) {
   await send({...chatPage,epoch:9});
   assert.ok(await credentials.isHidden());
   await page.keyboard.press('Escape');
+  if (!multi) await send({type:'roster',profiles:measured});
   for (const [width,height] of [[2560,1440],[2048,1152],[1706,960],[1920,1080],[1536,864],[1280,720]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -478,9 +481,19 @@ async function run(browser) {
     for (const selector of ['.profile-badge img','.panel-toggle svg']) {
       assert.equal(await page.locator(selector+':visible').count(),6,selector+' missing at '+width);
     }
+    if (!multi) {
+      assert.equal(await page.locator('.profile-badge .panel-quota:visible').count(),6);
+      assert.ok(await page.locator('.profile-badge').evaluateAll(badges=>badges.every(badge=>{
+        const quota = badge.querySelector('.panel-quota').getBoundingClientRect();
+        return quota.left>=badge.querySelector('.identity').getBoundingClientRect().right &&
+          quota.right<=badge.closest('article').querySelector('.panel-toggle').getBoundingClientRect().left;
+      })));
+    }
     if(width===1920)await page.screenshot({path:path.join(output,multi ? 'board-multi.png' : 'board.png')});
+    if(!multi && width===1280)await page.screenshot({path:path.join(output,'board-1280.png')});
   }
   if (!multi) {
+    await send({type:'roster',profiles});
     // At 150% scaling, all six selected panels and a full queue must still be usable.
     await page.locator('.pick').evaluateAll(items=>items.forEach(item=>item.click()));
     await page.click('#prepare');
@@ -531,13 +544,16 @@ async function run(browser) {
   assert.deepEqual((await last('layout')).views.slice(0,2).map(v=>v.id),['2','0']);
   await page.keyboard.press('Alt+ArrowLeft');
   await send({type:'roster',profiles});
-  await openPanel(first);
-  await first.locator('.login-toggle').click();
-  await page.locator('[data-action=login]').first().click();
+  const loginPanel = page.locator('article[data-id="0"]');
+  await openPanel(loginPanel);
+  const accountToggle = loginPanel.locator('.login-toggle');
+  if (await accountToggle.getAttribute('aria-expanded')==='false') await accountToggle.click();
+  await loginPanel.locator('[data-action=login]').click();
   assert.equal((await last('login')).account,100);
-  await openPanel(page.locator('article[data-id="2"]'));
-  await page.locator('article[data-id="2"] .login-toggle').click();
-  await page.locator('[data-action=add]').nth(2).click();
+  const addPanel = page.locator('article[data-id="2"]');
+  await openPanel(addPanel);
+  await addPanel.locator('.login-toggle').click();
+  await addPanel.locator('[data-action=add]').click();
   assert.equal((await last('add')).id,'2');
   await openPanel(page.locator('article').nth(1));
   await page.locator('.expand').nth(1).click();
@@ -549,7 +565,7 @@ async function run(browser) {
   assert.equal((await last('layout')).views[3].id,'0');
   if (!await page.isVisible('#filter')) await page.click('#sidebar');
   await page.locator('.agent-slot .separate').first().click();
-  assert.equal((await last('external')).id,'3');
+  assert.deepEqual(await last('detach'),{type:'detach',id:'3'});
   const {height} = page.viewportSize();
   await page.mouse.move(300,height-1);
   await page.locator('.chip').last().click();
@@ -621,7 +637,9 @@ async function run(browser) {
     await send({type:'jobs',jobs:[{id:'one',state:'done',task:'first',result:'ok'}]});
     assert.equal(await page.innerText('#jobs p'),'ok');
     await page.click('#closeQueue');
-    await page.locator('[data-action=summary]').first().click();
+    const summaryPanel = page.locator('article[data-id="2"]');
+    await openPanel(summaryPanel);
+    await summaryPanel.locator('[data-action=summary]').click();
     const single = await last('summary');
     assert.deepEqual(single.selection,[{id:'2',epoch:7}]);
     await send({type:'summary',request:single.request,sources:[sources[0]]});

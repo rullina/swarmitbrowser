@@ -542,7 +542,9 @@ async function run(browser) {
   await openPanel(first);
   await first.locator('.handle').press('Alt+ArrowRight');
   assert.deepEqual((await last('layout')).views.slice(0,2).map(v=>v.id),['2','0']);
+  await page.waitForFunction(()=>document.activeElement.matches('article[data-id="0"] .handle'));
   await page.keyboard.press('Alt+ArrowLeft');
+  assert.deepEqual((await last('layout')).views.slice(0,2).map(v=>v.id),['0','2']);
   await send({type:'roster',profiles});
   const loginPanel = page.locator('article[data-id="0"]');
   await openPanel(loginPanel);

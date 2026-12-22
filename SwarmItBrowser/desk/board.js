@@ -669,7 +669,15 @@ function draggable(node,id,handle=node) {
     event.preventDefault();
     const items = handle===node ? order : rows;
     move(id,items[items.indexOf(id)+offset]);
-    cards.get(id)?.querySelector('.handle').focus();
+    if (handle===node) {
+      cards.get(id)?.querySelector('.handle').focus();
+    } else {
+      requestAnimationFrame(()=>{
+        if (!node.isConnected) return;
+        setPanelTools(node,true);
+        handle.focus();
+      });
+    }
   };
 }
 function setPanelTools(card, visible) {

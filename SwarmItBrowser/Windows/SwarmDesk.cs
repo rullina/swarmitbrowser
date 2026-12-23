@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Net;
 using System.Text;
 using System.Collections.Generic;
@@ -569,6 +570,11 @@ class BrowserWindow:Form {
     static extern bool ReleaseCapture();
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern IntPtr SendMessage(IntPtr handle,int message,IntPtr wParam,IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MinMaxInfo {
+        public Point Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize;
+    }
     protected override CreateParams CreateParams {
         get {
             const int caption=0x00C00000;
@@ -605,6 +611,17 @@ class BrowserWindow:Form {
             return;
         }
         base.WndProc(ref message);
+
+        const int getMinMaxInfo=0x0024;
+        if(message.Msg==getMinMaxInfo){
+            // The custom caption can make Windows treat the maximized board as fullscreen.
+            var screen=Screen.FromHandle(message.HWnd);
+            var area=screen.WorkingArea;
+            var limits=Marshal.PtrToStructure<MinMaxInfo>(message.LParam);
+            limits.MaxPosition=new Point(area.Left-screen.Bounds.Left,area.Top-screen.Bounds.Top);
+            limits.MaxSize=new Point(area.Width,area.Height);
+            Marshal.StructureToPtr(limits,message.LParam,false);
+        }
     }
 
     public BrowserWindow(DeskBroker broker,string sessionRoot,string parsePath){
@@ -1537,7 +1554,7 @@ static class Desk {
     public static readonly string UI=Path.Combine(AppDir,"desk");
 #if !BROWSER_ONLY
     public const string ShellUrl="https://swarmit.example/desk.html";
-    const string AtlasUrl="https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first";
+    const string AtlasUrl="https://rullina.github.io/kvartal01/#atlas";
     static string FileName=Path.Combine(Root,"seats.json");
 #endif
     static JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8000000,RecursionLimit=20};

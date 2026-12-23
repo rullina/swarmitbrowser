@@ -13,6 +13,13 @@ namespace SwarmIt {
         [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="GetWindowLongW")]
         static extern int GetWindowLong(IntPtr handle,int index);
 
+        static void CheckMaximizedWorkArea(BrowserWindow window) {
+            var area=Screen.FromHandle(window.Handle).WorkingArea;
+            if(window.WindowState!=FormWindowState.Maximized || window.Bounds!=area)
+                throw new Exception("The maximized board must fit the monitor work area. Window: "+
+                    window.Bounds+"; work area: "+area+".");
+        }
+
         static async Task WaitFor(Func<bool> condition, string failure) {
             var deadline = DateTime.UtcNow.AddSeconds(20);
             while (!condition()) {
@@ -184,10 +191,12 @@ namespace SwarmIt {
                     var style=GetWindowLong(window.Handle,windowStyle);
                     if ((style&caption)!=0 || (style&sizingFrame)==0)
                         throw new Exception("The board must keep its resize frame without a Windows caption.");
+                    CheckMaximizedWorkArea(window);
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-window=maximize]').click()");
                     await WaitFor(() => window.WindowState==FormWindowState.Normal, "The board did not restore.");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-window=maximize]').click()");
                     await WaitFor(() => window.WindowState==FormWindowState.Maximized, "The board did not maximize.");
+                    CheckMaximizedWorkArea(window);
                     await firstView.ExecuteScriptAsync("document.body.style.minHeight='2600px';window.scrollTo(0,480)");
                     var scroll = await firstView.ExecuteScriptAsync("window.scrollY");
                     if (scroll=="0") throw new Exception("The resize test page did not scroll.");

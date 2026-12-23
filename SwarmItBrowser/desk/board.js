@@ -1079,7 +1079,7 @@ document.addEventListener('keydown',e=>{
   // @end-full
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
 });
-const atlasUrl = 'https://rullina.github.io/kvartal01/#development?worldId=kvartal01';
+const atlasUrl = 'https://rullina.github.io/kvartal01/#atlas';
 const atlasDrawer = $('#atlasDrawer'), atlasTab = $('#atlasTab');
 const atlasGrip = $('#atlasGrip'), keyDialog = $('#keyDialog');
 const atlasStatus = $('#atlasStatus'), atlasView = $('#atlasView');

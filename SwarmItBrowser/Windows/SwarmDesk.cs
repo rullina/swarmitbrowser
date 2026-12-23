@@ -1554,7 +1554,7 @@ static class Desk {
     public static readonly string UI=Path.Combine(AppDir,"desk");
 #if !BROWSER_ONLY
     public const string ShellUrl="https://swarmit.example/desk.html";
-    const string AtlasUrl="https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first";
+    const string AtlasUrl="https://rullina.github.io/kvartal01/#atlas";
     static string FileName=Path.Combine(Root,"seats.json");
 #endif
     static JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8000000,RecursionLimit=20};

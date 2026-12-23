@@ -245,7 +245,7 @@ async function run(browser) {
   assert.equal((await last('layout')).views.length,0);
   assert.ok(await page.isVisible('#atlasStatus'));
   const frame = page.locator('#atlasView iframe');
-  assert.equal(await frame.getAttribute('src'),'https://rullina.github.io/kvartal01/#development?worldId=kvartal01');
+  assert.equal(await frame.getAttribute('src'),'https://rullina.github.io/kvartal01/#atlas');
   assert.ok((await frame.boundingBox()).width>1880);
   releaseAtlas();
   await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();

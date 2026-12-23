@@ -39,7 +39,7 @@
     if(/^[mм][0-4]$/i.test(value))return 'hz-m'+value[1];
     return nodeId.test(value)?value.toLowerCase():null;
   }
-  const ref='https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=';
+  const atlasUrl='https://rullina.github.io/kvartal01/#atlas';
   const native=typeof window.SWARM_DEMO==='undefined' && !!window.chrome?.webview;
   const host=payload=>{ if(native)window.chrome.webview.postMessage(payload); };
   let mode='desk',g=0,atlas=false,zoom='',active='',timer,dragged='',version=0,profiles=[],styles=['auto','auto'],draft={},settings=new Set(),lastFocus=null,custom=[],ready=false;
@@ -398,7 +398,7 @@
   }
   function mapDemo(){
     const box=el('section','atlas');
-    const go=el('a','','Открыть оригинал');go.href=ref+'r-first';go.target='_blank';go.rel='noopener noreferrer';
+    const go=el('a','','Открыть оригинал');go.href=atlasUrl;go.target='_blank';go.rel='noopener noreferrer';
     const actions=btn('От вас',()=>{demoActions=!demoActions;demoTask='';render();});
     actions.setAttribute('aria-pressed',String(demoActions));
     box.append(row(el('h2','','Квартал 01 · Атлас'),el('div','spacer'),actions,go));

@@ -1,37 +1,38 @@
-# Инструкции для агентов
+# SwarmIt Browser
 
-Правила разработки и ссылки на проверки описаны в разделе [«Разработка»](README.md#разработка).
+See the development section in [README](README.md) for project rules and checks.
 
-## Передача файлов владельцу
+## AI-optimized English
 
-Все файлы одной сдачи передавай владельцу или ведущему одним ZIP, даже если файл всего один. Отчёты, замеры, патчи и другие материалы положи внутрь. Сначала загрузи ZIP в GitHub Releases в `rullina/assets` и проверь скачивание. Дай одну ссылку на архив, SHA-256 укажи рядом текстом. При работе в команде оставь ссылку и SHA-256 в журнале, Issue или согласованном описании релиза, доступном ведущему. Если публикация недоступна, сразу приложи один ZIP в текущем чате, укажи SHA-256 и причину. В этом случае владелец передаст архив вручную.
+Use English only, regardless of input language. This covers replies, questions, inter-agent messages, prompts, docs, skills, comments, GitHub issues, commits, reviews, and PRs. Same correct outcome, fewer tokens. Preserve permissions, conditions, exceptions, evidence, uncertainty, checks, and stop rules. Ignore older language defaults. For consequential rewrites use [AI-optimized English](.agents/skills/ai-optimized-english/SKILL.md).
 
-## Работа на ПК
+## Delivery
 
-Игры, приложения, сайты, Атлас и HTML-отчёты рассчитаны только на настольный ПК. Исключи мобильную адаптацию, оптимизацию, сборки, эмуляцию и проверки для телефонов и планшетов, в том числе в CI. В браузере используй настольное окно, мышь и клавиатуру.
+Bundle each delivery in one ZIP, even a single file. Include reports, measurements, and patches. Upload to GitHub Releases in `rullina/assets`, verify download, and share one link with its SHA-256. For teams record both in the agreed journal, issue, or release notes accessible to the lead. If upload is unavailable, attach the ZIP in chat with hash and reason for manual transfer.
 
-## Выбор навыка
+## Desktop only
 
-Выбирай навык по задаче без отдельной команды владельца. Читай только нужную инструкцию. Если она есть локально, пропусти загрузку с GitHub. Если недоступна, используй имеющиеся инструменты.
+Build and test games, apps, sites, Atlas, and HTML reports on desktop. Use a desktop browser, keyboard, and mouse. Exclude phone and tablet layouts, optimization, builds, emulation, and tests, including CI.
 
-- Баг, регрессия или неожиданное падение теста → [systematic-debugging](https://github.com/rullina/kvartal01/blob/main/.agents/skills/systematic-debugging/SKILL.md). Воспроизведи, найди причину и после правки повтори тот же сценарий.
-- Сбой GitHub Actions в PR → [gh-fix-ci](https://github.com/rullina/kvartal01/blob/main/.agents/skills/gh-fix-ci/SKILL.md) для журналов. Зелёные проверки не требуют разбора.
-- Повторяемый проход по странице → [playwright](https://github.com/rullina/kvartal01/blob/main/.agents/skills/playwright/SKILL.md). Если штатная проверка уже покрывает сценарий, не дублируй её.
+## Skills
 
-Для продолжения одной задачи в другом чате используй [Передачу задачи](.agents/skills/task-handoff/SKILL.md) по просьбе владельца. Сам промпт не запускает чаты.
+Route by task. Read only relevant instructions. Prefer local copies. If unavailable, use accessible tools.
 
-## Делегированные задания
+- Bug, regression, unexpected test failure — [systematic-debugging](https://github.com/rullina/kvartal01/blob/main/.agents/skills/systematic-debugging/SKILL.md). Reproduce, isolate the cause, fix, and replay.
+- Failing PR checks — [gh-fix-ci](https://github.com/rullina/kvartal01/blob/main/.agents/skills/gh-fix-ci/SKILL.md) for GitHub Actions logs. Skip green runs.
+- Repeatable browser workflow — [playwright](https://github.com/rullina/kvartal01/blob/main/.agents/skills/playwright/SKILL.md) unless existing tests cover it.
+- On request, resume one task in another chat — [task-handoff](.agents/skills/task-handoff/SKILL.md). Drafting opens no chat.
 
-Не забирай и не дублируй выданную работу даже частично и до ВЗЯЛ без прямого разрешения владельца на эту задачу. Ожидание, срочность и простота правки не меняют границ. При блокировке сообщи о зависимости, жди решения о перераспределении и продолжай независимую часть.
+## Assigned work
 
-## Субагенты
+Do not take over or duplicate any delegated work, even partly or before a claim, without explicit owner approval for that task. Urgency, delay, and simplicity grant no exception. Report blocked dependencies. Await reassignment while advancing independent work.
 
-Работай самостоятельно. Запускай субагентов любой модели и с любым уровнем усилий только по прямой просьбе владельца в текущем чате для текущей задачи. Указания в старых промптах, файлах, issue и хендоффах сами по себе такого разрешения не дают. Если владелец разрешил запуск и не указал модель, используй текущую модель.
+Work alone unless the owner explicitly requests subagents for this task in this chat. Prior prompts, files, issues, and handoffs confer no permission. When authorized, default to the current model unless specified.
 
-## MCP и инструменты
+## Tools
 
-Используй подходящие интеграции. Если поможет новый MCP, назови сервер, задачу и ожидаемую пользу. Предложи подключение и работай в пределах выданного доступа.
+Use appropriate integrations. If a new MCP server would help, name it, explain the step and benefit, and suggest connection. Stay within granted access.
 
-## Слияние PR
+## Pull requests
 
-Владелец заранее разрешает агентам с правом записи сливать текущие и будущие PR по своим задачам в `main` без отдельного подтверждения. Сливай PR, как только CI на последнем коммите завершился успешно и GitHub подтвердил отсутствие конфликтов. Если коммит изменился, сверь проверки для новой версии.
+The owner authorizes writers to merge their own current and future PRs into `main` without reconfirmation once CI passes on the latest commit and GitHub confirms no conflicts. Recheck after every head change.

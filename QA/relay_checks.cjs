@@ -117,6 +117,8 @@ async function run(browser) {
   await board.selectOption('#lead','0');
   await board.click('#relayPrompt');
   assert.match(await board.inputValue('#relayText'),/Серёга/);
+  assert.ok(await board.isVisible('#relayInsert'));
+  assert.match(await board.inputValue('#relayText'),/^Vodonos v1/);
   await board.selectOption('#relayPolicy','local');
   await board.fill('#relayText',packet.replace('"2"','"1"'));
   await board.click('#relayPlan');
@@ -157,7 +159,7 @@ async function run(browser) {
   assert.deepEqual(report.results.map(r=>[r.id,r.answer]),[['A','Ответ Папич'],['B','Ответ Тайлер']]);
   assert.equal((await sent('1')).length,1);
   assert.doesNotMatch((await sent('1'))[0],/Проверить поиск/);
-  assert.match((await sent('2'))[0],/Ты — Тайлер/);
+  assert.ok((await sent('2'))[0].startsWith('You are '+profiles[2].name+'. Sender: '+profiles[0].name+' (orchestrator). Task B.'));
   await board.waitForFunction(()=>document.querySelector('#relayStatus').innerText.includes('Черновик'));
   assert.deepEqual(await sent('0'),[]);
   assert.match(await chats.get('0').innerText('#prompt-textarea'),/Ответ Тайлер/);
@@ -225,10 +227,14 @@ async function run(browser) {
   await board.click('#relayPrompt');
   assert.match(await board.inputValue('#relayText'),/"stage":"draft"/);
   await board.check('#relayPublish');
+  await board.click('#relayPrompt');
+  assert.ok(await board.isVisible('#relayInsert'));
+  assert.match(await board.inputValue('#relayText'),/Return JSON only/);
   await board.fill('#relayRepo','example/project');
   await board.fill('#relayBranch','task/one');
   const proposed=JSON.stringify({...record,next:'local edit'});
   await board.fill('#relayText',proposed);
+  assert.ok(await board.isHidden('#relayInsert'));
   await board.click('#relayGithub');
   const previous=board.getByLabel('Текущая запись в GitHub');
   await previous.waitFor();

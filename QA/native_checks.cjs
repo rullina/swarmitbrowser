@@ -78,7 +78,7 @@ const fs=require('node:fs');
   await settled();
   assert.deepEqual((await last('layout')).views,initial.views);
   await p.click('[data-slot="3"] .copybar button');
-  assert.equal((await last('copy')).text,'Твоё имя — Персонаж 2.');
+  assert.equal((await last('copy')).text,'Your name is Персонаж 2.');
   await p.click('#all');await p.getByText('Кнопки копирования',{exact:true}).click();
   assert.equal((await last('cover')).hidden,true);await p.fill('.editcopies textarea','123456');
   await p.click('#body .primary');await settled();

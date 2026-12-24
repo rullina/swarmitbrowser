@@ -1,6 +1,6 @@
 /* Shared by the local shell and the Chrome side panel. Never reads the clipboard. */
 (() => {
-  const identity = 'Твоё имя — {имя}.';
+  const identity = 'Your name is {имя}.';
   function compact(values) {
     const list=Array.isArray(values)?values.filter(v=>typeof v==='string'&&v.trim()).slice(0,4).map(s=>s.trim().slice(0,1500)):[];
     return list.length?list:[identity];

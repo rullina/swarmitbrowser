@@ -166,7 +166,9 @@ class AddedFeatures(unittest.TestCase):
             with patch("proxy_book.connectivity", return_value=dict(
                     status="ok", ip="192.0.2.9", reason="", checked=1, ms=25)) as probe:
                 self.do(dict(self.entry(), action="proxy_test"))
-                probe.assert_called_once_with(route)
+                check_route = probe.call_args.args[0]
+                self.assertTrue(check_route.startswith("socks5://127.0.0.1:"))
+                self.assertNotEqual(check_route, route)
             self.do(dict(self.get(uid), action="launch"))
             self.assertIn("--proxy-server=" + route, self.sim.calls[-1])
             with self.assertRaises(Problem):
@@ -206,6 +208,9 @@ class AddedFeatures(unittest.TestCase):
             with patch('proxy_book.subprocess.run',return_value=subprocess.CompletedProcess([],code,stdout=body)) as run,patch('proxy_book.shutil.which',return_value='curl'):
                 self.assertEqual(proxy_book.connectivity("socks5://test.example:1080")['status'],status)
                 self.assertIn('socks5h://test.example:1080',run.call_args.args[0])
+        with patch("proxy_book.subprocess.run", return_value=subprocess.CompletedProcess([], 56, stdout=b"\n000 403")), \
+                patch("proxy_book.shutil.which", return_value="curl"):
+            self.assertIn("403", proxy_book.connectivity("http://proxy.test:8080")["reason"])
 
     @unittest.skipUnless(shutil.which('curl'), 'curl is optional')
     def test_local_auth_prompt_real_curl(self):
@@ -226,6 +231,13 @@ class AddedFeatures(unittest.TestCase):
                 result=proxy_book.connectivity("http://127.0.0.1:"+str(server.server_port))
                 self.assertEqual(hits,["api64.ipify.org:443"])
                 self.assertEqual(result['status'],'auth')
+                self.addCleanup(self.manager.book.relays.close)
+                self.do(dict(action="proxy_new", label="Restricted", address="http://127.0.0.1:"+str(server.server_port),
+                             proxy_login="user", proxy_password="secret"))
+                rejected = self.do(dict(self.entry(), action="proxy_test"))
+                self.assertEqual(rejected["status"], "auth", rejected)
+                self.assertIn("407", rejected["reason"])
+                self.assertNotIn("secret", rejected["reason"])
             finally:
                 server.shutdown()
                 th.join()

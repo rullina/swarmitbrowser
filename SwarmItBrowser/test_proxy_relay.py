@@ -63,6 +63,18 @@ class RelayTests(unittest.TestCase):
                 proxy_relay.select_adapter(conn, index)
                 self.assertEqual(conn.getsockopt(socket.IPPROTO_IP, 31, 4), index.to_bytes(4, "big"))
 
+    def test_socks_login_rejection_and_access_denial_are_distinct(self):
+        for response, code in ((b"\x05\xff", "socks_method"),
+                               (b"\x05\x02\x01\x01", "socks_auth"),
+                               (b"\x05\x02\x01\x00\x05\x02\x00\x01", "socks_denied")):
+            client, proxy = socket.socketpair()
+            with self.subTest(code=code), client, proxy:
+                client.settimeout(2)
+                proxy.sendall(response)
+                with self.assertRaises(proxy_relay.ProxyRefusal) as failure:
+                    proxy_relay.connect_socks(client, b"demo", b"secret", b"\x03\x0bexample.com\x01\xbb")
+                self.assertEqual(proxy_relay.failure_code(failure.exception), code)
+
     def test_upstream_tunnels_with_and_without_credentials(self):
         destination = b"\x03\x0bexample.com\x01\xbb"
         credentials = b"\x01\x04demo\x06secret"

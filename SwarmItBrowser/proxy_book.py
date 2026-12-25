@@ -1,4 +1,5 @@
 """Named proxy settings and a single, explicit HTTPS connectivity check."""
+from contextlib import closing
 import ipaddress
 import os
 from pathlib import Path
@@ -12,6 +13,23 @@ from proxy_relay import ProxyRelays, adapters
 import vault
 
 IP_PAGE = "https://api64.ipify.org/"
+
+
+def proxy_failure(outcome, code):
+    reasons = {
+        "407": "Прокси требует входа (HTTP 407). Проверьте логин и пароль.",
+        "403": "Прокси запретил подключение (HTTP 403). Проверьте разрешённые IP и правила доступа.",
+        "socks_auth": "Прокси SOCKS5 отклонил логин или пароль.",
+        "socks_method": "Прокси SOCKS5 не принимает выбранный способ входа.",
+        "socks_denied": "Правила SOCKS5 запрещают подключение. Проверьте разрешённые IP.",
+        "dns": "Не найден адрес прокси. Проверьте DNS.",
+        "tls": "Ошибка TLS при подключении к прокси.",
+        "refused": "Соединение отклонено. Проверьте адрес и порт прокси.",
+        "timeout": "Прокси не ответил вовремя.",
+        "connection": "Нет соединения с прокси. Проверьте сетевой адаптер и настройки VPN.",
+    }
+    status = "auth" if code in ("407", "socks_auth", "socks_method") else "error"
+    return dict(outcome, status=status, reason=reasons[code])
 
 
 def connectivity(address):
@@ -35,8 +53,8 @@ def connectivity(address):
         return dict(outcome, reason="Не удалось запустить curl")
     body, _, codes = proc.stdout.rpartition(b'\n')
     status = codes.split()
-    if b"407" in status:
-        return dict(outcome, status="auth", reason="Прокси требует входа. Проверьте через IP в браузере.")
+    if len(status) == 2 and status[1] in (b"403", b"407"):
+        return proxy_failure(outcome, status[1].decode("ascii"))
     if proc.returncode:
         issues = {5:"Не найден адрес прокси", 7:"Нет соединения", 28:"Время ожидания истекло",
                   35:"Ошибка TLS", 60:"Ошибка проверки сертификата", 97:"Ошибка подключения SOCKS"}
@@ -89,7 +107,7 @@ class ProxyBook:
         self.lock = threading.Lock()
         self.relays = ProxyRelays()
 
-    def route(self, c, address):
+    def route(self, c, address, relays=None):
         address = self.validate(address)
         row = c.execute("SELECT auth_enc,adapter FROM proxy_book WHERE address=?", (address,)).fetchone()
         if not row or not (row["auth_enc"] or row["adapter"]):
@@ -97,7 +115,7 @@ class ProxyBook:
         if row["adapter"] and row["adapter"] not in adapters():
             raise self.error("Сетевой адаптер прокси недоступен. Проверьте подключение или выберите другой адаптер.")
         try:
-            return self.relays.route(address, row["auth_enc"], vault.decrypt_secret, row["adapter"])
+            return (relays or self.relays).route(address, row["auth_enc"], vault.decrypt_secret, row["adapter"])
         except (OSError, ValueError) as exc:
             raise self.error("Не удалось открыть сохранённую авторизацию прокси.") from exc
 
@@ -155,10 +173,15 @@ class ProxyBook:
             if not self.lock.acquire(blocking=False):
                 raise self.error("Дождитесь завершения предыдущей проверки.")
             try:
-                with self.store.tx() as c:
-                    row = self.find(c, data)
-                    route = self.route(c, row["address"])
-                result = connectivity(route)
+                # A browser request on a shared relay must not overwrite this check's error.
+                diagnostics = {}
+                with closing(ProxyRelays(diagnostics)) as probe:
+                    with self.store.tx() as c:
+                        row = self.find(c, data)
+                        route = self.route(c, row["address"], probe)
+                    result = connectivity(route)
+                    if result["status"] == "error" and diagnostics:
+                        result = proxy_failure(result, diagnostics["code"])
                 with self.store.tx() as c:
                     self.find(c, data)
                     c.execute("""UPDATE proxy_book SET status=:status, ip=:ip, ms=:ms,

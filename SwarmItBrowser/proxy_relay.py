@@ -98,17 +98,37 @@ def read_address(conn, kind):
     return str(ipaddress.ip_address(data)), data
 
 
+class ProxyRefusal(OSError):
+    """Report only known codes. Never expose response text or credentials."""
+
+
+def failure_code(exc):
+    if isinstance(exc, ProxyRefusal):
+        return exc.args[0]
+    if isinstance(exc, socket.gaierror):
+        return "dns"
+    if isinstance(exc, ssl.SSLError):
+        return "tls"
+    if isinstance(exc, ConnectionRefusedError):
+        return "refused"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    return "connection"
+
+
 def connect_socks(conn, username, password, destination):
     method = b"\x02" if username else b"\x00"
     conn.sendall(b"\x05\x01" + method)
     if read_exact(conn, 2) != b"\x05" + method:
-        raise OSError("Proxy refused SOCKS authentication")
+        raise ProxyRefusal("socks_method")
     if username:
         conn.sendall(b"\x01" + bytes([len(username)]) + username + bytes([len(password)]) + password)
         if read_exact(conn, 2) != b"\x01\x00":
-            raise OSError("Proxy rejected credentials")
+            raise ProxyRefusal("socks_auth")
     conn.sendall(b"\x05\x01\x00" + destination)
     version, status, _, kind = read_exact(conn, 4)
+    if (version, status) == (5, 2):
+        raise ProxyRefusal("socks_denied")
     if (version, status) != (5, 0):
         raise OSError("SOCKS proxy refused the destination")
     read_address(conn, kind)
@@ -130,6 +150,8 @@ def connect_http(conn, username, password, host, port):
             raise OSError("Oversized proxy response")
         header += read_exact(conn, 1)
     status = header.split(b"\r\n", 1)[0].split()
+    if len(status) >= 2 and status[0].startswith(b"HTTP/") and status[1] in (b"403", b"407"):
+        raise ProxyRefusal(status[1].decode("ascii"))
     if len(status) < 2 or not status[0].startswith(b"HTTP/") or status[1] != b"200":
         raise OSError("HTTP proxy refused the tunnel")
 
@@ -184,8 +206,10 @@ class ProxyConnection(socketserver.BaseRequestHandler):
                     transfer(client, upstream)
                 finally:
                     upstream.close()
-        except (OSError, ValueError):
+        except (OSError, ValueError) as exc:
             if selected:
+                if self.server.diagnostics is not None:
+                    self.server.diagnostics["code"] = failure_code(exc)
                 try:
                     client.sendall(b"\x05\x01\x00\x01" + bytes(6))
                 except OSError:
@@ -197,7 +221,8 @@ class ProxyServer(socketserver.ThreadingTCPServer):
 
 
 class ProxyRelays:
-    def __init__(self):
+    def __init__(self, diagnostics=None):
+        self.diagnostics = diagnostics
         self.servers = {}
         self.lock = threading.Lock()
 
@@ -210,6 +235,7 @@ class ProxyRelays:
                 server = ProxyServer(("127.0.0.1", 0), ProxyConnection)
                 server.endpoint = urlsplit(address)
                 server.adapter = adapter
+                server.diagnostics = self.diagnostics
                 server.credentials = username.encode("utf-8"), password.encode("utf-8")
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 self.servers[key] = server

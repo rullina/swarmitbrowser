@@ -85,10 +85,9 @@ class RelayTests(unittest.TestCase):
                 with self.subTest(family=family, index=index), socket.socket(family, socket.SOCK_STREAM) as conn:
                     self.assertIn(index, indices)
                     proxy_relay.select_adapter(conn, index)
-                    if family == socket.AF_INET:
-                        self.assertEqual(conn.getsockopt(socket.IPPROTO_IP, 31, 4), index.to_bytes(4, "big"))
-                    else:
-                        self.assertEqual(conn.getsockopt(socket.IPPROTO_IPV6, 31), index)
+                    # Winsock returns both indices in host order, including IP_UNICAST_IF.
+                    level = socket.IPPROTO_IP if family == socket.AF_INET else socket.IPPROTO_IPV6
+                    self.assertEqual(conn.getsockopt(level, 31), index)
 
     def test_socks_login_rejection_and_access_denial_are_distinct(self):
         for response, code in ((b"\x05\xff", "socks_method"),

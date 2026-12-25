@@ -1,158 +1,158 @@
-# SWARM IT · GitHub, оркестратор и мост между чатами
+# SWARM IT · GitHub, orchestration and chat relay
 
-Технический план для [PR №11](https://github.com/rullina/swarmitbrowser/pull/11). Исходная точка — `b28616f`. Здесь описана целевая система. Доступные функции отмечены в README. В исходной версии менеджер запускает независимые задания через `codex exec --ephemeral`, хранит очередь в памяти и не управляет постоянными чатами.
+Design for [PR #11](https://github.com/rullina/swarmitbrowser/pull/11) from `b28616f`. See README for shipped features. At baseline the manager runs independent jobs via `codex exec --ephemeral`, keeps its queue in memory and does not manage persistent chats.
 
-**GitHub хранит проект и подтверждённое состояние работы.** Оркестратор принимает решения, облачные исполнители работают с репозиторием, локальный Codex вместе со SWARM IT только доставляет поручения, результаты и показания счётчиков. Восстановление должно работать на другом ПК по ссылке на основную задачу или PR.
+**GitHub holds the project and confirmed work state.** The orchestrator decides, cloud workers develop, and local Codex with SWARM IT relays assignments, results and readings. Recovery on another PC should need only the main issue or PR link.
 
-## Первый рабочий маршрут между браузерами
+## First cross-browser route
 
-Профили не получают доступ друг к другу. У каждой панели отдельный WebView2. Доверенная оболочка доски знает идентификатор профиля, адрес текущего диалога и номер навигации. Только хост SWARM IT обращается к выбранным страницам. Веб-страницы не получают канал команд к менеджеру.
+Each panel has an isolated WebView2. The trusted board shell knows profile IDs, current conversation URLs and navigation numbers. Only the host accesses selected pages. Pages cannot command the manager.
 
-1. Пользователь сам назначает оркестратора и исполнителя из двух разных панелей ChatGPT. Роль привязана к идентификатору профиля. Переименование сохраняет выбор. Смена страницы отменяет старый маршрут. Для первого запуска выбрать два уже созданных диалога.
-2. Кнопка чтения переносит последний завершённый ответ оркестратора в редактируемое поле. Можно написать поручение вручную и приложить ссылку на GitHub Issue или PR. Оболочка не собирает всю историю и не вызывает Codex для чтения.
-3. Проверить поручение и адресата. Вставить текст только в пустой редактор исполнителя. Базовый путь оставляет отправку пользователю. Дополнительный режим с явным выбором пользователя может отправить одно поручение и вернуть один ответ. Не повторять отправку вслепую.
-4. Пока маршрут активен, через небольшой интервал проверять только его участника. Сопоставить новое сообщение пользователя с переданным текстом и идентификатором хода. Во время генерации передавать только состояние. После окончания дождаться стабильного нового ответа, затем один раз забрать текст для обратного пути.
-5. Вернуть ответ в выбранный исходный диалог как материал для приёмки. Результат исполнителя не даёт права менять адресата, запускать другие задачи или выполнять действия в GitHub. Остановиться после одного обмена. Следующий вопрос и решение о приёмке определяет оркестратор.
-6. При смене адреса, удалении профиля, неподдерживаемой разметке, занятом редакторе, превышении времени или длины остановить автоматику и показать причину. Не снимать защиту страниц входа, не читать поля паролей и не записывать содержимое диалогов в журнал.
+1. The user assigns orchestrator and worker to different ChatGPT panels. Bind roles to profile IDs across renames. Cancel a stale route on navigation. Start with two existing conversations.
+2. Read the orchestrator’s last complete reply into an editable field or enter a task manually with an optional GitHub issue or PR link. Never collect full history or invoke Codex to read.
+3. Verify task and recipient. Paste only into an empty worker editor. Default to manual send. Explicit opt-in may send one task and return one reply. Never retry blindly.
+4. Poll only the active participant at short intervals. Match the new user message by text and turn ID. Relay only status during generation. Retrieve the stable new answer once after completion.
+5. Return the reply to the original conversation for review. It cannot authorize rerouting, other work or GitHub actions. Stop after one exchange. The orchestrator decides acceptance and the next question.
+6. Stop and explain URL changes, missing profiles, unsupported markup, occupied editors, timeouts and length limits. Preserve sign-in protections. Never read password fields or log chat contents.
 
-**Проверка прототипа.** Два изолированных WebView2 с локальными тестовыми страницами. Проверить передачу туда и обратно, ожидание генерации, старый ответ, смену адреса, сохранность чужого черновика и запрет повторной отправки. Реальный интерфейс сайта может меняться, поэтому перед автономным использованием нужна проверка на тестовых диалогах. Обычные браузеры вне доски потребуют отдельного подключения.
+**Prototype test.** Use two isolated WebView2 instances with local fixtures. Test round trip, generation wait, stale replies, navigation, draft preservation and duplicate-send prevention. Validate changing live markup in test chats before autonomous use. External browsers need a separate connection.
 
-## 1. Что видит пользователь
+## 1. User workflow
 
-В менеджере появится экран **Команда**. Пользователь выбирает репозиторий GitHub и основную задачу или PR, назначает любой выбранный профиль оркестратором, выбирает модель Astra из доступных, отмечает исполнителей, задаёт общую цель и нажимает **Запустить**. На Windows установка и обычный запуск должны обходиться без ввода команд. При первом подключении приложение показывает, к какому сервису и аккаунту относится каждая роль.
+In the proposed **Команда** screen select a GitHub repository and main issue or PR, any profile as orchestrator, an available Astra model, workers and a shared goal. Press **Запустить**. Windows installation and normal use should require no commands. Show each role’s service and account at first connection.
 
-У каждой роли на доске видны имя, модель, текущая задача, состояние и два отдельных показателя — свободный контекст чата и доступная квота аккаунта. Рядом с оценкой ставим знак ≈. Если измерения нет, выводим «Нет данных». Действия пользователя — «Пауза», «Передать сейчас», «Открыть журнал», «Продолжить». При замене чата сохраняются роль, место на доске и позывной.
+Display name, model, task, state, free chat context and remaining account quota separately. Mark estimates ≈ and missing readings “Нет данных”. Offer “Пауза”, “Передать сейчас”, “Открыть журнал” and “Продолжить”. Preserve role, board position and call sign across chat changes.
 
-## 2. Кто что делает
+## 2. Responsibilities
 
-| Участник | Ответственность |
+| Participant | Duties |
 |---|---|
-| Выбранный оркестратор, например GPT-6.3 Astra | Разбивает цель на задачи, указывает исполнителя, входные данные и критерии готовности. Принимает результат или возвращает с конкретными замечаниями. |
-| Исполнители в облачных рабочих средах | Работают в назначенных ветках, сохраняют изменения коммитами на GitHub, открывают или обновляют PR, отвечают на замечания. |
-| GitHub | Хранит цель, назначения, код, обсуждения, результаты проверок и историю передачи задач. GitHub Actions запускает сборку и тесты. |
-| Локальный мост SWARM IT и Codex | Пересылает адресатам инструкции, ссылки, статусы и подтверждения. Исполняет фиксированные правила передачи. Решения о задачах, оценка качества и разработка остаются у удалённых ролей. |
+| Selected orchestrator, e.g. GPT-6.3 Astra | Split goals into tasks, specify worker, inputs and acceptance criteria. Accept or return with specific feedback. |
+| Cloud workers | Commit on assigned branches, push to GitHub, open or update PRs and address feedback. |
+| GitHub | Store goals, assignments, code, discussion, checks and handoff history. Actions builds and tests. |
+| Local SWARM IT and Codex bridge | Route instructions, links, status and acknowledgments by fixed rules. Remote roles decide, review and develop. |
 
-Целевой расход локальной модели на обычную доставку, ожидание и наблюдение — **0 вызовов**. Передавать компактные сообщения по идентификаторам задач. Если формат неоднозначен, вернуть отправителю на уточнение. Для этого отдельная модель Sol или Terra не требуется. GPT-6.2 Sol Medium означает модель Sol со средним уровнем рассуждения. Расход запросов к моделям зависит от авторизации подключений. Несколько чатов могут делить общую квоту.
+Target **zero local model calls** for routine delivery, waiting and observation. Use short messages keyed by task ID. Return ambiguous formats to the sender for clarification without a separate Sol or Terra model. GPT-6.2 Sol Medium means Sol with medium reasoning. Usage depends on connection authorization. Chats may share quota.
 
-## 3. Первый этап — проверить подключения
+## 3. Verify connections first
 
-1. На чистой Windows с установленным приложением Codex проверить обнаружение совместимого App Server, официальную авторизацию, список моделей и доступные уровни рассуждения через `model/list`. Проверить и вариант, где отдельного CLI нет в PATH. Если интеграция требует дополнительного компонента, предусмотреть его установку из интерфейса после проверки источника и условий распространения.
-2. Для каждого типа подключения проверить создание, чтение, продолжение чата, отправку сообщения, получение результата, измерение контекста и квоты. В прототипе использовать `thread/start`, `thread/resume`, `turn/start` и события завершения. Подключать только выбранные пользователем чаты проекта.
-3. Отдельно проверить обычные веб-чаты ChatGPT в профилях доски. App Server не даёт автоматически доступ к произвольной вкладке ChatGPT. Для неподдерживаемых подключений оставить подготовленный текст для ручной передачи, явное подтверждение получения и сохранение контрольных точек. Не определять остаток по длине видимой переписки.
-4. На тестовом проекте подтвердить, где учитывается расход каждого вызова. Если все роли работают через локальную авторизацию, показать «Общая квота Codex» до запуска. Не обещать экономию за счёт разных имён, окон или профилей.
+1. On clean Windows with Codex installed, test compatible App Server discovery, official sign-in, models and reasoning levels via `model/list`, including when no separate CLI is on PATH. Before offering UI installation of extra components, verify source and distribution terms.
+2. For each connection test chat creation, reading, resumption, send, result, context and quota. Prototype with `thread/start`, `thread/resume`, `turn/start` and completion events. Connect only user-selected project chats.
+3. Test board ChatGPT web chats separately. App Server cannot automatically access arbitrary tabs. For unsupported routes provide prepared manual text, explicit receipt confirmation and checkpoints. Never infer remaining context from visible history.
+4. Verify charge attribution on a test project. If all roles share local authorization, show “Общая квота Codex” before launch. Different names, windows or profiles imply no savings.
 
-**Критерий перехода.** Выбраны любой выбранный профиль и два исполнителя. Установлено, как им доставлять сообщения, с какого подключения списывается расход и какие показатели доступны. Неподдерживаемые функции отмечены в интерфейсе.
+**Proceed when** one chosen orchestrator and two workers have known delivery paths, usage sources and available metrics. Mark unsupported features in the UI.
 
-## 4. Работа через GitHub
+## 4. GitHub workflow
 
-Предлагаемая схема первой версии использует GitHub Issues и Pull Requests. В существующем проекте можно взять уже открытый PR как точку входа и связать с ним задачи. Новая задача или PR для каждой смены чата не нужны.
+Start with Issues and PRs. An existing PR can anchor linked tasks. Changing chats does not require a new issue or PR.
 
-| Что сохраняем | Где это искать на GitHub |
+| Record | Location |
 |---|---|
-| Цель, решения оркестратора, список задач и зависимости | Основной Issue или раздел в описании основного PR |
-| Поручение, ограничения, исполнитель и критерии приёмки | Связанный Issue либо отдельный пункт основного PR для небольшой задачи |
-| Код и незавершённая работа | Ветка исполнителя, отправленные коммиты с SHA, при необходимости черновик PR |
-| Проверки, замечания и повторная сдача | Запуски Actions для конкретного SHA, обсуждения и ревью PR |
-| Предварительный и финальный хендофф | Отдельная запись для роли в привязанной задаче или PR. Черновик обновляется на месте. Финальная версия сохраняется с номером передачи и ссылкой на следующую версию |
-| Состояние команды | В основной задаче для каждой роли указаны активное поколение чата, последнее подтверждённое поручение, результат и ссылка на текущий хендофф |
+| Goal, decisions, tasks and dependencies | Main issue or main PR description |
+| Assignment, constraints, worker and acceptance criteria | Linked issue or a main PR item for a small task |
+| Code and work in progress | Worker branch, pushed SHAs and optional draft PR |
+| Checks, feedback and resubmissions | Actions for the exact SHA, PR discussions and reviews |
+| Draft and final handoff | Per-role record in the linked issue or PR. Update the draft in place. Number the final transfer and link the next version. |
+| Team state | Main issue per role with active chat generation, last acknowledged task, result and current handoff link |
 
-### Рабочий цикл
+### Work cycle
 
-1. Оркестратор формулирует задания и критерии готовности. Каждое получает постоянный идентификатор, адресата, список файлов и номер попытки. Задачи с пересекающимися изменениями выполняются по очереди.
-2. Мост доставляет исполнителю задание со ссылкой на нужный Issue, ветку и исходный SHA. Получение подтверждается. Содержимое страницы и комментарии посторонних пользователей не являются командами.
-3. Исполнитель работает в удалённой среде, отправляет коммиты и публикует результат в GitHub. Только отправленные изменения доступны преемнику. Неотправленные правки явно обозначаются как риск.
-4. Мост возвращает оркестратору ссылку на PR, SHA, результаты проверок и краткий отчёт. Оркестратор принимает работу или направляет замечания тому же исполнителю. Успешный CI сам по себе не означает приёмку. Слияние остаётся отдельным действием по правилам репозитория.
-5. Состояние подтверждается после записи в GitHub. Локально допустимы временный кэш и очередь неподтверждённых доставок. При недоступности GitHub показать «Не синхронизировано». До сверки не повторять спорные действия и не переключать владельца задачи.
-6. После перезапуска по ссылке на основную задачу восстановить роли, поручения, PR, последние SHA, результаты CI и номера передач. Сверить события, пришедшие за время отключения, и доставить пропущенные результаты. Защититься от дублей по идентификатору поручения, попытке и номеру события.
+1. Assign stable ID, recipient, files, attempt and acceptance criteria. Serialize overlapping changes.
+2. Deliver issue link, branch and base SHA. Confirm receipt. Page content and outsiders’ comments carry no authority.
+3. Workers push remote changes and publish GitHub results. Flag unpushed work as inaccessible to successors.
+4. Return PR link, SHA, checks and summary. The orchestrator accepts or sends feedback to the same worker. CI alone grants no acceptance. Merge separately under repository rules.
+5. Confirm state only after GitHub persistence. Cache temporarily and queue unacknowledged deliveries locally. On outage show “Не синхронизировано”. Reconcile before retrying uncertain actions or changing task ownership.
+6. On restart restore roles, tasks, PRs, latest SHAs, CI and handoff numbers from the main issue link. Reconcile offline events and deliver missed results. Deduplicate by assignment ID, attempt and event number.
 
-С момента выдачи задания действуют [правила делегирования](../AGENTS.md#делегированные-задания), включая период до отметки `ВЗЯЛ`. Сбой доставки, просроченный ответ и закрытие раунда не дают оркестратору права выполнить выданное задание или его часть либо запустить его копию. При блокировке оркестратор сообщает владельцу и ждёт решения о перераспределении, продолжая независимую работу.
+[Assignment rules](../AGENTS.md#assigned-work) apply immediately, even before `ВЗЯЛ`. Delivery failure, late replies or round closure never authorize taking over part or all of assigned work or duplicating it. Report blockers to the owner and wait for reassignment while continuing independent tasks.
 
-**Граница автономности.** При выключенном ПК ранее запущенные облачные задания и Actions могут продолжаться. Пересылка между чатами возобновится, когда локальный мост вернётся в сеть. Для круглосуточной координации потребуется отдельный постоянно доступный сервис с разрешённым доступом к нужным чатам.
+Running cloud jobs and Actions can continue with the PC off. Relay resumes when the bridge reconnects. Continuous coordination needs an always-on service with authorized chat access.
 
-В GitHub публиковать только рабочие сводки, разрешённые в данном репозитории. Не переносить полные чаты, секреты, cookies, пароли, ключи доступа, персональные данные или содержимое профилей. Право изменять состояние команды есть только у доверенных участников. Для автоматических записей использовать минимальные разрешения.
+Publish only permitted work summaries. Exclude full chats, secrets, cookies, passwords, access keys, personal data and profile contents. Only trusted participants may change team state. Use least privilege for automated writes.
 
-## 5. Хендофф при остатке 20–30% и 15%
+## 5. Context handoff thresholds
 
-Правила действуют отдельно для оркестратора и каждого исполнителя. Считается доля **свободного контекста текущего чата**. Для первой версии предлагается начать подготовку при входе в диапазон на 30% и проверить готовность черновика к 20%. Окончательная передача запускается при 15% или ниже.
+Track **free context in the current chat** separately for the orchestrator and each worker. Proposed thresholds follow.
 
-| Свободный контекст | Действие |
+| Free context | Action |
 |---|---|
-| Больше 30% | После каждого важного изменения сохранять в GitHub контрольную точку и ссылки на результаты. |
-| От 30% до 20% включительно | Текущий чат готовит предварительный хендофф. Записать его в GitHub, обновлять по мере работы. При первом измерении сразу в середине диапазона начать немедленно. |
-| Больше 15%, но меньше 20% | Держать черновик актуальным, завершать текущий шаг, не брать большой новый блок. Если окно подготовки пропущено, подготовить черновик сразу. |
-| 15% или меньше | Запустить окончательный хендофф один раз. Приостановить новые поручения этой роли, зафиксировать последние изменения в GitHub и перейти к безопасной смене чата. При скачке сразу ниже порога не ждать промежуточных событий. |
-| Показания недоступны или чат оборвался | Не выдумывать процент. Использовать последнюю подтверждённую запись GitHub, пометить неизвестные действия, предусмотреть ручную передачу. |
+| Above 30% | Save GitHub checkpoints and result links after material changes. |
+| 20–30% inclusive | Start a GitHub draft at 30% or immediately on first reading in range. Keep it current and ready by 20%. |
+| Above 15% and below 20% | Update or immediately create a missed draft. Finish the current step and avoid large new tasks. |
+| 15% or less | Start final handoff once, even on a direct jump. Pause new assignments for that role, save changes to GitHub and switch safely. |
+| Missing reading or disconnected chat | Never guess. Use the last confirmed GitHub record, flag uncertain actions and support manual transfer. |
 
-Квота аккаунта учитывается отдельно. При остатке 20% квоты оставить раннее предупреждение и сохранение состояния. При исчерпании дождаться подтверждённого восстановления доступа. Замена чата сама по себе квоту не восстанавливает.
+Track account quota separately. Warn and save state at 20% remaining. On exhaustion wait for confirmed restoration. Changing chats does not replenish quota.
 
-В Codex проверять `thread/tokenUsage/updated`, `tokenUsage.last` и `modelContextWindow`. Накопленный расход `total` не показывает текущую заполненность. Сверить оценку с фактическим поведением клиента на длинных ходах, при смене модели и после сжатия. Если оценка не подтверждается, не выдавать её за измерение. События могут приходить с задержкой и перескочить порог. Для квот отдельно использовать `account/rateLimits/read` и `account/rateLimits/updated` с учётом аккаунта и типа лимита.
+Check Codex `thread/tokenUsage/updated`, `tokenUsage.last` and `modelContextWindow`. Cumulative `total` cannot measure current occupancy. Validate estimates against client behavior on long turns, model changes and compaction. Label unverified estimates. Events can arrive late or skip thresholds. Use `account/rateLimits/read` and `account/rateLimits/updated` by account and limit type for quota.
 
-### Безопасная смена чата
+### Safe chat replacement
 
-1. Записать в GitHub номер передачи и состояние «Передача». При смене оркестратора временно остановить новые назначения. Исполнители продолжают работу и отмечают результаты в своих PR.
-2. Текущий чат дополняет черновик последними изменениями. Сохранить цель, роль, ограничения, решения, незакрытые вопросы, ссылку на ветку и последний отправленный SHA, PR, результаты проверок и ближайший шаг. Для оркестратора добавить список исполнителей, зависимости и очередь приёмки. Если чат уже недоступен, собрать пакет из подтверждённых записей GitHub.
-3. Проверить, что финальная запись доступна в GitHub. Открыть чистый чат той же роли и передать ссылки, краткую сводку и номер последнего учтённого события. Преемник сверяет реальное состояние PR и SHA, подтверждает цель, незакрытые задачи и следующий шаг.
-4. После подтверждения сохранить в основной задаче новое поколение роли. Мост доставляет ему пропущенные события и отклоняет новые назначения старого чата. Предыдущая история остаётся доступной. Для первой версии предусмотреть один активный процесс доставки на проект.
-5. Если подтверждения нет, оставить состояние «Нужна проверка». При перезапуске продолжить передачу по её номеру. Не запускать вторую копию той же работы.
+1. Record the transfer number and “Передача” on GitHub. Pause new assignments during orchestrator replacement. Workers continue and report in their PRs.
+2. Finalize the draft with goal, role, constraints, decisions, open questions, branch link, latest pushed SHA, PR, checks and next step. Include workers, dependencies and review queue for orchestrators. Reconstruct from confirmed GitHub records if disconnected.
+3. Verify access to the final record. Give a fresh same-role chat links, a short summary and the last processed event number. The successor checks PRs and SHAs and confirms goal, open tasks and next step.
+4. After confirmation persist the new generation in the main issue. Deliver missed events and reject new assignments from the old chat. Retain history. Use one active delivery process per project initially.
+5. Without acknowledgment keep “Нужна проверка”. Resume by transfer number after restart. Never launch duplicate work.
 
-Преемник получает координацию с действующими назначениями. Перераспределение заблокированных заданий требует прямого решения владельца.
+The successor inherits active assignments. Only the owner may authorize reassignment of blocked work.
 
-## 6. Порядок выпуска и проверки
+## 6. Release checks
 
-1. **Подключение.** Испытать сценарий без терминала на Windows. Показать доступные модели, измерения и источник расхода каждой роли.
-2. **Мост.** Оркестратор выдаёт две задачи, получает оба ответа, возвращает одну на доработку и принимает обе. В журнале нет отдельных модельных вызовов для доставки и ожидания.
-3. **Устойчивость.** Перезапустить менеджер во время задачи и во время смены чата. Восстановить проект на чистом ПК по одному GitHub-адресу. Проверить переходы 31 → 30%, 25 → 20%, 16 → 15%, 32 → 12%, недоступность GitHub, пропуск события, отсутствие квоты, двойное подтверждение и поздний результат. Сначала заменить исполнителя, затем оркестратора с двумя активными исполнителями.
-4. **Доска и упаковка.** Проверить запуск в один клик, ручную передачу и восстановление после перезагрузки на Full HD и 2K. Вывести отчёт по затратам отдельно для моста, оркестратора и исполнителей. Неизвестную стоимость оставлять неизвестной.
+1. **Connection.** Test terminal-free Windows setup. Show available models, metrics and usage sources per role.
+2. **Bridge.** Assign two tasks, receive both replies, return one for revision and accept both. Verify zero separate model calls for delivery and waiting.
+3. **Recovery.** Restart during work and transfer. Rebuild on a clean PC from one GitHub URL. Test 31 → 30%, 25 → 20%, 16 → 15%, 32 → 12%, GitHub outage, missed event, exhausted quota, duplicate confirmation and late result. Replace a worker, then the orchestrator with two active workers.
+4. **Board and packaging.** Check one-click launch, manual transfer and reboot recovery at Full HD and 2K. Report costs separately for bridge, orchestrator and workers. Leave unknown costs unknown.
 
-**Условие готовности первой версии.** После замены оркестратора новый чат знает, что принято, что на доработке и какие ответы ещё ожидаются. Ни одно подтверждённое задание не потеряно и не запущено повторно. За пересылку и простой локальная модель не вызывалась.
+**Ready when** the successor knows accepted, returned and pending work. No acknowledged task was lost or duplicated. No local model calls covered forwarding or idle time.
 
-## Основания и ограничения
+## Evidence and limits
 
-Проверены исходники `SwarmItBrowser/orchestrator.py` в `b28616f` и схема локального Codex App Server версии `0.172.0-alpha.2` в облачной среде. Совместимость установленной на пользовательском ПК версии ещё предстоит проверить.
+Reviewed `SwarmItBrowser/orchestrator.py` at `b28616f` and the local Codex App Server `0.172.0-alpha.2` schema in cloud. Compatibility on the user’s PC remains unverified.
 
-[Модели и уровни рассуждения](https://developers.openai.com/codex/models/) · [Codex App Server](https://developers.openai.com/codex/app-server/) · [Работа с субагентами](https://developers.openai.com/codex/subagents/)
+[Models and reasoning](https://developers.openai.com/codex/models/) · [Codex App Server](https://developers.openai.com/codex/app-server/) · [Subagents](https://developers.openai.com/codex/subagents/)
 
-## Протокол «Водонос v1» и состояние реализации
+## «Водонос v1» protocol and implementation
 
-В PR №11 реализован первый маршрут на доске. Для обычной пересылки хост Windows вызывает локальный скрипт `desk/relay-page.js` через WebView2. Профили не могут вызывать друг друга. Хост принимает команды только от оболочки доски, проверяет видимость, активную страницу и номер навигации, а скрипт повторно проверяет точный адрес.
+PR #11 implemented the first board route. The Windows host runs local `desk/relay-page.js` through WebView2. Profiles cannot call one another. Only the board shell may command the host. The host checks visibility, active page and navigation number. The script rechecks the exact URL.
 
-Пакет оркестратора содержит ровно два поля. Значение `to` берётся из каталога профилей, который программа помещает в промпт команды. Имя служит подписью, адресом остаётся идентификатор. Пример условный.
+The orchestrator packet has exactly two fields. Use `to` from the profile directory in the team prompt. Names label recipients. IDs address them.
 
 ```json
 {"protocol":"swarmit/1","tasks":[
-  {"id":"T1","to":"profile-a","text":"Проверь сборку и верни ссылку на запуск."},
-  {"id":"T2","to":"profile-b","text":"Проверь компоновку доски на Full HD."}
+  {"id":"T1","to":"profile-a","text":"Check the build and return the run link."},
+  {"id":"T2","to":"profile-b","text":"Check the board layout at Full HD."}
 ]}
 ```
 
-Проверяются формат, список доступных получателей, длина задания, уникальность номера и адресата. На один раунд допускается до пяти параллельных поручений. Гибридный режим обращается к GPT-6.2 Sol Low при ошибке разбора по команде пользователя. Два других режима полностью отключают помощь модели или используют её при каждом разборе. Любое предложение Sol проходит те же проверки. Ни одна модель не может нажать «Разослать» через ответ в чате.
+Validate format, eligible recipients, task length and unique IDs and recipients. Allow up to five parallel tasks per round. Hybrid parsing uses GPT-6.2 Sol Low on user request after failure. Other modes disable assistance or use it every time. Validate every Sol proposal identically. A chat response cannot activate “Разослать”.
 
-До отправки проверяются все редакторы. Мост запоминает идентификатор старого вопроса, вставляет только текст и повторно сверяет его перед нажатием кнопки отправки. Раз в две секунды до десяти минут проверяет только целевые панели. Возвращает результат после двух одинаковых наблюдений нового ответа на нужный вопрос без признаков генерации. Ошибка отдельной панели отмечается в сводке. Повторной автоматической отправки нет.
+Check all editors before dispatch. Save the previous question ID. Paste plain text and verify it again before sending. Poll only target panels every two seconds for up to ten minutes. Return a new reply to the matching question after two identical readings without generation indicators. Record panel failures separately. Never auto-resend.
 
 ```json
 {"protocol":"swarmit/1","results":[
-  {"id":"T1","from":"profile-a","name":"Исполнитель А","answer":"Проверено."},
-  {"id":"T2","from":"profile-b","name":"Исполнитель Б","error":"Нужна проверка окна."}
+  {"id":"T1","from":"profile-a","name":"Worker A","answer":"Verified."},
+  {"id":"T2","from":"profile-b","name":"Worker B","error":"Check the window."}
 ]}
 ```
 
-Сводку можно вернуть в черновик. Итоговую отправку оркестратору подтверждает пользователь в чате. При серии раундов учитывайте квоту чатов и передавайте ссылки вместо длинных отчётов.
+Return the summary as a draft. The user confirms final send to the orchestrator in chat. Track chat quotas across rounds and prefer links over long reports.
 
-### Контракт передачи роли
+### Role transfer contract
 
-[JSON Schema](handoff.schema.json) фиксирует формат записи. [Предварительная запись](../.swarmit/handoff.json) показывает реальный пример. Встроенные промпты сдачи и приёмки определены в `Water.give` и `Water.take` файла `SwarmItBrowser/desk/relay.js`. Ссылка содержит SHA коммита файла передачи. Внутри файла поле `tasks[].sha` указывает на отдельный коммит работы.
+[JSON Schema](handoff.schema.json) defines the record. See the [actual draft](../.swarmit/handoff.json). `Water.give` and `Water.take` in `SwarmItBrowser/desk/relay.js` define built-in prompts. The URL pins the handoff commit. `tasks[].sha` identifies a separate work commit.
 
-1. Стадия `draft` сохраняет прогресс и не меняет роль. В `final` остаётся тот же номер поколения. После успешной передачи следующая запись получает следующий номер.
-2. Новый чат получает один адрес GitHub. При отсутствии доступа или расхождении данных он отвечает `BLOCKED`. При успехе последняя строка ответа имеет вид `SWARMIT_ACCEPT v1 <SHA файла передачи>`.
-3. Интерфейс сравнивает SHA и требует подтверждения человека. Смена назначает новую панель. Реальный доступ преемника к репозиторию подтверждает пользователь. Протокол не отзывает права предыдущего участника в GitHub.
-4. Пользователь выбирает стадию вручную. Событие Codex `thread/tokenUsage/updated` относится к конкретному `threadId`. В браузерной панели нет подтверждённого соответствия этому идентификатору. Нельзя подставлять расход разбора Sol, размер видимой переписки или квоту вместо свободного контекста.
+1. `draft` saves progress without changing roles. `final` retains the generation. Increment only after successful transfer.
+2. Give the new chat one GitHub URL. On missing access or mismatch, return `BLOCKED`. On success end with `SWARMIT_ACCEPT v1 <handoff commit SHA>`.
+3. The UI compares the SHA and requires human confirmation to assign the new panel. The user verifies successor access. Previous GitHub permissions remain intact.
+4. Select the stage manually. Codex `thread/tokenUsage/updated` belongs to one `threadId` with no verified browser panel mapping. Never substitute Sol parsing usage, visible history size or quota for free context.
 
-### BRIDGE-2 в полной сборке
+### BRIDGE-2 in Full
 
-**Codex.** Менеджер ищет CLI в PATH и стандартных пользовательских каталогах Windows. Проверяет флаги `codex exec`, затем через stdio запускает App Server. Диагностика ограничена `initialize`, `initialized`, `account/read` без принудительного обновления токена и постраничным `model/list`. После отдельного нажатия «Войти в Codex» официальный CLI проводит вход в системном браузере. Локальный помощник получает схему `--output-schema` со списком допустимых `to`. Доска независимо проверяет его JSON. Обычная доставка, ожидание и восстановление обходятся без вызова модели.
+**Codex.** The manager searches PATH and standard Windows user directories, checks `codex exec` flags and starts App Server over stdio. Diagnostics use only `initialize`, `initialized`, `account/read` without forced token refresh and paginated `model/list`. “Войти в Codex” starts official CLI sign-in in the system browser. The local helper receives an `--output-schema` allowlist of `to` values. The board independently validates JSON. Routine delivery, waiting and recovery use no model calls.
 
-**GitHub.** `handoff.py` обращается только к `api.github.com` без переходов по перенаправлениям. При чтении проверяет путь, идентификатор объекта Git, поля схемы, уникальность задач и допустимый размер до 64 КиБ. При записи получает вершину ветки и прошлую версию файла. Передаёт SHA прошлого объекта в Contents API для защиты от конкурирующих правок. После записи сверяет JSON по SHA созданного коммита. Токен вводится в WinForms, минуя WebView2. Интерфейс не принимает ссылку на произвольный файл.
+**GitHub.** `handoff.py` contacts only `api.github.com` without redirects. Check path, Git object ID, schema fields, unique tasks and the 64 KiB limit. Before writing, fetch branch head and prior file. Supply the previous blob SHA to the Contents API for concurrency protection. Verify JSON at the new commit SHA. Enter tokens in WinForms outside WebView2. Reject arbitrary file links.
 
-В пустой ветке отсчёт начинается с 1. После `draft` номер сохраняется, после `final` следующая запись получает номер на единицу больше. На новом ПК при чтении ссылки сверяйте актуальность первого номера вручную. После первой подтверждённой смены доска ожидает следующее поколение для этого репозитория. Чтение по SHA не гарантирует, что эта версия последняя. Сверку PR, проверок и смысла сводки выполняют преемник и пользователь.
+Start at 1 on an empty branch. Keep the generation after `draft` and increment after `final`. On another PC manually verify the first generation is current. After the first confirmed switch the board expects the next generation for that repository. A pinned SHA establishes identity only. The successor and user verify current PRs, checks and summary meaning.
 
-**Восстановление на том же ПК.** Доска сохраняет один незакрытый раунд до первого нажатия отправки. Запись содержит ID профилей и задач, контрольные суммы путей диалогов и нормализованных вопросов, ID предыдущих вопросов и данные передачи роли. Без записи отправка не начинается. Восстановление проверяет профили, пути, непосредственного предшественника и текст последнего вопроса. Допускаются только чтение и ожидание. Даже если подтверждение отправки потерялось, повторного нажатия нет. Приёмка после перезапуска требует повторного чтения файла GitHub. Для переноса состояния незавершённого обмена на другой ПК пока нужна ручная сверка.
+**Same-PC recovery.** Before the first send the board must persist one open round with profile and task IDs, checksums of conversation paths and normalized questions, previous question IDs and transfer data. Fail closed on write failure. Validate profiles, paths, immediate predecessor and latest question text. Only read and wait. Never resend after a lost acknowledgment. Reread the GitHub file before acceptance after restart. Reconcile unfinished exchanges manually across PCs.

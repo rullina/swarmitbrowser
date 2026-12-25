@@ -1,10 +1,10 @@
-# Проверки SwarmIt Browser
+# SwarmIt Browser checks
 
-[SwarmIt desktop](../.github/workflows/checks.yml) запускается при обновлении `main`, для pull request и вручную. Проверки работают с тестовыми профилями. Действующие учётные записи, пароли, cookies и переписка не нужны.
+[SwarmIt desktop](../.github/workflows/checks.yml) runs on pushes to `main`, PRs and manual dispatch. Use test profiles. No live accounts, passwords, cookies or chat history required.
 
-## Запуск из корня репозитория
+## Run from the repository root
 
-Понадобятся Python 3.10+ и Node.js 20+. На Windows вместо `python` можно использовать `py -3`.
+Use Python 3.10+ and Node.js 20+. On Windows, `py -3` can replace `python`.
 
 ```sh
 cd SwarmItBrowser
@@ -16,9 +16,9 @@ node test_desk.cjs
 cd ..
 ```
 
-Вне Windows четыре системные проверки пропускаются. В тестах сейфа на Linux граница DPAPI заменена имитацией. На Windows тесты используют системную защиту данных, перечисляют дисплеи, проверяют COM и освобождение ресурсов панели задач. Отдельный тест компилирует хост из чистой копии каталога Windows.
+Four system tests skip outside Windows. Linux vault tests mock DPAPI. Windows tests exercise system data protection, display enumeration, COM and taskbar resource cleanup. A separate test compiles the host from a clean Windows directory copy.
 
-## Демо и проверки интерфейса
+## Demos and UI tests
 
 ```sh
 python QA/compare_build.py
@@ -29,50 +29,50 @@ npx playwright install chromium
 npm test
 ```
 
-Если Chromium или Chrome уже установлен, можно пропустить установку браузера и задать в `SWARMIT_TEST_BROWSER` полный путь к его исполняемому файлу. Снимки записываются в `QA/output`. Тесты получают файлы через перехват запросов к виртуальному адресу в Playwright.
+With Chrome or Chromium installed, skip browser installation and set `SWARMIT_TEST_BROWSER` to its absolute executable path. Screenshots go to `QA/output`. Playwright intercepts requests to a virtual address to serve files.
 
-| Файл | Что проверяется |
+| File | Coverage |
 |---|---|
-| `usage_checks.cjs` | Свёрнутая и полная боковая панель, русская и английская разметка, время сброса из подсказки на строке и во всплывающем элементе, скрытые копии, получение нового ответа, отмена, ошибка, замена редактора и смена чата. Для локальной проверки допустимы только обезличенные фрагменты без содержимого чата и идентификаторов. |
-| `relay_checks.cjs` | Три локальных чата. Проверка адресации и черновика, имитация Codex и GitHub, перезапуск при рассылке и приёмке по SHA, отказ при изменении диалога или поколения |
-| `board_checks.cjs`, `board_sidebar_checks.cjs` и `profile_search_checks.cjs` | Доска на шести размерах экрана, три панели столбиком, центр Atlas и правый отступ, наведение, жесты и повторная загрузка Atlas, страницы по 4 и 6 профилей, живые статусы, флажки, состояния лимитов, горячие клавиши, выбор страниц для Codex и сохранение фокуса при обновлении 128 задач |
-| `compare_checks.cjs` | Переключение режимов, черновик при переносе, копирование, размещение заголовков на пяти настольных размерах |
-| `native_checks.cjs` | Сообщения имитации WebView2, шесть мест на 2560 × 1440 при 100, 125 и 150%, сворачивание целой колонки, освобождение места, размеры и команды |
-| `groups_checks.cjs` | Два окна с общим состоянием, одновременный выбор места, повторный выбор без потери роли, подтверждение замены |
-| `checkdemo.cjs` | Редактор сеток Chrome, обмен местами, перенос между двумя столами и использование свободной высоты |
-| `layout_checks.cjs` | Один–шесть чатов в двух режимах на 2560 × 1440, 1366 × 768 и 930 × 640. Высота, ширина, прокрутка, сворачивание и возврат из полного экрана |
+| `usage_checks.cjs` | Collapsed and full sidebar, Russian and English layouts, inline and popup reset tooltips, hidden copies, new replies, cancellation, errors, editor replacement and chat changes. Local checks may use only anonymized fragments without chat content or identifiers. |
+| `relay_checks.cjs` | Three local chats, addressing, drafts, simulated Codex and GitHub, restart during dispatch and SHA acceptance, rejection of changed conversations or generations |
+| `board_checks.cjs`, `board_sidebar_checks.cjs`, `profile_search_checks.cjs` | Six screen sizes, three stacked panels, Atlas centering, right margin, hover, gestures and reload, pages of 4 and 6 profiles, live status, flags, limits, shortcuts, Codex page selection and focus through 128 task updates |
+| `compare_checks.cjs` | Mode changes, draft transfer, copying and header placement at five desktop sizes |
+| `native_checks.cjs` | Mock WebView2 messages, six slots at 2560 × 1440 and 100%, 125%, 150% scaling, column collapse, space release, sizes and commands |
+| `groups_checks.cjs` | Two windows sharing state, concurrent slot choice, reselection preserving roles and replacement confirmation |
+| `checkdemo.cjs` | Chrome grid editor, slot swaps, moves between two desktops and available height |
+| `layout_checks.cjs` | One to six chats in two modes at 2560 × 1440, 1366 × 768 and 930 × 640. Height, width, scrolling, collapse and full-screen return |
 
-В `Preview` появятся три самостоятельных HTML-файла. `SwarmIt-Layout.html` сравнивает два варианта размера. `SwarmIt-Prototype.html` показывает группы и режим отдельных окон. `SwarmIt-Grid-Demo.html` открывает редактор сеток. Ответы вымышлены. Размеры текста в реальных сервисах определяются их вёрсткой.
+`Preview` contains three standalone outputs. `SwarmIt-Layout.html` compares two sizes. `SwarmIt-Prototype.html` shows groups and separate windows. `SwarmIt-Grid-Demo.html` opens the grid editor. Replies are fictional. Real sites control text dimensions.
 
-### Снимки лимитов доски
+### Board limit snapshots
 
-Полная версия принимает необязательное поле `limits` в профиле сообщения `roster`. В `limits.short` и `limits.week` указываются остаток `remaining` от 0 до 100, название окна `label` и время восстановления `resetAt`, если сервис их передал. Поля `updatedAt`, `staleAt` и `resetAt` используют секунды Unix UTC. Если `staleAt` отсутствует, оболочка считает замер устаревшим через час после `updatedAt`, как в менеджере. Текущий брокер передаёт сохранённые показания и время замера.
+Full accepts optional `limits` per `roster` profile. `limits.short` and `limits.week` carry `remaining` (0–100), window `label` and `resetAt` when available. `updatedAt`, `staleAt` and `resetAt` use UTC Unix seconds. Without `staleAt` both shell and manager expire readings an hour after `updatedAt`. The current broker sends saved readings and measurement time.
 
-## Перенос живой панели на Windows
+## Live panel transfer on Windows
 
-На Windows x64 с .NET Framework 4.8 и WebView2 Runtime из корня репозитория выполните
+On Windows x64 with .NET Framework 4.8 and WebView2 Runtime, run from the repository root.
 
 ```sh
 python QA/webview_smoke.py
 ```
 
-Скрипт собирает отдельный тестовый EXE во временном каталоге из `Windows/SwarmDesk.cs` и `QA/PaneSmoke.cs`. Два окна WinForms по очереди принимают один WebView2 с локальной страницей. Тест проверяет родительское окно, видимость, границы, передачу запроса фокуса, сохранность тестового текста после двух переносов и отсутствие повторной навигации. Профили пользователя не открываются. В полной версии проверяются чтение свёрнутой панели и два последовательных подтверждения финального ответа. В конце проверяется один обмен между двумя WebView2 с локальными страницами через виртуальное сопоставление хоста.
+The script builds a temporary test EXE from `Windows/SwarmDesk.cs` and `QA/PaneSmoke.cs`. Two WinForms windows take turns hosting one local WebView2. Check parent, visibility, bounds, focus forwarding, text after two moves and absence of repeat navigation. No user profiles open. Full also checks collapsed-panel reads and two consecutive confirmations of the final answer. A virtual host mapping tests one exchange between two local WebView2 pages.
 
-Затем две панели доски открывают разные локальные страницы с тестовой разметкой. Проверяются раздельные сеансы, подключение расширения к одному профилю, разворот и возврат, перенос видимой и скрытой панели в отдельное окно и обратно без навигации с сохранением черновика, прокрутки и sessionStorage, переименование, подсказка входа и передача двух фрагментов вместе с именами профилей в тестовый обработчик очереди.
+Two board panels then open different local fixtures. Check session isolation, one-profile extension attachment, expand and return, visible and hidden panel detachment and return without navigation or loss of drafts, scroll or sessionStorage, renaming, sign-in hints and two excerpts with profile names sent to a test queue handler.
 
-В `SwarmItBrowser/test_queue_integration.py` проверяется другой участок того же сценария. Запросы идут через HTTP-интерфейс менеджера, а вместо модели запускаются изолированные процессы с тестовым Python-скриптом. Тест сверяет переданные через stdin данные и проверяет отмену ожидающего задания. Установленный Codex CLI и авторизация не нужны.
+`SwarmItBrowser/test_queue_integration.py` uses the manager HTTP interface and isolated Python fixtures in place of a model. It verifies stdin and cancellation of queued work without Codex CLI or sign-in.
 
-Для проверки на рабочем ПК остаются вход у провайдера, реальный набор текста, загрузка файла, перенос окна между виртуальными столами и смена монитора. См. [ручную проверку](../Docs/REVIEW.md#ручная-проверка-на-windows-1011-x64).
+[Manual Windows checks](../Docs/REVIEW.md#manual-windows-1011-x64-checks) still cover provider sign-in, real typing, file upload, virtual desktop transfers and monitor changes.
 
-В Windows CI `QA/launcher_smoke.py` запускает копию собранного EXE с тестовым `%LOCALAPPDATA%\PolkaProfiles`. Скрипт проверяет перенос базы, файлов браузера и данных групп в `profiles`, сохранность исходных файлов, повторный запуск и запуск WebView2 из нового хранилища.
+Windows CI runs `QA/launcher_smoke.py` on a packaged EXE copy with a test `%LOCALAPPDATA%\PolkaProfiles`. Check database, browser and group migration into `profiles`, source preservation, restart and WebView2 launch from new storage.
 
-[Results.txt](Results.txt) относится к исходному архиву 2.1. Текущие результаты доступны во вкладке [Actions](https://github.com/rullina/swarmitbrowser/actions).
+[Results.txt](Results.txt) covers the original 2.1 archive. See [Actions](https://github.com/rullina/swarmitbrowser/actions) for current results.
 
 ## SwarmIt Multi
 
-Из корня репозитория запустите `python QA/browser_checks.py`, затем с установленными зависимостями QA выполните `node QA/board_checks.cjs --browser-only` и `node QA/manager_multi.cjs`. Укажите путь к Chrome в `SWARMIT_TEST_BROWSER`, если не используете браузер Playwright.
+From the root run `python QA/browser_checks.py`. With QA dependencies installed run `node QA/board_checks.cjs --browser-only` and `node QA/manager_multi.cjs`. Set `SWARMIT_TEST_BROWSER` to Chrome if skipping Playwright’s browser.
 
-На Windows x64 с WebView2 и PyInstaller той же версии, что в CI, выполните по порядку:
+On Windows x64 with WebView2 and the CI version of PyInstaller, run in order.
 
 ```sh
 python QA/webview_smoke.py --browser-only
@@ -80,10 +80,10 @@ python QA/windows_build.py --browser-only
 python QA/launcher_smoke.py --browser-only
 ```
 
-`browser_edition.py` заново создаёт `QA/output/browser-source` из списка ресурсов приложения. В Python, JS, HTML и CSS блоки между комментариями `@full-only` и `@end-full` в отдельные строки входят только в полную версию. Вложение запрещено. В копии C# задаётся символ `BROWSER_ONLY`. В дистрибутив Multi попадает только скомпилированный хост. Включайте новые интеграции только в полную версию и добавляйте проверку их отсутствия в Multi.
+`browser_edition.py` rebuilds `QA/output/browser-source` from the application resource list. In Python, JS, HTML and CSS mark Full-only blocks with standalone `@full-only` and `@end-full` comments. Never nest them. The C# copy defines `BROWSER_ONLY`. Multi ships only the compiled host. Keep new integrations in Full and test their absence in Multi.
 
-## Расширение ChatGPT
+## ChatGPT extension
 
-Обе Windows-сборки запускают `QA/chatgpt_extension.py` при упаковке. Для запуска из исходников один раз выполните `python QA/chatgpt_extension.py` из корня проекта. Распакованная копия хранится в игнорируемой папке `SwarmItBrowser/chatgpt-extension`. Для обновления закройте профили и переместите старую папку за пределы проекта.
+Both Windows builds run `QA/chatgpt_extension.py` during packaging. For source runs execute `python QA/chatgpt_extension.py` once from the root. The unpacked copy lives in ignored `SwarmItBrowser/chatgpt-extension`. Close profiles and move the old folder outside the project before updating.
 
-Версия, URL Chrome Web Store и SHA-256 архива закреплены в скрипте. Перед обновлением сверьте издателя, разрешения, версию и ID `hehggadaopoacecdllhhajmbjkdcmajg`. Сборка сверяет хеш архива и открытый ключ из заголовка CRX3. Для сохранения ID Chromium получает тот же ключ в поле `key` распакованного манифеста. В Windows `QA/launcher_smoke.py` на чистом профиле проверяет запуск фонового процесса с этим ID и связь с локальным расширением SWARM IT. Подключение аккаунта и выдача разрешений не входят в автоматический тест.
+The script pins version, Chrome Web Store URL and archive SHA-256. Before updating verify publisher, permissions, version and ID `hehggadaopoacecdllhhajmbjkdcmajg`. Packaging checks the archive hash and CRX3 header public key. Chromium uses the same `key` in the unpacked manifest to preserve the ID. On Windows `QA/launcher_smoke.py` checks background startup under this ID and communication with the local SWARM IT extension in a clean profile. Account connection and permission grants remain manual.

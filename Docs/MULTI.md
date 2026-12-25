@@ -1,28 +1,28 @@
-# SwarmIt Multi для Windows 10/11 x64
+# SwarmIt Multi for Windows 10/11 x64
 
-1. Распакуйте **SwarmIt-Multi-Windows-x64** целиком в отдельную папку с правом записи. Не смешивайте файлы двух сборок.
-2. Запустите **SwarmItMulti.exe** двойным щелчком. Python и Chromium входят в архив.
-3. Нажмите **Добавить прокси**, сохраните адрес, затем нажмите **Создать шаблон GitHub**. Откройте GitHub в строке шаблона. В комплектном Chromium нажмите **Заполнить вход GitHub** и подтвердите вход на сайте. Создайте профиль из шаблона. По умолчанию профиль открывает главную страницу ChatGPT.
-4. Нажмите **Открыть доску**. Выберите 1, 2, 3, 4 или 6 панелей. Введите адрес сайта и нажмите Enter. Для доски нужны .NET Framework 4.8 и [WebView2 Runtime x64](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Extract all of **SwarmIt-Multi-Windows-x64** into a separate writable folder. Never mix files from the two builds.
+2. Double-click **SwarmItMulti.exe**. Python and Chromium are included.
+3. Select **Add proxy**, save the address and select **Create GitHub template**. Open GitHub from the template row. In bundled Chromium choose **Fill GitHub sign-in** and confirm on the site. Create a profile from the template. Profiles open the ChatGPT home page by default.
+4. Select **Open board**. Choose 1, 2, 3, 4 or 6 panels. Type a URL and press Enter. The board requires .NET Framework 4.8 and [WebView2 Runtime x64](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-**F9** раскрывает имена и кнопки в левой панели профилей. Голубая подложка объединяет профили текущей страницы, белая отмечает выбранный профиль. **Ctrl+K** ищет профиль, **Ctrl+L** переводит фокус в адресную строку активной панели. Перетащите панель за точки или нажмите Alt со стрелкой на ручке. Кнопка разворота возвращает на доску без перезагрузки страницы.
+**F9** shows names and controls in the left profile panel. Blue groups profiles on the current page. White marks the selected profile. **Ctrl+K** searches profiles. **Ctrl+L** focuses the active panel’s address bar. Drag the dotted handle or use Alt and an arrow key on it. The expand button returns you to the board without reloading.
 
-Стрелка **↗** справа от имени и кнопка с двумя окнами на панели переносят текущую страницу WebView2 в отдельное окно без перезагрузки. Вход и черновик сохраняются. Закройте окно, чтобы вернуть страницу на доску. Поддерживаются установка расширений, сейф и раскладки отдельных окон.
+Select **↗** beside a name or the two-window icon to move the current WebView2 page to a separate window. Sign-in and drafts survive without reloading. Close the window to return the page. Multi supports extension installation, the vault and standalone window layouts.
 
-Данные находятся в `%LOCALAPPDATA%\SwarmItMulti\profiles`. Перед переходом закройте обе версии и сделайте отдельную копию. До первого запуска положите копию прежней папки `profiles` рядом с новым EXE. Если её нет, менеджер проверит PolkaProfiles. Существующее постоянное хранилище имеет приоритет. Запускайте версии по очереди, они используют один локальный порт расширения и общую блокировку доски.
+Data lives in `%LOCALAPPDATA%\SwarmItMulti\profiles`. Close both editions and make a separate backup before switching. Before the first launch, copy the old `profiles` folder beside the new EXE. If absent, the manager checks PolkaProfiles. An existing permanent store takes priority. Run one edition at a time because both use the same local extension port and board lock.
 
-После закрытия менеджера и всех окон используйте **Backup.cmd** для локальной копии и **Restore.cmd** для возврата к последней копии под тем же пользователем Windows. Прежнее состояние сохраняется в `before-restore-…`. Копии в `Backups` содержат конфиденциальные данные. Не передавайте их другим людям.
+Close the manager and all windows. Use **Backup.cmd** for a local copy and **Restore.cmd** to restore the latest backup under the same Windows user. The previous state stays in `before-restore-…`. Copies in `Backups` contain confidential data. Never share them.
 
-На странице входа GitHub или ChatGPT выберите аккаунт под адресной строкой. Если его ключ сохранён в сейфе, кнопка 2FA показывает текущий код и время до обновления. Нажмите её, чтобы скопировать код.
+On a GitHub or ChatGPT sign-in page, choose the account below the address bar. If its key is in the vault, the 2FA button shows the code and time until refresh. Click to copy.
 
-Нажмите **Atlas** или **F8**. Если загрузка не удалась, нажмите **Попробовать снова**. В открытой шторке можно работать с живым Атласом Квартала 01 и копировать текст. **Esc** закрывает шторку. Кнопка **⌨** меняет горячие клавиши Атласа, списка профилей и страниц доски.
+Click **Atlas** or press **F8**. Choose **Try again** if loading fails. Use the drawer to work with Kvartal 01 Atlas Live and copy text. **Esc** closes it. Use **⌨** to change shortcuts for Atlas, the profile list and board pages.
 
-## Управление вкладками через ChatGPT
+## Control tabs with ChatGPT
 
-В обе Windows-сборки входит [ChatGPT от OpenAI](https://chromewebstore.google.com/detail/chatgpt/hehggadaopoacecdllhhajmbjkdcmajg). Менеджер загружает его в отдельные окна Chromium и Chrome for Testing при запуске профиля. Расширение получает широкие права на страницы, вкладки и историю браузера. Автозагрузку для всех профилей можно выключить в **Настройки и справка** до запуска окна. Уже установленной версией из магазина управляйте в самом браузере.
+Both Windows builds include [ChatGPT by OpenAI](https://chromewebstore.google.com/detail/chatgpt/hehggadaopoacecdllhhajmbjkdcmajg). The manager loads it when a profile starts in a separate Chromium or Chrome for Testing window. It has broad access to pages, tabs and history. To disable automatic loading across profiles, open **Settings and Help** before launching a window. Manage existing store installations in the browser.
 
-1. На доске нажмите значок пазла в панели профиля и подтвердите запуск браузера для расширений. Сеанс WebView2 останется на доске, в Chromium может понадобиться отдельный вход.
-2. В окне профиля нажмите **Расширения → ChatGPT** или **Ctrl+Shift+точка**. Если включён компактный режим, выключите его в настройках менеджера и перезапустите профиль.
-3. Следуйте подсказкам OpenAI и подтвердите подключение нужного профиля. SWARM IT не подтверждает запросы доступа за вас. Проверьте подключение простой задачей, например попросите назвать заголовок открытой тестовой вкладки.
+1. Click the puzzle icon on a board panel and confirm the browser launch for extensions. The WebView2 session stays on the board. Chromium may require a separate sign-in.
+2. In the profile window, use **Extensions → ChatGPT** or **Ctrl+Shift+Period**. If compact mode is on, disable it in manager settings and restart the profile.
+3. Follow OpenAI’s prompts and confirm the intended profile. SWARM IT cannot approve access for you. Test the connection by asking for the title of an open test tab.
 
-В обычном Chrome и Edge установите расширение по ссылке выше в каждом нужном профиле. Комплектная копия обновляется вместе со сборкой. Для автозагрузки используйте путь к папке без запятых.
+In standard Chrome and Edge, install the extension from the link above in each required profile. The bundled version updates with the build. For automatic loading, choose a folder path without commas.

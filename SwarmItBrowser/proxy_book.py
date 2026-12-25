@@ -8,7 +8,7 @@ import subprocess
 import threading
 import time
 
-from proxy_relay import ProxyRelays
+from proxy_relay import ProxyRelays, adapters
 import vault
 
 IP_PAGE = "https://api64.ipify.org/"
@@ -70,12 +70,14 @@ def initialize(c):
     cols = {row["name"] for row in c.execute("PRAGMA table_info(proxy_book)")}
     if "auth_enc" not in cols:
         c.execute("ALTER TABLE proxy_book ADD COLUMN auth_enc BLOB NOT NULL DEFAULT X''")
+    if "adapter" not in cols:
+        c.execute("ALTER TABLE proxy_book ADD COLUMN adapter TEXT NOT NULL DEFAULT ''")
     for p in c.execute('SELECT DISTINCT proxy FROM profiles').fetchall():
         register(c, p["proxy"])
 
 
 def entries(c):
-    rows = c.execute("""SELECT b.id,b.label,b.address,b.revision,b.status,b.ip,b.ms,b.checked,b.reason,
+    rows = c.execute("""SELECT b.id,b.label,b.address,b.adapter,b.revision,b.status,b.ip,b.ms,b.checked,b.reason,
          length(b.auth_enc)>0 AS has_auth,count(p.id) AS uses FROM proxy_book b
          LEFT JOIN profiles p ON b.address=p.proxy GROUP BY b.id ORDER BY b.id DESC""")
     return [dict(row) for row in rows]
@@ -89,11 +91,13 @@ class ProxyBook:
 
     def route(self, c, address):
         address = self.validate(address)
-        row = c.execute("SELECT auth_enc FROM proxy_book WHERE address=?", (address,)).fetchone()
-        if not row or not row["auth_enc"]:
+        row = c.execute("SELECT auth_enc,adapter FROM proxy_book WHERE address=?", (address,)).fetchone()
+        if not row or not (row["auth_enc"] or row["adapter"]):
             return address
+        if row["adapter"] and row["adapter"] not in adapters():
+            raise self.error("Сетевой адаптер прокси недоступен. Проверьте подключение или выберите другой адаптер.")
         try:
-            return self.relays.route(address, row["auth_enc"], vault.decrypt_secret)
+            return self.relays.route(address, row["auth_enc"], vault.decrypt_secret, row["adapter"])
         except (OSError, ValueError) as exc:
             raise self.error("Не удалось открыть сохранённую авторизацию прокси.") from exc
 
@@ -173,17 +177,24 @@ class ProxyBook:
                 name = self.field(data, 'label', 55, True)
                 address = self.validate(self.field(data, 'address', 300, True))
                 auth = self.credentials(address, data, existing)
+                previous = existing["adapter"] if existing else ""
+                adapter = self.field(data, "adapter", 36) if "adapter" in data else previous
+                if adapter and adapter != previous and adapter not in adapters():
+                    raise self.error("Сетевой адаптер недоступен. Откройте настройки прокси заново.")
                 if not existing:
-                    item=c.execute("INSERT INTO proxy_book(label,label_key,address,auth_enc) VALUES(?,?,?,?)",
-                                   (name,name.casefold(),address,auth))
+                    item=c.execute("INSERT INTO proxy_book(label,label_key,address,auth_enc,adapter) VALUES(?,?,?,?,?)",
+                                   (name,name.casefold(),address,auth,adapter))
                     return {"id":item.lastrowid}
-                if existing['address'] != address or existing['auth_enc'] != auth:
+                if adapter != previous and any(proc and proc.poll() is None for proc in
+                                               (self.store.board_process, self.store.groups_process)):
+                    raise self.error("Закройте доску и группы перед сменой сетевого адаптера.")
+                if existing['address'] != address or existing['auth_enc'] != auth or adapter != previous:
                     self.require_closed_profiles(c, existing["address"])
                     c.execute("UPDATE profiles SET proxy=?,revision=revision+1 WHERE proxy=?",(address,existing["address"]))
                     c.execute("UPDATE proxy_book SET ip='', checked=NULL, status='', ms=NULL, reason='' WHERE id=?",
                               (existing["id"],))
-                c.execute("""UPDATE proxy_book SET label=?,label_key=?,address=?,auth_enc=?,revision=revision+1 WHERE id=?""",
-                          (name,name.casefold(),address,auth,existing['id']))
+                c.execute("""UPDATE proxy_book SET label=?,label_key=?,address=?,auth_enc=?,adapter=?,revision=revision+1 WHERE id=?""",
+                          (name,name.casefold(),address,auth,adapter,existing['id']))
                 return {"id":existing["id"]}
         except sqlite3.IntegrityError:
             raise self.error("Такое имя или адрес уже есть в списке.") from None

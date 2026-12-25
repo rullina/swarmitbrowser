@@ -27,7 +27,7 @@ const proxies=[{id:11,label:'Тест',revision:1,address:'socks5://192.0.2.7:10
 const act=async (url,o)=>{
  const payload=JSON.parse(o.body);
  let resp={};
- if(payload.action==='list')resp={proxies,receiver:true,browsers:['Chrome','Edge'],profiles:[...list].reverse().map(x=>({...x})),location:'local'};
+ if(payload.action==='list')resp={proxies,adapters:{wifi:'Wi-Fi'},receiver:true,browsers:['Chrome','Edge'],profiles:[...list].reverse().map(x=>({...x})),location:'local'};
  else if(payload.action==='create'||payload.action==='copy'){
    assert(payload.proxy.includes('://'));assert(payload.engine);
    assert(!Object.hasOwn(payload,'character'));
@@ -120,8 +120,15 @@ const testScript=String.raw`
  assert.equal(nodes.rows.children.length,2);
  navigate('proxies'); assert.equal(nodes.bookRows.children.length,1);
  nodes.add.onclick();assert(nodes.proxyEditor.open);nodes.proxyLabel.value='Имя';nodes.proxyInput.value='http://second.example:8080';
+ assert.equal(nodes.proxyAdapter?.value,'');
+ nodes.proxyAdapter.value='wifi';
  nodes.proxyInput.oninput();await nodes.proxyForm.onsubmit({preventDefault(){}});
  assert.equal(nodes.bookRows.children.length,2);
+ assert.equal(state.proxies[1].adapter,'wifi');
+ state.adapters={};editProxy(state.proxies[1]);
+ assert.equal(nodes.proxyAdapter.value,'wifi');
+ assert(nodes.proxyAdapter.children.some(option=>option.value==='wifi'));
+ nodes.proxyEditor.close();
  navigate('all');nodes.add.onclick();assert.equal(nodes.formTitle.textContent,'Новый профиль');
  nodes.preset.value=state.proxies[0].address;nodes.preset.onchange();
  assert.equal(nodes.endpoint.value,'192.0.2.7:1080');nodes.editor.close();

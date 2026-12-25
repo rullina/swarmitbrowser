@@ -1,12 +1,79 @@
-"""Loopback SOCKS5 for Chromium, with authenticated SOCKS5 or HTTP(S) upstream."""
+"""Loopback SOCKS5 for Chromium, with optional authentication for SOCKS5 or HTTP(S) upstream."""
 import base64
+import ctypes
 import ipaddress
+import os
 import select
 import socket
 import socketserver
 import ssl
 import threading
 from urllib.parse import urlsplit
+from uuid import UUID
+
+
+def adapters():
+    """Store the Windows interface GUID. Indices can change and aliases can be renamed."""
+    if os.name != "nt":
+        return {}
+    api = ctypes.windll.iphlpapi
+    choices = {}
+    try:
+        interfaces = socket.if_nameindex()
+    except OSError:
+        return {}
+    for index, _ in interfaces:
+        luid = ctypes.c_uint64()
+        guid = ctypes.create_string_buffer(16)
+        alias = ctypes.create_unicode_buffer(257)
+        if (api.ConvertInterfaceIndexToLuid(index, ctypes.byref(luid))
+                or luid.value >> 48 == 24  # IF_TYPE_SOFTWARE_LOOPBACK
+                or api.ConvertInterfaceLuidToGuid(ctypes.byref(luid), guid)
+                or api.ConvertInterfaceLuidToAlias(ctypes.byref(luid), alias, len(alias))):
+            continue
+        choices[str(UUID(bytes_le=guid.raw))] = alias.value
+    return choices
+
+
+def adapter_index(adapter):
+    if os.name != "nt":
+        raise OSError("Windows adapter unavailable")
+    api = ctypes.windll.iphlpapi
+    luid = ctypes.c_uint64()
+    index = ctypes.c_uint32()
+    guid = ctypes.create_string_buffer(UUID(adapter).bytes_le, 16)
+    if (api.ConvertInterfaceGuidToLuid(guid, ctypes.byref(luid))
+            or api.ConvertInterfaceLuidToIndex(ctypes.byref(luid), ctypes.byref(index))
+            or not index.value):
+        raise OSError("Proxy adapter unavailable")
+    return index.value
+
+
+def select_adapter(conn, index):
+    # Winsock IP_UNICAST_IF uses network order. IPV6_UNICAST_IF uses host order.
+    if conn.family == socket.AF_INET:
+        conn.setsockopt(socket.IPPROTO_IP, 31, index.to_bytes(4, "big"))
+    else:
+        conn.setsockopt(socket.IPPROTO_IPV6, 31, index)
+
+
+def open_upstream(endpoint, adapter):
+    if not adapter:
+        return socket.create_connection((endpoint.hostname, endpoint.port), timeout=10)
+    index = adapter_index(adapter)
+    error = OSError("Proxy address unavailable")
+    for family, kind, proto, _, addr in socket.getaddrinfo(
+            endpoint.hostname, endpoint.port, type=socket.SOCK_STREAM):
+        conn = socket.socket(family, kind, proto)
+        try:
+            conn.settimeout(10)
+            select_adapter(conn, index)
+            conn.connect(addr)
+            return conn
+        except OSError as exc:
+            conn.close()
+            error = exc
+    raise error
 
 
 def read_exact(conn, size):
@@ -32,12 +99,14 @@ def read_address(conn, kind):
 
 
 def connect_socks(conn, username, password, destination):
-    conn.sendall(b"\x05\x01\x02")
-    if read_exact(conn, 2) != b"\x05\x02":
+    method = b"\x02" if username else b"\x00"
+    conn.sendall(b"\x05\x01" + method)
+    if read_exact(conn, 2) != b"\x05" + method:
         raise OSError("Proxy refused SOCKS authentication")
-    conn.sendall(b"\x01" + bytes([len(username)]) + username + bytes([len(password)]) + password)
-    if read_exact(conn, 2) != b"\x01\x00":
-        raise OSError("Proxy rejected credentials")
+    if username:
+        conn.sendall(b"\x01" + bytes([len(username)]) + username + bytes([len(password)]) + password)
+        if read_exact(conn, 2) != b"\x01\x00":
+            raise OSError("Proxy rejected credentials")
     conn.sendall(b"\x05\x01\x00" + destination)
     version, status, _, kind = read_exact(conn, 4)
     if (version, status) != (5, 0):
@@ -50,9 +119,10 @@ def connect_http(conn, username, password, host, port):
     if not host or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.:_" for char in host):
         raise OSError("Invalid proxy destination")
     authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
-    auth = base64.b64encode(username + b":" + password)
-    conn.sendall(f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n".encode("ascii")
-                 + b"Proxy-Authorization: Basic " + auth + b"\r\n\r\n")
+    headers = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n".encode("ascii")
+    if username:
+        headers += b"Proxy-Authorization: Basic " + base64.b64encode(username + b":" + password) + b"\r\n"
+    conn.sendall(headers + b"\r\n")
     # Avoid consuming bytes from the tunnel beyond the CONNECT response headers.
     header = bytearray()
     while not header.endswith(b"\r\n\r\n"):
@@ -100,7 +170,7 @@ class ProxyConnection(socketserver.BaseRequestHandler):
             port_bytes = read_exact(client, 2)
             endpoint = self.server.endpoint
             username, password = self.server.credentials
-            with socket.create_connection((endpoint.hostname, endpoint.port), timeout=10) as connection:
+            with open_upstream(endpoint, self.server.adapter) as connection:
                 upstream = connection
                 if endpoint.scheme == "https":
                     upstream = ssl.create_default_context().wrap_socket(connection, server_hostname=endpoint.hostname)
@@ -131,14 +201,15 @@ class ProxyRelays:
         self.servers = {}
         self.lock = threading.Lock()
 
-    def route(self, address, secret, decrypt):
-        key = (address, secret)
+    def route(self, address, secret, decrypt, adapter=""):
+        key = (address, secret, adapter)
         with self.lock:
             server = self.servers.get(key)
             if server is None:
-                username, password = decrypt(secret).split("\n", 1)
+                username, password = decrypt(secret).split("\n", 1) if secret else ("", "")
                 server = ProxyServer(("127.0.0.1", 0), ProxyConnection)
                 server.endpoint = urlsplit(address)
+                server.adapter = adapter
                 server.credentials = username.encode("utf-8"), password.encode("utf-8")
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 self.servers[key] = server

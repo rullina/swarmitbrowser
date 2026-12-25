@@ -330,6 +330,8 @@
         </div>
         <label class="check" id="proxyClearOption" hidden><input id="proxyClear" type="checkbox">Удалить сохранённую авторизацию</label>
         <p class="hint" id="proxySavedAuth" hidden>Авторизация сохранена. Оставьте поля пустыми, чтобы её сохранить.</p>
+        <label>Сетевой адаптер для подключения к прокси<select id="proxyAdapter"></select></label>
+        <p class="hint">Если VPN мешает работе прокси, выберите Wi-Fi или Ethernet. Тогда соединение с прокси может идти вне VPN. Если выбранный адаптер недоступен, подключение прервётся.</p>
       </fieldset>
       <div id="usedBy" class="hint notice" hidden></div>
       <div class="warning" id="proxyError" role="alert" hidden></div>

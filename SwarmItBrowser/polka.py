@@ -465,7 +465,7 @@ class Profiles:
         label = characters.profile_name(nick, {p["namekey"] for p in rows_raw})
         return dict(next_character=dict(name=nick, label=label, mascot=face, number=number),
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
-                    proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
+                    proxies=entries, adapters=proxy_book.adapters(), receiver=self.receiver, rofl=bool(prefs.get("rofl")),
                     compact=bool(prefs.get("compact", DEFAULT_COMPACT)),
                     chatgpt_available=self.chatgpt_dir is not None, chatgpt=bool(prefs.get("chatgpt", 1)),
                     mascots=identity.MASCOTS, palette=identity.PALETTE, character_colors=identity.CHARACTER_COLORS)
@@ -1455,7 +1455,7 @@ def main():
             if proc.poll() is not None and time.monotonic() - panel.last >= grace:
                 with panel.store.tx(write=False) as c:
                     rows = c.execute("""SELECT p.pid FROM profiles p JOIN proxy_book b ON b.address=p.proxy
-                                        WHERE p.pid>0 AND length(b.auth_enc)>0""").fetchall()
+                                        WHERE p.pid>0 AND (length(b.auth_enc)>0 OR b.adapter<>'')""").fetchall()
                 workspace_open = any(process is not None and process.poll() is None for process in
                                      (panel.store.board_process, panel.store.groups_process))
                 uses_relay = panel.store.book.relays.servers and any(

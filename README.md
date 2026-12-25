@@ -121,6 +121,10 @@ The panel **Codex** button adds up to 3,600 characters of current page text. Rem
 
 For a new profile or GitHub template, select a saved proxy or enter its address and port. If needed, expand **Add proxy authentication** and enter the credentials. Windows DPAPI protects them. Profiles and copies sharing the address reuse one saved entry. Edit it under **Proxies**. HTTP and HTTPS use Basic. SOCKS5 uses username and password. The manager keeps serving authenticated proxies for active profiles after its window closes.
 
+If a VPN interrupts proxy access, close the affected profiles, board and groups. Under **Прокси → Изменить → Сетевой адаптер для подключения к прокси**, choose Wi-Fi or Ethernet and save. Use **Проверить** before and after connecting the VPN and confirm the expected proxy IP. This setting applies to every profile sharing that proxy. Choose **Автоматически (маршрут Windows)** to restore Windows routing.
+
+A selected adapter can carry the connection to the proxy outside the VPN. The proxy may see your ISP address. SwarmIt never switches adapters automatically in this mode. Windows still resolves the proxy hostname and VPN firewall rules still apply. The proxy must accept SOCKS5 or HTTP(S) CONNECT. Save credentials in SwarmIt if required.
+
 Open **Templates → Create template** and specify a proxy. The GitHub button in that row opens the template browser. Sign-in persists there. For an old template in **Archive**, choose **Move to GitHub templates**.
 
 Close its window and choose **Create profile** or **Create multiple profiles from template**. Creation and import forms offer the same template through **Choose a template with an account**. For linked profiles, the manager’s GitHub button opens the shared template window with its proxy. You can link existing profiles in settings. Copies inherit the link. Template cookies and vault stay in the template. Regular tabs and WebView2 use independent sign-ins. Enter passwords and second factors only on verified pages.

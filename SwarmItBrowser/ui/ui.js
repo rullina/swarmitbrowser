@@ -977,8 +977,9 @@ function renderBook() {
     const bf = make('span', 'proxy-flag');
     bf.innerHTML = flagSvg(q.label);
     bEl.append(bf, document.createTextNode(q.label));
+    const adapter = q.adapter ? ' · ' + (state.adapters?.[q.adapter] || 'Адаптер недоступен') : '';
     info.append(bEl, make('code', '', q.address), make('small', q.uses>8 ? 'auth' : '',
-      `Профилей: ${q.uses}${q.has_auth ? ' · авторизация сохранена' : ''}${q.uses>8 ? ' · большая группа' : ''}`));
+      `Профилей: ${q.uses}${adapter}${q.has_auth ? ' · авторизация сохранена' : ''}${q.uses>8 ? ' · большая группа' : ''}`));
     const result = make('div', 'probe');
     const lbl = q.status === 'ok' ? '✓ Работает' : q.status === 'auth' ? '! Требуется вход' : q.status ? '✗ Ошибка' : 'Нет проверки';
     result.append(make('strong', q.status, testing === q.id ? 'Проверяем…' : lbl));
@@ -1014,13 +1015,20 @@ function editProxy(q = null, continueToTemplate = false) {
   const [kind, address] = (q?.address || 'http://').split('://');
   el('proxyInput').value = address;
   el('proxyKind').value = kind;
+  const adapters = state.adapters || {};
+  const selected = q?.adapter || '';
+  const menu = el('proxyAdapter');
+  menu.replaceChildren(new Option('Автоматически (маршрут Windows)', ''),
+    ...Object.entries(adapters).map(([id, name]) => new Option(name, id)));
+  if (selected && !adapters[selected]) menu.append(new Option('Адаптер недоступен', selected));
+  menu.value = selected;
   el('proxyLogin').value = '';
   el('proxyPassword').value = '';
   el('proxyClear').checked = false;
   el('proxyClearOption').hidden = !q?.has_auth;
   el('proxySavedAuth').hidden = !q?.has_auth;
   el('usedBy').hidden = !q?.uses;
-  el('usedBy').textContent = `Связано профилей: ${q?.uses || 0}. Изменение адреса применится ко всем.`;
+  el('usedBy').textContent = `Связано профилей: ${q?.uses || 0}. Изменения применятся ко всем.`;
   el('proxyError').hidden = true;
   el('proxyEditor').showModal();
   el('proxyLabel').focus();
@@ -1039,6 +1047,7 @@ el('proxyForm').onsubmit = async e => {
     data.proxy_login = el('proxyLogin').value.trim();
     data.proxy_password = el('proxyPassword').value;
     data.proxy_clear = el('proxyClear').checked;
+    data.adapter = el('proxyAdapter').value;
 
     await request(editEntry ? 'proxy_update' : 'proxy_new', data);
     el('proxyLogin').value = el('proxyPassword').value = '';

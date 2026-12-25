@@ -11,6 +11,9 @@ import sys, threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from polka import Panel, Profiles
+import proxy_book
+
+proxy_book.adapters = lambda: {"test-adapter": "Wi-Fi"}
 
 with TemporaryDirectory() as root:
     store = Profiles(Path(root), {"Chromium": "fixture"})
@@ -50,6 +53,8 @@ async function run() {
     await page.click('#firstProxy');
     await page.fill('#proxyLabel', 'Fixture');
     await page.fill('#proxyInput', '127.0.0.1:9');
+    assert.equal(await page.inputValue('#proxyAdapter'), '');
+    await page.selectOption('#proxyAdapter', {label:'Wi-Fi'});
     await page.click('#proxySubmit');
     await page.waitForSelector('#editor[open]');
     assert.equal(await page.inputValue('#endpoint'), '127.0.0.1:9');
@@ -78,6 +83,10 @@ async function run() {
     await page.click('#prepare');
     await page.waitForSelector('#addonPath');
     assert.match(await page.inputValue('#addonPath'), /usage-addon[/\\][a-f0-9]{32}$/);
+    await page.keyboard.press('Escape');
+    await page.click('[data-tab="proxies"]');
+    await page.click('#bookRows [title="Изменить"]');
+    assert.equal(await page.inputValue('#proxyAdapter'), 'test-adapter');
     assert.deepEqual(errors, []);
     console.log('Multi manager OK: ChatGPT home, board, extension setup, no groups or quotas');
   } finally {

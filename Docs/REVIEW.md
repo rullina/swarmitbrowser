@@ -1,86 +1,87 @@
-# SwarmIt 2.1 · ревизия
+# SwarmIt 2.1 review
 
-Координаты замечаний относятся к исходному SwarmIt-Browser-Handoff.zip из Original. В проекте 2.1 строки изменились, поэтому для исправлений ниже указаны новые модули и функции. Оценка относится к риску для данных и работе владельца. Ревизия охватывает защитные меры, код и воспроизводимые проверки. Полноценная сертификация безопасности и проверка живой авторизации не проводились.
+Line numbers refer to SwarmIt-Browser-Handoff.zip in Original. Use the named modules and functions for 2.1. Severity reflects risks to data and owner workflows. Review covered safeguards, code and reproducible checks. No security certification or live authentication test.
 
-## Критичные
+## Critical
 
-| Исходные места | Последствие | Что изменено |
+| Original locations | Risk | Change |
 |---|---|---|
-| identity.py 100–108, 136–160, 174 | После ошибки чтения или разбора программа могла принять настройки за пустой объект и записать его поверх реальных данных | Сначала читаются оба файла. Ошибка останавливает запуск. Замена каждого файла атомарна по отдельности |
-| identity.py 177–222, polka.py 429–436, 447–469, 628–662 | Полная копия пропускала ошибки отдельных файлов. Копирование всей папки переносило состояние Chrome и расширений. Поздний сбой подготовки дополнений мог оставить записанную строку без папки | Создаются чистые каталоги. Только настройки менеджера и по выбору Bookmarks. Неудача подготовки расширения учитывается отдельно |
-| vault.py 58–72, 326–392, ui/ui.js 930–934 | Вне Windows существовал запасной формат с открытым текстом. Рассылка могла изменить запись с совпадающими сайтом и логином в другом профиле | Запись секретов требует DPAPI. Убраны рассылка и копирование сейфа между профилями |
-| polka.py 507–544, 617–640, 733–755 | Неоднозначные поля импорта могли попадать в заметки вместе с чувствительными данными. Заметки попадали в экспорт | Явная проверка формата с номером строки. Из экспорта исключены заметки и стартовые URL |
-| polka.py 178–204, 675–685, 830–843, ui/ui.js 649–669 | Завершение процесса могло считаться успешным до фактического закрытия. Возникал риск повторного запуска в занятую папку | Проверяется принадлежность запуска этому менеджеру, соответствие каталога, результат ожидания и актуальность PID. UI сообщает об отказе |
+| identity.py 100–108, 136–160, 174 | Read or parse errors could overwrite real settings with an empty object | Read both files first. Stop startup on errors. Each replacement is individually atomic. |
+| identity.py 177–222, polka.py 429–436, 447–469, 628–662 | Full copies ignored file failures and carried Chrome and extension state. Late extension failure could leave a row without a directory. | Create clean directories with manager settings and optional Bookmarks only. Report extension setup failures separately. |
+| vault.py 58–72, 326–392, ui/ui.js 930–934 | Plaintext fallback outside Windows. Broadcast could change a matching site and login in another profile. | Require DPAPI for secrets. Removed broadcast and cross-profile vault copying. |
+| polka.py 507–544, 617–640, 733–755 | Ambiguous import fields could leak sensitive data through exported notes | Validate format by line. Exclude notes and start URLs from exports. |
+| polka.py 178–204, 675–685, 830–843, ui/ui.js 649–669 | Premature shutdown success allowed relaunch in an occupied directory | Verify manager ownership, directory, wait result and current PID. Report refusal in UI. |
 
-## Средние
+## Medium
 
-| Исходные места | Замечание и решение |
+| Original locations | Finding and resolution |
 |---|---|
-| usage.py 82–129, 132–149, 176–186, 310–348 | Разведены подготовка файлов, активная привязка и недавний контакт. Действуют отдельные каталоги и проверка пары Origin и LOCAL_BINDING. Для запросов к loopback проверяются маршрут, точный Host, Origin, тип и размер тела |
-| extension/autofill.js 5–42, 189–224 | Автоввод доверял меняющейся странице авторизации. В 2.1 скрипт и API выдачи паролей расширению исключены. Одиночный OTP, шесть полей и сеттеры React/Next.js автоматически не заполняются |
-| usage.py 276–288, extension/worker.js 105–115 | Статус последней вкладки мог затереть непрочитанный результат другой. Хранение раздельное по профилю и вкладке, закрытие снимает только её сигнал |
-| extension/chat_status.js 49–104, 121–122 | Наблюдение с интервалом могло пропустить короткую генерацию или принять переход ко входу за завершение. Добавлены наблюдение DOM, подтверждение окончания и проверка фокуса |
-| extension/manifest.json 26–41, extension/watch.js 3–27, extension/parse.js 3–27 | Переход на страницу лимитов без перезагрузки и отличия в тексте могли давать пропуски. Обновлены проверка маршрута и разбор процента, есть 24 искусственных примера. Это эвристики |
-| polka.py 46–75, 124–134, 293–298, 321–348 | Выбор движка и доступ к SQLite разделены. Чтение использует обычную транзакцию. Запуски профилей и изменения контролируются ревизиями |
-| ui/ui.js 272–291, 337–345, 433–436, 1314–1323, 1435–1437 | Устаревший ответ мог перерисовать список после действия. Выделение могло оставаться у скрытой строки. Один активный запрос обновления, повтор после изменений, очистка скрытых целей |
-| taskbar.py 82–99, 158–166, 183–194, 205–266 | Поиск окна по заголовку, повтор после смены HWND, результат COM и освобождение ресурсов требовали доработки. Слот 18 для SetOverlayIcon в исходнике верный. Добавлены проверка PID, обработка HRESULT, повторная установка и освобождение значков и GDI-объектов |
+| usage.py 82–129, 132–149, 176–186, 310–348 | Separate preparation, active binding and recent contact. Use separate directories and verify Origin with LOCAL_BINDING. Validate loopback route, exact Host, Origin, body type and size. |
+| extension/autofill.js 5–42, 189–224 | Autofill trusted changing sign-in pages. Removed the script and extension password API in 2.1. No automatic single OTP, six-field or React/Next.js setter input. |
+| usage.py 276–288, extension/worker.js 105–115 | Last-tab status could overwrite another unread reply. Store by profile and tab. Closing clears only that tab’s signal. |
+| extension/chat_status.js 49–104, 121–122 | Polling missed short generations or mistook sign-in navigation for completion. Added DOM observation, completion confirmation and focus checks. |
+| extension/manifest.json 26–41, extension/watch.js 3–27, extension/parse.js 3–27 | In-page navigation and wording changes could hide limits. Updated route and percentage heuristics with 24 synthetic examples. |
+| polka.py 46–75, 124–134, 293–298, 321–348 | Separate engine selection and SQLite access. Read in a regular transaction. Track launches and changes by revision. |
+| ui/ui.js 272–291, 337–345, 433–436, 1314–1323, 1435–1437 | Stale replies could redraw lists and retain hidden selections. Allow one active refresh, repeat after changes and clear hidden targets. |
+| taskbar.py 82–99, 158–166, 183–194, 205–266 | Improved title lookup, HWND replacement, COM handling and cleanup. Original SetOverlayIcon slot 18 was correct. Check PID and HRESULT, reapply overlays and release icons and GDI objects. |
 
-## Мелкие
+## Minor
 
-- В ui/ui.js 87–114 и polka.py 901–902 не совпадали способ обновления favicon и правила загрузки изображений. Локальный значок и нижняя сота теперь меняют состояние.
-- В ui/mascots.js 211–237, 266–288 исправлено распознавание стран по русским словам и отдельным кодам UK, GB и CA. Флаг описывает подпись прокси. Реальную геолокацию код не проверяет.
-- В ui/ui.js 148–150, 683–693, 974–976, 1426–1433 доработаны переход к окну, дата с годом и обработка клавиатуры вне полей.
-- В ui/ui.css 142, 266, 333, 774–779 уточнены размеры на узкой ширине. В test_ui.cjs 5–13, 55–56, 73–76 и test_extension.cjs 19 обновлены имитации DOM и проверки интерфейса.
+- ui/ui.js 87–114 and polka.py 901–902 now align favicon updates with image policy. The local icon and bottom hexagon reflect status.
+- ui/mascots.js 211–237, 266–288 recognizes Russian country names and standalone UK, GB and CA. Flags reflect proxy labels. Actual geolocation remains unverified.
+- ui/ui.js 148–150, 683–693, 974–976, 1426–1433 improves window switching, dates with years and keyboard handling outside inputs.
+- ui/ui.css 142, 266, 333, 774–779 improves narrow widths. Updated DOM mocks and UI checks in test_ui.cjs 5–13, 55–56, 73–76 and test_extension.cjs 19.
 
-## Исправления и пределы гарантий
+## Fixes and limits
 
-**Профили.** polka.py → Profiles.save, bulk_import и run, identity.py → _read_json и apply_chrome_identity. Старый copy_full_profile больше не вызывается. У каждой копии собственный UID и пустой сеанс. Вход в GitHub придётся выполнить отдельно. Windows может не показать все признаки блокировки файлов, особенно при внешнем запуске того же профиля. Перед обновлением всегда закрывайте Chrome. Сбой между изменениями двух JSON остаётся возможным. Не удаляйте повреждённые Preferences или Local State без резервной копии.
+**Profiles.** See polka.py `Profiles.save`, `bulk_import` and `run`, and identity.py `_read_json` and `apply_chrome_identity`. `copy_full_profile` is unused. Each copy starts with its own UID and empty session. Sign into GitHub separately. Windows may hide locks, especially after external profile launches. Close Chrome before updating. Failure between JSON writes remains possible. Back up corrupt Preferences or Local State before removal.
 
-**Остановка.** browser_runtime.py → stop_profile_process. В Windows менеджер отправляет WM_CLOSE своим видимым окнам и ждёт основной процесс до пяти секунд. Chrome завершает дочерние процессы самостоятельно. Код не гарантирует завершение каждого дочернего PID. Для чужого, оставшегося после перезапуска или не ответившего процесса безопасный исход — ручное закрытие. Это отдельный пункт проверки Windows.
+**Shutdown.** `browser_runtime.py` → `stop_profile_process` sends WM_CLOSE to visible manager-owned windows on Windows and waits up to five seconds for the main process. Chrome manages children. Some child PIDs may remain. Manually close unrelated, orphaned or unresponsive processes. Verify separately on Windows.
 
-**Каналы.** У менеджера случайный локальный порт, собственный секрет панели и проверка Origin. У расширения 127.0.0.1:38746 и только /profile, /chat_status, /snapshot. В usage.py → extension_origin, _binding_profile, prepare и ReceiverHandler ожидаемый ID распакованного расширения вычисляется из его пути. Привязка проверяется вместе с Origin и состоянием профиля. Для одной и той же папки расширения в двух браузерах идентификатор одинаков. Менеджер избегает этого при штатном создании профиля. Ручная повторная загрузка чужого каталога или копирование корня данных остаются за пределами гарантии. Нельзя считать loopback защитой от программ, уже работающих под тем же пользователем Windows. Обновление существующей папки идёт по файлам, манифест последним. Изменение файлов и SQLite не образует единой транзакции.
+**Channels.** The manager uses a random local port, panel secret and Origin checks. The extension uses 127.0.0.1:38746 with only `/profile`, `/chat_status` and `/snapshot`. In usage.py, `extension_origin`, `_binding_profile`, `prepare` and `ReceiverHandler` derive the expected unpacked extension ID from its path and check binding, Origin and profile state. Two browsers using the same extension folder share its ID. Normal creation avoids this. Manual directory reuse and data-root copying fall outside guarantees. Loopback cannot isolate programs running as the same Windows user. Existing folders update file by file, manifest last. Files and SQLite lack a shared transaction.
 
-**Установка.** В Chromium и Chrome for Testing используется поддерживаемый --load-extension. Обычный Chrome 137+ требует штатной установки. Обхода ограничений нет. Если путь содержит запятую, параметр загрузки пропускается. Наиболее предсказуемая схема для существующего Chrome — подготовить папку в «Лимитах», установить один раз, проверить связь. Для новых профилей можно выбрать актуальный Chrome for Testing, который обновляет сам владелец. Компактные окна используют --app только для разрешённых HTTPS-страниц чатов. Экран авторизации, проверка IP, GitHub, страница показателей и произвольные сайты при прямом запуске открываются обычным способом. Для работы с адресной строкой или расширениями верните обычное окно.
+**Installation.** Chromium and Chrome for Testing support `--load-extension`. Standard Chrome 137+ requires normal installation. Never bypass restrictions. Paths containing commas skip the option. For existing Chrome prepare the folder in “Лимитах”, install once and verify connection. New profiles may use current, owner-maintained Chrome for Testing. Compact windows use `--app` only for allowed HTTPS chats. Direct launches of sign-in, IP checks, GitHub, metrics and arbitrary sites use normal windows. Restore a regular window for the address bar or extensions.
 
-**Сейф.** vault.py → backup, restore, apply. Пароли и ключи TOTP защищаются Windows DPAPI. В БД логин, сайт и заметки остаются текстом. Архив .swarm имеет дополнительную внешнюю защиту DPAPI. Восстановление возможно только в пустой сейф исходного UID в прежней среде пользователя Windows. JSON-список профилей содержит имена и адреса прокси. Его тоже считайте личным. Приложение не обеспечивает очистку истории буфера обмена Windows. Для TOTP поддерживаются SHA1, 6 цифр, период 30 с. Коды рассчитываются локально.
+**Vault.** See vault.py `backup`, `restore` and `apply`. Windows DPAPI protects passwords and TOTP keys. Logins, sites and notes remain plaintext in the database. The .swarm archive has outer DPAPI protection. Restore only into the original UID’s empty vault under the same Windows user environment. Treat profile JSON with names and proxy addresses as private. The app does not clear Windows clipboard history. Local TOTP supports SHA1, six digits and 30 seconds.
 
-**Состояния.** В chat_state.py сводка агрегируется по вкладкам, unread живёт до прочтения или закрытия вкладки при работающем профиле. Состояние в памяти не переживает перезапуск. Тексты переписок не являются частью сообщений расширения. Липкость основана на видимости и фокусе, поэтому программа не знает наверняка, прочёл ли человек ответ. Лимиты на странице Codex относятся к показателям этой страницы. Универсального измерителя лимита всех моделей ChatGPT здесь нет. Для Claude и Gemini в менеджере предусмотрены ручные проценты.
+**Status.** chat_state.py aggregates tabs. While running, unread persists until read or tab closure. Restart loses in-memory state. Extension messages exclude conversations. Visibility and focus only approximate reading. Codex page limits describe that page alone. No universal ChatGPT model meter exists here. Claude and Gemini use manual percentages.
 
-**Разделение кода.** Работа с процессами вынесена в browser_runtime.py, операционной системой в win_windows.py, раскладками в workspaces.py, персонажами в characters.py, статусами в chat_state.py, запуском групп в rooms.py. На клиенте выделены ui/refresh.js, ui/status.js, ui/layouts.js, ui/vault.js. Следующий шаг — выделить из polka.py разбор массового ввода и HTTP-транспорт, из ui/ui.js форму профиля и выбор строк. При этом сохранить контракт существующих тестов и один источник состояния.
+**Structure.** browser_runtime.py handles processes, win_windows.py the OS, workspaces.py layouts, characters.py characters, chat_state.py status and rooms.py group launch. Client modules include ui/refresh.js, ui/status.js, ui/layouts.js and ui/vault.js. Next extract bulk parsing and HTTP transport from polka.py, and profile forms and row selection from ui/ui.js. Preserve test contracts and one state source.
 
-**Группы.** Windows/SwarmDesk.cs содержит отдельную доверенную оболочку и независимые WebView2 для сайтов. Доступ к сообщениям хоста получает локальная страница по виртуальному адресу. Сайты не получают этот обработчик. Пользовательские кнопки только записывают текст в системный буфер. В desk/slots.js номер места не зависит от сворачивания. Хост сохраняет раскладку по ревизии для обоих окон. Атлас подставляет изображения в локально открытые карточки по опубликованному имени и возвращает короткую отметку с узлом. Изменение страницы локально, картинка совпавшего персонажа становится доступна коду этой страницы. Комментарии из браузера не публикуются.
+**Groups.** Windows/SwarmDesk.cs separates the trusted local shell from independent site WebView2 instances. Only the local virtual page gets the host message handler. Custom buttons only copy text to the system clipboard. desk/slots.js keeps slot numbers stable through collapse. The host versions both windows’ layouts. Atlas matches published names, inserts portraits locally and returns a short node status. Page code can access the matched portrait. No browser comments are published.
 
-**Справочные материалы.** [Схема ID Chromium](https://chromium.googlesource.com/chromium/src/+/main/components/crx_file/id_util.cc) · [Microsoft SetOverlayIcon](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist3-setoverlayicon) · [MoveWindowToDesktop](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-ivirtualdesktopmanager-movewindowtodesktop) · [WebView2](https://learn.microsoft.com/microsoft-edge/webview2/).
+[Chromium IDs](https://chromium.googlesource.com/chromium/src/+/main/components/crx_file/id_util.cc) · [Microsoft SetOverlayIcon](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist3-setoverlayicon) · [MoveWindowToDesktop](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-ivirtualdesktopmanager-movewindowtodesktop) · [WebView2](https://learn.microsoft.com/microsoft-edge/webview2/)
 
-## Дорожная карта
+## Roadmap
 
-Порядок после проверки авторизации и окон на целевом ПК. Эти идеи не входят в текущую сборку.
+Proposals after sign-in and window verification on the target PC. None shipped in this build.
 
-| Приоритет | Возможность | Критерий результата |
+| Priority | Feature | Acceptance |
 |---|---|---|
-| P0 | Диагностика профиля одной кнопкой | Версия движка, доступность папки, последнее событие, статус прокси и точная причина недоступности видны без чтения переписки |
-| P0 | Возврат к нужному диалогу после перезапуска | По разрешению владельца хранить защищённую ссылку последнего чата. При смене аккаунта показывать предупреждение |
-| P0 | Сохранение второго рабочего стола | После ручного размещения запомнить идентификатор стола. При его исчезновении предложить текущий |
-| P1 | Стоп-кадр раскладки | Вернуть набор мест и пропорций одной командой после временной перестановки |
-| P1 | Очередь решений владельца | Одна клавиша последовательно ведёт по «ЖДУ» и готовым ответам, сохраняя исходную сетку |
-| P1 | Сверка личности | До передачи показывать совпадение текущего исполнителя, исполнителя из Атласа и предлагаемого получателя. При одинаковом имени не предлагать передачу |
-| P1 | Локальный журнал расхода | Часы и дни изменения остатка с явными пропусками и источником каждого показателя |
-| P2 | Тихий звук | Одно короткое уведомление на группу при нескольких завершениях подряд, с периодом тишины |
-| P2 | Режим показа экрана | Горячая клавиша скрывает содержимое, имена аккаунтов и прокси, сохраняя статусы |
-| P2 | Индикатор памяти и освобождение неактивных панелей | Показывать стоимость группы. Перед выгрузкой предупреждать о черновиках и просить подтверждение |
+| P0 | One-click diagnostics | Show engine version, folder access, last event, proxy state and exact failure reason without reading chats |
+| P0 | Resume chat | Store the last protected chat link only with owner permission. Warn on account changes. |
+| P0 | Second desktop | Remember its ID after manual placement. Offer the current desktop if missing. |
+| P1 | Layout snapshot | Restore slots and proportions in one action after rearrangement |
+| P1 | Owner decisions | Cycle through “ЖДУ” and completed replies with one key while preserving the grid |
+| P1 | Identity check | Compare current worker, Atlas worker and recipient before transfer. Never suggest transfer for ambiguous names. |
+| P1 | Local usage log | Show hourly and daily remaining quota changes, gaps and sources |
+| P2 | Quiet sound | One brief group notification for clustered completions with a cooldown |
+| P2 | Screen sharing | Hide content, account names and proxies by shortcut while retaining statuses |
+| P2 | Memory and inactive panels | Show group cost. Warn about drafts and require confirmation before unloading. |
 
-## Ручная проверка на Windows 10/11 x64
+<a id="ручная-проверка-на-windows-1011-x64"></a>
+## Manual Windows 10/11 x64 checks
 
-- [ ] Использовать тестовый пользовательский каталог и резервную копию. Проверить Python 3.10+, Chrome, WebView2 и .NET 4.8. Запустить команды из README.txt и получить результаты трёх Windows-проверок без пропуска.
-- [ ] Создать профиль с тестовым прокси. Проверить запуск обычного и компактного окна. Проверить границы экрана при 100, 125 и 150 процентах масштабирования.
-- [ ] Создать 15 и 16 пустых профилей в разных тестовых наборах. Сверить Пашка и Тейта, портреты и уникальность первых букв. Проверить, что ранее заданные позывные сохраняются при перезапуске.
-- [ ] В Chromium или CfT запустить десять временных профилей параллельно. В Chrome проверить ручное подключение в двух профилях. Сверить контакт и независимость процентов. Отключение должно пережить перезапуск.
-- [ ] Закрытый шаблон с закладками скопировать в пустой профиль. Убедиться в отсутствии чужого входа и сейфа. При занятом профиле или повреждённом тестовом JSON не должно быть ложного успеха.
-- [ ] Проверить отказ закрытия при диалоге Chrome, затем штатное закрытие всех окон. В диспетчере задач проверить оставшиеся процессы. Соседние и вручную запущенные окна должны остаться нетронутыми.
-- [ ] Открыть две вкладки с ответами, прочитать одну. Сверить счётчик, нижнюю соту, статус при сворачивании и группировке панели задач. Проверить смену монитора, перезапуск Explorer и стабильность числа USER/GDI-объектов.
-- [ ] На искусственной записи проверить DPAPI, локальный TOTP, резервную копию и восстановление в тот же пустой сейф. Чужой UID, заполненный сейф и повреждённый архив должны отклоняться. Не использовать реальные секреты.
-- [ ] В Start-Groups.cmd открыть для начала один профиль. Проверить фактический вход, повторный запуск, фокус, вставку и загрузку файла. При ограничениях входа проверить обычный Chrome. Не переносить файлы сессий.
-- [ ] Открыть обе группы, перенести вторую через Win+Tab. Свернуть каждое место по очереди в сетке 3 × 2. По бокам ничего не сдвигается. При разворачивании восстанавливаются размеры.
-- [ ] Ввести 123456 в поле сайта, редактор роли и диалог настройки. При фокусе в рамке проверить 1–6. Нажать буфер 1 у двух разных персонажей, сверить текст, отсутствие автоотправки и сохранение ввода.
-- [ ] Проверить перенос между группами с черновиком, заполненную группу, отмену замены, одновременную правку ролей и возврат из Атласа. Проверить временную HTTPS-ссылку и команду настроек, сохранив исходный диалог.
-- [ ] В Атласе проверить совпадение опубликованного имени и узла. Отсутствие связи и изменения вёрстки не должны выглядеть достоверным сигналом. Проверку передачи проводить в локальном тесте журнала.
+- [ ] Use a test data directory and backup. Verify Python 3.10+, Chrome, WebView2 and .NET 4.8. Run README.txt commands with all three Windows checks unskipped.
+- [ ] Test a proxy profile in regular and compact windows. Check screen bounds at 100%, 125% and 150%.
+- [ ] Create separate sets of 15 and 16 empty profiles. Check Пашка and Тейта, portraits, unique initials and call sign persistence across restarts.
+- [ ] Start ten temporary Chromium or CfT profiles concurrently. Test manual Chrome connection in two profiles. Verify contact, independent percentages and persistent disablement.
+- [ ] Copy a closed template with bookmarks to an empty profile. Verify no transferred login or vault. Busy profiles and damaged test JSON must never report false success.
+- [ ] Test refusal with a Chrome dialog, then normal shutdown. Check remaining processes in Task Manager. Preserve neighboring and manually launched windows.
+- [ ] Open two reply tabs and read one. Check counter, bottom hexagon, minimized and grouped taskbar status, monitor change, Explorer restart and stable USER/GDI counts.
+- [ ] Use synthetic data only. Check DPAPI, local TOTP, backup and restore to the same empty vault. Reject other UIDs, populated vaults and damaged archives.
+- [ ] Start one profile first via Start-Groups.cmd. Test actual sign-in, restart, focus, paste and upload. Try standard Chrome for restricted sign-in. Never transfer session files.
+- [ ] Open both groups. Move the second with Win+Tab. Collapse each 3 × 2 slot in turn. Neighbors stay fixed and expansion restores dimensions.
+- [ ] Type 123456 into site input, role editor and settings dialog. Test 1–6 with frame focus. Use buffer 1 for two characters. Verify text, no automatic send and preserved input.
+- [ ] Check cross-group draft moves, a full group, canceled replacement, concurrent role edits and Atlas return. Test temporary HTTPS links and settings commands while preserving the original conversation.
+- [ ] Verify published Atlas name and node matches. Never treat outages or layout changes as reliable signals. Test handoff in a local journal fixture.

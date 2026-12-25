@@ -1,63 +1,62 @@
-# ТЗ для Sol · Мелкие правки доски SWARM IT
+# Sol · SWARM IT board fixes
 
-Очередь на отдельный этап после проверки основной доски. В этом PR задачи ниже остаются в ТЗ. Начинать с новой ветки от принятой версии. Первые три пункта касаются загрузок, остальные — небольших правок интерфейса. Выполнять отдельными проверяемыми изменениями.
+Queue these tasks after the main board review. This PR only specifies them. Start a new branch from the accepted version. Verify each change separately. Tasks 1–3 cover downloads.
 
-### Границы
+### Scope
 
-- Только настольная доска Full и Multi. Не менять режим «Группы», менеджер, расположение окон, состав страниц, кэш лимитов и обмен с Windows.
-- В основной версии уже есть одна сворачиваемая лента, подсветка текущей страницы, статусы, счётчик ответов, чтение времени сброса и повторная загрузка Atlas. Не добавлять ещё один список или второй источник статусов.
-- Основные файлы — `SwarmItBrowser/desk/board.html`, `board.js`, `board.css`. Проверки — `QA/board_checks.cjs`, `QA/board_sidebar_checks.cjs` и `QA/profile_search_checks.cjs`.
+- Desktop Full and Multi boards only. Preserve Groups, the manager, window layout, page membership, limit cache and Windows messages.
+- Keep the existing collapsible sidebar, current-page highlighting, statuses, reply counts, reset times and Atlas reload. Use one list and one status source.
+- Main files are `SwarmItBrowser/desk/board.html`, `board.js` and `board.css`. Check `QA/board_checks.cjs`, `QA/board_sidebar_checks.cjs` and `QA/profile_search_checks.cjs`.
 
-## Приоритет 1 · Ошибки выбора и фокуса
+## Priority 1 · Selection and focus
 
-### 1. Сохранять выбор при поступлении новой загрузки
+### 1. Keep selection when a download arrives
 
-В `SwarmItBrowser/desk/board.js` функция `showDownloads` каждый раз возвращает фокус на всю панель. Если пользователь выбрал файл стрелками, а за это время пришла новая загрузка, Ctrl+C может скопировать чужой файл.
+`showDownloads` in `SwarmItBrowser/desk/board.js` resets focus to the panel. Ctrl+C can then copy the wrong file after keyboard selection.
 
-- Сохранять фокус по идентификатору файла и действию (файл или лупа), даже если строка сменила позицию. Имена могут совпадать.
-- Если строка уже выбыла из четвёрки, вернуть фокус на панель. Пока пользователь заново не выберет файл, случайное Ctrl+C не должно копировать замену. При обычном открытии панели Ctrl+C по-прежнему копирует самый свежий файл.
-- Сохранять фокус на «Очистить список», пока кнопка видна. Когда список опустел, Esc должен закрыть панель и вернуть фокус на кнопку загрузок. Обновление закрытой панели не перехватывает фокус.
+- Track file ID and action (file or magnifier) across row moves. Names can match.
+- If the file leaves the latest four, focus the panel and suppress Ctrl+C until reselection. On normal opening, Ctrl+C still copies the newest file.
+- Keep focus on “Очистить список” while visible. When empty, Esc closes the panel and focuses the downloads button. Updates to a closed panel must never steal focus.
 
-### 2. Исправить переходы по списку с клавиатуры
+### 2. Fix keyboard navigation
 
-- Если фокус в самой панели, ↑ выбирает последний файл, ↓ первый. Из строки с лупой стрелки переходят от соответствующего файла. На концах списка выбор остаётся в границах.
-- Если список пуст, клавиши не должны приводить к ошибке или отправлять команды хосту.
+From the panel, ↑ selects the last file and ↓ the first. From a magnifier, navigate relative to its file. Stop at list boundaries. On empty lists, avoid errors and host commands.
 
-## Приоритет 2 · Подписи и обратная связь
+## Priority 2 · Labels and feedback
 
-### 3. Показывать, что есть новая загрузка, и для экранного диктора
+### 3. Announce new downloads to screen readers
 
-Сейчас это только точка на значке. Синхронизировать доступное имя кнопки и подсказку о новой загрузке с индикатором. При открытии или очистке вернуть обычную подпись «Загрузки». Не показывать имена файлов в заголовке окна.
+Keep the accessible name and tooltip in sync with the dot. Restore “Загрузки” on open or clear. Keep filenames out of window titles.
 
-### 4. Различить две стрелки открытия окна
+### 4. Distinguish the window actions
 
-Сейчас `.separate` в ленте и `[data-action=detach]` в панели выглядят одинаково. У первой оставить стрелку и подписать «Открыть отдельный браузер», у второй использовать два перекрывающихся окна и подпись «Вынести панель с текущим чатом». Проверить подсказки и доступные имена на узкой карточке. Команды `external` и `detach` не менять.
+Keep the arrow on sidebar `.separate` with “Открыть отдельный браузер”. Use overlapping windows on `[data-action=detach]` with “Вынести панель с текущим чатом”. Check tooltips and accessible names on narrow cards. Preserve `external` and `detach`.
 
-### 5. Показывать число совпадений в поиске
+### 5. Count search matches
 
-В отфильтрованной секции остаётся общее число профилей. При непустом запросе показывать «1 из 6» или фактическое соотношение, без переноса и изменения высоты. После очистки восстановить исходную подпись. Проверить поиск по позывному, «е» и «ё», переход стрелкой между секциями и приход нового статуса во время поиска.
+For nonempty queries show the actual ratio, e.g. “1 из 6”, without wrapping or resizing. Restore the original label on clear. Test call signs, “е” and “ё”, arrow navigation across sections and live status changes during search.
 
-### 6. Убрать пустые показатели в Multi
+### 6. Hide missing Multi metrics
 
-При наведении на аватар Multi карточка предлагает сведения о лимитах, хотя в этой сборке нет их источника. Оставить имя и состояние окна. В Full, если известен только один период, показывать только его, а при отсутствии обоих выводить одно пояснение от менеджера. Нулевой остаток — реальное значение. Не скрывать его. Подготовить отдельные примеры данных для каждой сборки.
+Multi has no limit source. Show only name and window state on avatar hover. In Full show known periods only, including zero. If both are missing, show one manager explanation. Use separate fixtures per build.
 
-### 7. Сделать подсказку о времени сброса полезной
+### 7. Explain missing reset times
 
-В Full, если виден процент без времени, добавить одну короткую подсказку «Наведите на лимит в меню “Использование” ChatGPT». Она не должна повторяться дважды для двух периодов. Если поступили обе даты, убрать подсказку. Обновить только представление `showAgentDetails`, без автоматического открытия меню и изменений парсера.
+In Full, when a percentage lacks a time, show «Наведите на лимит в меню “Использование” ChatGPT» once across both periods. Remove it when both dates arrive. Change only `showAgentDetails` presentation. Preserve parsing and manual menu access.
 
-### 8. Уточнить подписи горячих клавиш
+### 8. Keep shortcut labels current
 
-В `syncKeys` обновлять подсказки кнопок `#boardKeys`, `#closeAtlas` и поля поиска с учётом переназначений. У закрытия Atlas указывать Esc и вторую клавишу, если она назначена. У кнопки настроек не обещать сочетание, которого нет. Проверить назначение F7 вместо F8, очистку и сброс настроек.
+In `syncKeys` update `#boardKeys`, `#closeAtlas` and search tooltips after remapping. Show Esc and any secondary Atlas close key. Advertise only assigned settings shortcuts. Test F7 instead of F8, clearing and resetting.
 
-### 9. Сделать длинные имена доступными на узкой панели
+### 9. Expose long names in narrow panels
 
-Проверить имя из 64 символов, два одинаковых начала имени, статус «Готово ×12», выбранный флажок. При обрезке в `.agent-name` и `.panel-state` полное имя и статус должны быть доступны с клавиатуры и при наведении. Не выводить вторую всплывающую подсказку поверх существующей. Сетка из шести чатов не должна сдвигаться.
+Test 64 characters, identical prefixes, “Готово ×12” and a checked box. Expose truncated `.agent-name` and `.panel-state` values on focus and hover. Avoid overlapping tooltips and shifts in the six-chat grid.
 
-## Приёмка
+## Acceptance
 
-Использовать тестовые профили без аккаунтов. Для каждого пункта приложить короткий сценарий «действие → ожидаемый результат», для визуальных изменений — снимки 1280 × 720 и 2560 × 1440. Проверить F9, Ctrl+K, Esc и навигацию с клавиатуры в обоих состояниях ленты. Сохранить лимит четырёх загрузок, перетаскивание и открытие в Проводнике. Не добавлять зависимости.
+Use test profiles without accounts. Give each item an action and expected result. Attach 1280 × 720 and 2560 × 1440 screenshots for visual changes. Test F9, Ctrl+K, Esc and keyboard navigation with the sidebar open and collapsed. Keep four downloads, dragging and opening in Explorer. Add no dependencies.
 
-Из корня проекта с установленным Chromium задать `SWARMIT_TEST_BROWSER` и выполнить команды.
+Install Chromium, set `SWARMIT_TEST_BROWSER` and run from the project root.
 
 ```sh
 npm ci --prefix QA --ignore-scripts
@@ -66,4 +65,4 @@ node QA/board_checks.cjs
 node QA/board_checks.cjs --browser-only
 ```
 
-В отчёте перечислить выполненные номера, изменённые файлы и результаты проверок. Отдельно указать всё, что требует реальной Windows.
+Report completed numbers, files and results. List checks requiring real Windows separately.

@@ -1,163 +1,165 @@
 # SWARM IT
 
-Менеджер изолированных профилей Chrome, Edge и Chromium для Windows 10/11 x64.
-Мета-браузер показывает профили на одной доске. Также можно запустить отдельные окна или собрать чаты в двух группах WebView2.
-Входы Chrome и WebView2 хранятся отдельно.
+Manage isolated Chrome, Edge and Chromium profiles on Windows 10/11 x64. View them on one board, launch separate windows or arrange chats in two WebView2 groups. Chrome and WebView2 store sign-ins separately.
 
-![Группа из шести чатов на демонстрационных данных](Preview/SwarmIt-Workspace.png)
+![Six chats with demo data](Preview/SwarmIt-Workspace.png)
 
-## Выбор сборки
+## Choose a build
 
-Выберите запуск [SwarmIt desktop](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml), где нужный архив есть в разделе **Artifacts**. GitHub хранит архивы семь дней. Ошибка выгрузки показывается в сводке запуска. Ручной запуск через **Run workflow** считается успешным после публикации обоих архивов.
+Open a [SwarmIt desktop run](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml) with the archive you need under **Artifacts**. GitHub keeps archives for seven days. Check the run summary for upload failures. A manual **Run workflow** succeeds only after both archives upload.
 
-| Архив | Запуск | Возможности |
+| Archive | Launch | Features |
 |---|---|---|
-| **SwarmIt-Multi-Windows-x64** | **SwarmItMulti.exe** | [Обычный мультибраузер](Docs/MULTI.md) с изоляцией профилей, доской, отдельными окнами, расширениями и сейфом. С Атласом Live, без встроенного оркестратора, очереди Codex, моста чатов, групп и проверки квот. |
-| **SwarmIt-Windows-x64** | **SwarmItBrowser.exe** | Полная версия со всеми описанными ниже функциями. |
+| **SwarmIt-Multi-Windows-x64** | **SwarmItMulti.exe** | [Browser edition](Docs/MULTI.md) with isolated profiles, board, separate windows, extensions, vault and Atlas Live. Excludes the built-in orchestrator, Codex queue, chat bridge, groups and quota checks. |
+| **SwarmIt-Windows-x64** | **SwarmItBrowser.exe** | Full edition with all features below. |
 
-Распакуйте нужный архив целиком в отдельную папку. Для обеих версий требуется прокси на профиль. Запускайте версии по очереди.
+Extract each complete archive to its own folder. Both editions require a proxy per profile. Run one edition at a time.
 
-## Запуск полной версии
+## Start the full edition
 
-1. Скачайте **SwarmIt-Windows-x64** в разделе **Artifacts** запуска SwarmIt desktop и распакуйте архив целиком. [Сборки на GitHub](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml)
-2. Дважды нажмите **SwarmItBrowser.exe**. В сборку входят Python и Chromium. Новые отдельные профили по умолчанию открываются в комплектном Chromium с расширением SWARM IT. Существующие профили продолжают использовать выбранный для них браузер.
-3. Для доски и групп нужны .NET Framework 4.8 и WebView2 Runtime x64. Нажмите **Открыть доску** или **Группы** в менеджере. [WebView2 Runtime x64](https://developer.microsoft.com/microsoft-edge/webview2/)
-4. Для запуска из исходников установите Python 3.10+ и один из поддерживаемых браузеров, затем запустите `SwarmItBrowser/Start.cmd`. Исходники при необходимости соберут `Windows\SwarmDesk.exe` при открытии доски или групп.
+1. Download **SwarmIt-Windows-x64** from **Artifacts** in a [SwarmIt desktop run](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml) and extract it completely.
+2. Double-click **SwarmItBrowser.exe**. Python and Chromium are included. New standalone profiles default to bundled Chromium with the SWARM IT extension. Existing profiles keep their selected browsers.
+3. For the board and groups, install .NET Framework 4.8 and [WebView2 Runtime x64](https://developer.microsoft.com/microsoft-edge/webview2/). Select **Open board** or **Groups** in the manager.
+4. To run from source, install Python 3.10+ and a supported browser, then run `SwarmItBrowser/Start.cmd`. Opening the board or groups builds `Windows\SwarmDesk.exe` if needed.
 
-Программа назначает позывной при создании профиля и подставляет имя персонажа, если оставить поле имени пустым. Например, у персонажа Король Папич профиль называется Папич. Собственное имя можно указать при создании или изменить позже. Цвет штатного персонажа соответствует его позывному и применяется в менеджере, заголовках групп и при следующем запуске окна Chrome. Смена портрета сохраняет цвет.
+New profiles get a call sign. Leave the name blank to use the character’s short name, for example Papich for King Papich. Set a custom name now or later. A built-in character’s color follows the call sign in the manager and group headers and on the next Chrome launch. Changing the portrait preserves the color.
 
-Перед обновлением закройте менеджер, доску, группы и все профили. Сохраните отдельную копию прежнего хранилища. При первом переходе с переносной версии скопируйте старую папку `profiles` рядом с новым EXE **до первого запуска**. Если её нет, программа проверит `%LOCALAPPDATA%\PolkaProfiles`. Исходные файлы сохраняются. Из другой произвольной папки программа данные не найдёт.
+### Upgrade and restore
 
-В полной сборке Windows постоянное хранилище находится в `%LOCALAPPDATA%\SwarmItBrowser\profiles`. После первого переноса новые сборки используют его автоматически. Существующее хранилище имеет приоритет, объединения папок нет. При запуске из исходников данные по-прежнему расположены рядом с программой.
+Close the manager, board, groups and all profiles before upgrading. Back up the old store separately. When moving from a portable build, copy its `profiles` folder beside the new EXE **before first launch**. If absent, the manager checks `%LOCALAPPDATA%\PolkaProfiles`. It preserves the originals and cannot discover arbitrary folders.
 
-Для полной локальной копии закройте все окна и запустите **Backup.cmd**. **Restore.cmd** предложит восстановить последнюю копию. Для выбора другой запустите `SwarmItBrowser.exe --restore "полный путь к папке копии"` из каталога приложения. Копии хранятся в `Backups` рядом с постоянным хранилищем. Предыдущие данные останутся в `before-restore-…`. Защита DPAPI привязана к пользователю Windows. Копия содержит чувствительные файлы браузера, весь каталог не зашифрован. Не публикуйте его. Перед изменением старой схемы программа отдельно сохраняет только базу SQLite. Для отката версии сохраните и старую сборку.
+The full Windows build stores profiles in `%LOCALAPPDATA%\SwarmItBrowser\profiles`. Later builds use this automatically. The existing store takes priority. Folders never merge. Source runs keep data beside the program.
 
-## Управление вкладками через ChatGPT
+Close all windows and run **Backup.cmd** for a complete local backup. **Restore.cmd** offers the latest copy. To choose another, run `SwarmItBrowser.exe --restore "full path to backup folder"` in the application directory. Backups live in `Backups` beside the permanent store. Previous data stays in `before-restore-…`.
 
-В обе Windows-сборки входит [ChatGPT от OpenAI](https://chromewebstore.google.com/detail/chatgpt/hehggadaopoacecdllhhajmbjkdcmajg). Менеджер загружает его в отдельные окна Chromium и Chrome for Testing при запуске профиля. Расширение получает широкие права на страницы, вкладки и историю браузера. Автозагрузку для всех профилей можно выключить в **Настройки и справка** до запуска окна. Уже установленной версией из магазина управляйте в самом браузере.
+DPAPI protection is tied to the Windows user. Backups contain sensitive browser files and encryption does not cover the entire directory. Never publish it. Before upgrading an old schema the program separately backs up only the SQLite database. Keep the old build for rollback.
 
-1. На доске нажмите значок пазла в панели профиля и подтвердите запуск браузера для расширений. Сеанс WebView2 останется на доске, в Chromium может понадобиться отдельный вход.
-2. В окне профиля нажмите **Расширения → ChatGPT** или **Ctrl+Shift+точка**. Если включён компактный режим, выключите его в настройках менеджера и перезапустите профиль.
-3. Следуйте подсказкам OpenAI и подтвердите подключение нужного профиля. SWARM IT не подтверждает запросы доступа за вас. Проверьте подключение простой задачей, например попросите назвать заголовок открытой тестовой вкладки.
+## Control tabs with ChatGPT
 
-В обычном Chrome и Edge установите расширение по ссылке выше в каждом нужном профиле. Комплектная копия обновляется вместе со сборкой. Для автозагрузки используйте путь к папке без запятых.
+Both Windows builds include [ChatGPT by OpenAI](https://chromewebstore.google.com/detail/chatgpt/hehggadaopoacecdllhhajmbjkdcmajg). The manager loads it when a profile starts in a separate Chromium or Chrome for Testing window. It has broad access to pages, tabs and history. To disable automatic loading across profiles, open **Settings and Help** before launching a window. Manage existing store installations in the browser.
 
-## Мета-браузер
+1. Click the puzzle icon on a board panel and confirm the browser launch for extensions. The WebView2 session stays on the board. Chromium may require a separate sign-in.
+2. In the profile window, use **Extensions → ChatGPT** or **Ctrl+Shift+Period**. If compact mode is on, disable it in manager settings and restart the profile.
+3. Follow OpenAI’s prompts and confirm the intended profile. SWARM IT cannot approve access for you. Test the connection by asking for the title of an open test tab.
 
-Нажмите **Открыть доску**. Мета-браузер откроется в развёрнутом окне. Выберите 1, 2, 3, 4 или 6 панелей. В режиме **3** окна располагаются столбиком. Наведите указатель на кнопку в правом верхнем углу панели, чтобы открыть адресную строку и управление поверх сайта. Нажатие на кнопку ставит курсор в адресную строку, **Esc** закрывает управление. Имя и аватар слева исчезают под указателем, освобождая доступ к сайту под ними.
+In standard Chrome and Edge, install the extension from the link above in each required profile. The bundled version updates with the build. For automatic loading, choose a folder path without commas.
 
-В открытом управлении перетаскивайте панели за ручку с точками или нажимайте на ней Alt со стрелками. Нажмите на имя в управлении, чтобы его изменить. Кнопка **Развернуть** увеличивает профиль и возвращает его на доску. Порядок и размер сетки сохраняются. При переключении страниц открытые панели сохраняют черновики до закрытия доски.
+## Board
 
-**Профили.** Кнопка слева вверху или **F9** раскрывает ту же ленту аватаров. В ней появляются имена, статусы и кнопки открытия отдельных окон. Доска запоминает ширину панели. В сетках на 4 и 6 панелей голубым выделена вся текущая страница, белым — выбранный профиль. Отдельные окна в состав страницы не входят. Флажки сохраняются между запусками.
+Choose **Open board** to open a maximized window. Select 1, 2, 3, 4 or 6 panels. Three panels stack vertically. Hover over the top-right button in a panel to reveal the address bar and controls over the site. Click to focus the address bar. **Esc** hides the controls. The name and avatar on the left disappear under the pointer so you can reach the site.
 
-**Активность.** В полной сборке на аватаре слева синяя дуга показывает генерацию, зелёная галочка — готовый ответ, ключ — запрос входа, восклицательный знак — лимит или ошибку. Название статуса видно в раскрытой панели и при наведении. Когда приходит новый ответ, SwarmIt проигрывает короткий трёхнотный сигнал, в том числе для чатов на других страницах доски. Его можно отключить отдельно от сигнала о лимите в меню «Горячие клавиши доски». Сводный индикатор у логотипа и на значке доски в панели задач Windows также учитывает другие страницы. При отсутствии сигнала о чате список показывает состояние браузера. Щелчок по панели слегка увеличивает её за счёт соседних панелей.
+Drag the dotted handle in the controls or use Alt and an arrow key on it. Click the name to edit it. **Expand** enlarges a profile and returns it to the board. Grid size and order persist. Open panels keep drafts when you switch pages until you close the board.
 
-**Восстановление лимитов.** В полной версии рядом с именем профиля в заголовке панели виден остаток пятичасового лимита. Тире означает, что свежих данных нет. Чтобы узнать время сброса, откройте «Использование» в самом ChatGPT и наведите указатель на строку лимита. Для второго периода наведите на его строку отдельно. Когда сайт покажет время сброса, наведите указатель на профиль в списке доски. Там появятся местное время и оставшийся интервал. Расчёт по минутам приблизительный. Если подсказки нет или её нельзя связать со строкой, время остаётся неизвестным. Доска сама меню не открывает.
+**Profiles.** The top-left button or **F9** expands the avatar strip to show names, statuses and separate-window buttons. The board remembers its width. In four- and six-panel grids, blue highlights the current page and white marks the selected profile. Separate windows sit outside that page. Checkboxes persist across launches.
 
-**Atlas.** Нажмите **Atlas**, задержите на нём указатель или используйте **F8**. При первом открытии видна карта без выбранной задачи. Повторное открытие сохраняет положение карты. При ошибке или долгой загрузке нажмите **Попробовать снова**. Для возврата к чатам нажмите **Esc**, повторно используйте сочетание Atlas или смахните влево по верхней планке.
+**Activity.** In the full edition, a blue arc on the left avatar means generation, a green check means a reply is ready, a key means sign-in is required and an exclamation mark means a limit or error. Expand or hover to see the status. A short three-note chime signals new replies even on other pages. In **Board hotkeys**, mute it independently of the limit alert. The logo indicator and Windows taskbar icon include other pages too. Without a chat signal the list shows browser state. Clicking a panel enlarges it slightly at its neighbors’ expense.
 
-**Загрузки.** Нажмите стрелку вниз в круге на верхней панели. Здесь видны четыре последних файла, скачанных во встроенных панелях за время работы доски. Сверху всегда самый свежий. Перетащите файл в другой чат или нажмите на него и вставьте через **Ctrl+V**. Лупа показывает файл в Проводнике. Кнопка **Очистить список** и закрытие доски убирают только записи, файлы остаются на диске. Отдельные окна Chromium ведут свои загрузки.
+**Quota resets.** In the full edition the panel title shows the remaining five-hour quota beside the profile name. A dash means no fresh data. Open Usage in ChatGPT and hover over the quota row. Hover over the second period separately. Once the site displays a reset time, hover over the profile in the board list to see local time and the interval remaining. Minute-based estimates are approximate. If a tooltip is missing or cannot be matched to its row, the time stays unknown. The board never opens this menu on its own.
 
-**Режим Codex.** В полной версии новая доска открывается с выключенным переключателем **Codex**. Включите его для доступа к мосту чатов, выбору страниц и очереди. Во время активной операции дождитесь её завершения перед выключением.
+**Atlas.** Click or hover over Atlas or press **F8**. The map starts with no task selected and retains its position on reopening. Use **Try again** on failure or prolonged loading. Return to chats with **Esc**, the Atlas shortcut or a left swipe on the top bar.
 
-Для быстрого перехода в интерфейсе доски нажмите **Ctrl+K** и введите часть имени или позывного. Поиск считает «е» и «ё» одинаковыми. Выберите совпадение стрелками ↑ и ↓, затем нажмите **Enter**. Профиль на доске станет активным, а отдельное окно выйдет на передний план. **Esc** очищает строку поиска. Если курсор находится внутри сайта, его собственные сочетания клавиш остаются в силе.
+**Downloads.** Click the circled down arrow on the top bar for the four latest embedded-panel downloads of this board session, newest first. Drag a file to another chat or click it and paste with **Ctrl+V**. The magnifier reveals it in Explorer. Clearing the list or closing the board removes records only. Files stay on disk. Separate Chromium windows track downloads independently.
 
-**Отдельное окно.** Нажмите **↗** справа от имени в списке или кнопку с двумя окнами в заголовке панели. Доска перенесёт открытую страницу WebView2 без перезагрузки. Вход и черновик сохранятся даже у панели с другой страницы доски. Подведите указатель к нижнему краю доски и нажмите на маскота, чтобы вернуться в окно. Если от ChatGPT нет сигнала, рядом написано «Браузер». После закрытия окна профиль возвращается на доску.
+**Codex mode.** New full-edition boards start with Codex off. Enable it for the bridge, page selection and queue. Wait for any active operation to finish before disabling it.
 
-Доска и группы могут работать одновременно и используют общие сеансы WebView2. Чтобы перенести открытый чат между группами, перетащите его за заголовок на **Перетащить в группу 1** или **Перетащить в группу 2** в верхней панели. Если все места заняты, выберите, какое освободить. Страница чата остаётся открытой при переносе.
+**Search.** Press **Ctrl+K** in the board shell and enter part of a name or call sign. Search treats `е` and `ё` as equivalent. Use ↑ and ↓ and press **Enter** to activate a board profile or bring a separate window forward. **Esc** clears the search. Inside a site, its shortcuts remain active.
 
-При открытии панелей доска загружает совместимые активные расширения Manifest V3 из обычного профиля SWARM IT. Значок пазла открывает список расширений. Из этого списка или из менеджера можно запустить Chromium с собственным сеансом.
+**Separate window.** Click **↗** beside the name or the two-window icon in the panel header. The live WebView2 page moves without reloading. Sign-in and drafts survive even for panels on another board page. Hover near the bottom of the board and click the mascot to revisit the window. Without a ChatGPT signal it says Browser. Close the window to return the profile to the board.
 
-## Мост чатов · Водонос v1
+The board and groups can run together and share WebView2 sessions. Drag an open chat by its header to **Move to group 1** or **Move to group 2** in the top bar. If full, choose a slot to free. The chat stays open.
 
-Мост переносит текст между **видимыми панелями доски**. У каждого чата отдельный сеанс. Обычная доставка не запускает локальную модель. Каждый отправленный вопрос расходует лимит того чата, который отвечает.
+When opening panels, the board loads compatible enabled Manifest V3 extensions from the regular SWARM IT profile. The puzzle icon lists extensions. Launch Chromium with its own session from that list or the manager.
 
-1. Откройте на доске от двух до шести уже созданных диалогов ChatGPT с адресами вида `https://chatgpt.com/c/…`. Выберите **Мост чатов** и назначьте любой профиль оркестратором. Модель самого чата выбирается внутри ChatGPT. Профили в отдельных окнах в обмен не входят.
-2. Выберите **Водонос v1 · команда → Промпт для команды → Вставить промпт**. В чате оркестратора добавьте цель, проверьте и отправьте. В промпте есть имена и адреса доступных исполнителей. После изменения состава команды обновите промпт.
-3. Когда оркестратор ответит, нажмите **Взять ответ → Проверить пакет**. Можно ввести текст вручную. При необходимости укажите ссылку на GitHub Issue или PR в отдельной строке. Она попадёт каждому назначенному исполнителю. Перед передачей удалите личные данные.
-4. Сверьте получателей и текст. **Разослать** отправляет задания в выбранные чаты. На один раунд допускается одно задание каждому из пяти исполнителей. Для работы с одним получателем доступен режим **Поручение** с ручной вставкой или отправкой и ожиданием.
-5. Мост сверяет исходный вопрос, ждёт новый завершённый ответ и собирает результаты по номерам задач. Флажок **Сводку в черновик** возвращает успешную сводку в пустой редактор оркестратора. Вручную это делает **Вставить сводку**. Просмотрите итог и отправьте его в самом чате. Решение о повторном раунде остаётся за вами.
+## Chat bridge · Vodonos v1
 
-| Режим | Когда вызывается модель для распределения |
+The bridge transfers text between **visible board panels**. Each chat has its own session. Normal delivery runs no local model. Each question uses the responding chat’s quota.
+
+1. Open two to six existing ChatGPT conversations with URLs like `https://chatgpt.com/c/…`. In **Chat bridge**, designate any profile as orchestrator. Choose the model inside ChatGPT. Separate windows cannot participate.
+2. Choose **Vodonos v1 · Team → Team prompt → Insert prompt**. Add the goal in the orchestrator chat, review and send. The prompt lists available workers’ names and addresses. Refresh it when the team changes.
+3. After the reply, choose **Get reply → Check packet** or type the text yourself. An optional GitHub issue or PR link on a separate line goes to every assigned worker. Remove personal data before transfer.
+4. Check recipients and text before selecting **Send to team**. Each of up to five workers can receive one task per round. For one recipient use **Assignment** and either insert manually or send and wait.
+5. The bridge matches the original question, waits for a new completed reply and groups results by task ID. **Draft summary** returns a successful summary to the orchestrator’s empty editor. **Insert summary** does this manually. Review and send in the chat. You decide whether to start another round.
+
+| Mode | When routing uses a model |
 |---|---|
-| SWARM IT + Sol при ошибке | По умолчанию. Только если при нажатии «Проверить пакет» не удалось разобрать формат или адреса. |
-| Только SWARM IT | Никогда. Требуется корректный пакет или ручное поручение. |
-| Распределяет Sol | По кнопке для каждого нового разбора, включая свободный текст. |
+| SWARM IT + Sol on error | Default. Only when Check packet cannot parse the format or addresses. |
+| SWARM IT only | Never. Supply a valid packet or manual assignment. |
+| Sol routes | On each new analysis requested by button, including free text. |
 
-**Подключение Codex.** В режиме команды нажмите **Проверить Codex**. Нужен установленный [Codex CLI](https://developers.openai.com/codex/cli/). Если входа нет, нажмите **Войти в Codex** и завершите вход в системном браузере. Проверка запрашивает состояние авторизации и ищет GPT-6.2 Sol с уровнем Low в каталоге App Server без запроса к модели. Наличие модели в каталоге не гарантирует доступную квоту. Результат относится к общей авторизации локального Codex. У каждого веб-чата свои условия доступа.
+**Codex connection.** Install [Codex CLI](https://developers.openai.com/codex/cli/). In team mode select **Check Codex**. If signed out, choose **Sign in to Codex** and finish in the system browser. The check reads authorization status and looks for GPT-6.2 Sol with Low effort in the App Server catalog without calling the model. A catalog listing cannot guarantee quota. The check covers shared local Codex authorization. Each web chat has separate access conditions.
 
-При разборе через Sol передаются текст формы и список доступных исполнителей с именами и идентификаторами. Скриншоты, сейф и история чатов не прикладываются. Проверьте предложенные адреса перед отправкой. Без CLI или при недоступности Sol выберите **Только SWARM IT** либо ручное поручение.
+Sol receives form text and available worker names and IDs. Screenshots, vault contents and chat history are excluded. Verify suggested addresses before sending. Without the CLI or Sol, select **SWARM IT only** or assign manually.
 
-**Если обмен прервался.** Откройте на той же доске прежние диалоги. Нажмите **Мост чатов → Собрать ответы**. Это действие только читает сообщения. Проверьте сводку, вставьте её в черновик и нажмите **Следующий раунд**. При ошибке, занятом редакторе или смене вопроса сверьте уже отправленные сообщения вручную. **Закрыть раунд** удаляет местную запись о доставке. Отправленные сообщения остаются в чатах. Не рассылайте пакет заново без сверки.
+**Interrupted exchange.** Reopen the original conversations on the same board. **Chat bridge → Collect replies** only reads messages. Check the summary, insert it as a draft and choose **Next round**. If the editor is busy, an error occurs or the question changes, verify what was sent manually. **Close round** removes the local delivery record. Sent messages remain in chats. Never resend a packet without checking.
 
-Доска запоминает один раунд в своём локальном хранилище. Там остаются идентификаторы, контрольные суммы и при передаче роли ссылка на GitHub. Текст заданий и ответов в запись не попадает. После очистки хранилища или на другом ПК остаётся ручная сверка. Мост проверен на локальных тестовых страницах, разметка реального ChatGPT может отличаться.
+The board stores one round locally, including IDs, checksums and a GitHub link for role transfers. Task and answer text stay out of the record. After clearing storage or switching PCs, reconcile manually. Bridge tests use local fixtures. Live ChatGPT markup can differ.
 
-### Смена оркестратора
+### Change orchestrators
 
-В **Мост чатов → Смена оркестратора** выберите преемника и стадию. При остатке 20–30% контекста подготовьте предварительную запись, при 15% — финальную. Для веб-чата автоматического измерения пока нет. Лимиты аккаунта показывают другой показатель.
+Choose the successor and stage under **Chat bridge → Change orchestrator**. Prepare a draft with 20–30% of context remaining and a final record at 15%. Web chat context is not measured automatically. Account quotas measure something else.
 
-- **Файл уже есть в GitHub.** Вставьте ссылку `https://github.com/OWNER/REPO/blob/<полный SHA>/.swarmit/handoff.json` и нажмите **Проверить GitHub**. Чтобы получить её от оркестратора с правом записи, выберите **Промпт для сдачи → Вставить в чат**, отправьте промпт и нажмите **Взять ссылку**. Для приватного репозитория включите **Читать с токеном**.
-- **Запись с доски.** Включите **Записать JSON в GitHub**, укажите репозиторий и существующую рабочую ветку. Вставьте JSON или запросите его через **Промпт для сдачи** и **Взять JSON**. Проверьте текст, удалите личные данные и секреты. Нажмите **Записать в GitHub**. Подтвердите запись в отдельном окне Windows. После коммита программа снова прочитает файл по SHA. При сбое сначала проверьте ветку на GitHub.
+- **Existing GitHub file.** Paste `https://github.com/OWNER/REPO/blob/<full SHA>/.swarmit/handoff.json` and click **Check GitHub**. To ask an orchestrator with write access for the link, select **Handoff prompt → Insert in chat**, send and choose **Get link**. Enable **Read with token** for private access.
+- **Publish from the board.** Enable **Write JSON to GitHub**. Specify a repository and existing working branch. Paste JSON or request it with **Handoff prompt** and **Get JSON**. Review the text and remove personal data and secrets. Select **Write to GitHub**. Confirm in a separate Windows dialog. After commit, the program rereads the file by SHA. On failure, check the branch on GitHub first.
 
-Для приватного чтения или записи нужен [токен GitHub с ограниченными правами](https://github.com/settings/personal-access-tokens/new) только для выбранного репозитория. Для чтения достаточно **Contents → Read**, для записи нужен **Contents → Read and write**. Вводите токен только в отдельном окне Windows. Менеджер использует его для одной операции, не сохраняет и не передаёт чатам.
+For private reads or writes, use a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) scoped only to the chosen repository. Reads require **Contents → Read** and writes require **Contents → Read and write**. Enter the token only in the separate Windows dialog. The manager uses it once without saving it or sharing it with chats.
 
-Проверьте содержимое финальной записи и нажмите **Запросить приёмку**. Преемнику нужен собственный доступ к GitHub. Дождитесь сводки с точным SHA в последней строке, прочитайте её и нажмите **Подтвердить смену**. При перезапуске откройте те же диалоги и нажмите **Сверить приёмку**. Предварительная запись, ответ `BLOCKED` и неподтверждённый SHA оставляют роль у прежнего оркестратора.
+Check the final record and choose **Request acceptance**. The successor needs independent GitHub access. Wait for a summary ending in the exact SHA, review it and click **Confirm change**. After restarting, reopen the same conversations and select **Verify acceptance**. A draft, `BLOCKED` reply or unconfirmed SHA leaves the original orchestrator in charge.
 
-[Технический план](Docs/BRIDGE.md) · [Формат хендоффа](Docs/handoff.schema.json) · [Запись проекта](.swarmit/handoff.json)
+[Technical plan](Docs/BRIDGE.md) · [Handoff format](Docs/handoff.schema.json) · [Project record](.swarmit/handoff.json)
 
-## Задачи Codex
+## Codex tasks
 
-Установите Codex CLI и проверьте вход через **Мост чатов → Проверить Codex**. На доске нажмите **Задачи Codex**. Введите до 64 независимых заданий по одному на строку. Выберите от 1 до 8 одновременных запусков и нажмите **Запустить**. Чтобы прочитать результат или повторить задачу после ошибки, раскройте её в списке. Число незавершённых задач видно на кнопке даже при закрытой очереди. Очередь хранится в памяти менеджера.
+Install Codex CLI and verify sign-in under **Chat bridge → Check Codex**. Open **Codex tasks** on the board. Enter up to 64 independent tasks, one per line. Choose 1–8 concurrent runs and click **Start**. Expand a task to read results or retry after failure. The button shows unfinished work even with the queue closed. The manager keeps the queue in memory.
 
-Для нескольких страниц отметьте флажки рядом с **Codex** в нужных панелях и нажмите **В Codex** вверху доски. Можно выбрать до шести видимых страниц. Проверьте и отредактируйте каждый фрагмент. Каждая строка запускается отдельно для каждой страницы. Например, две строки на трёх страницах создадут шесть задач из допустимых 64. В каждом запуске используется только свой фрагмент. Имя профиля остаётся в локальной очереди и помогает найти нужный результат. При смене страницы выделение сбрасывается.
+For multiple pages, check the boxes beside Codex in up to six visible panels. Click **To Codex** at the top. Review and edit each excerpt. Each line runs once per page. Two lines on three pages create six of the 64 allowed tasks. Each run receives only its own excerpt. Profile names stay in the local queue for finding results. Navigating clears selection.
 
-В очереди выберите статус для фильтрации. Раскройте ожидающую задачу и нажмите **Отменить**, чтобы убрать её из очереди. Запущенные процессы продолжают работать. Для запуска всех задач используется авторизация локального Codex CLI.
+Filter by status. Expand a waiting task and choose **Cancel** to remove it. Running processes continue. All tasks use local Codex CLI authorization.
 
-Кнопка **Codex** в панели страницы добавляет в форму до 3600 символов текста текущей страницы. Уберите из фрагмента личные данные перед отправкой. После успешного добавления задач фрагмент очищается в форме. Каждая задача получает этот фрагмент и свой текст через стандартный ввод отдельного процесса `codex exec` в режиме чтения. На одну задачу выделено пять минут. В списке отображаются первые 2000 символов ответа.
+The panel **Codex** button adds up to 3,600 characters of current page text. Remove personal data before sending. Successful submission clears the excerpt from the form. Each task gets its text and excerpt via standard input in a separate read-only `codex exec` process. Each run has five minutes. The list shows the first 2,000 reply characters.
 
-## Прокси и шаблоны
+## Proxies and templates
 
-В **Новом профиле** и при создании шаблона GitHub выберите сохранённый прокси или введите адрес с портом. Если прокси требует авторизации, раскройте **Добавить авторизацию прокси** и заполните логин и пароль. Данные защищены Windows DPAPI и сохраняются один раз на адрес. Профили и копии с этим адресом используют сохранённую авторизацию. Изменить её можно во вкладке **Прокси**. Для HTTP и HTTPS используется Basic, для SOCKS5 — авторизация по логину и паролю. Для активных профилей с авторизацией менеджер продолжает обслуживать прокси после закрытия своего окна.
+For a new profile or GitHub template, select a saved proxy or enter its address and port. If needed, expand **Add proxy authentication** and enter the credentials. Windows DPAPI protects them. Profiles and copies sharing the address reuse one saved entry. Edit it under **Proxies**. HTTP and HTTPS use Basic. SOCKS5 uses username and password. The manager keeps serving authenticated proxies for active profiles after its window closes.
 
-Откройте **Шаблоны → Создать шаблон** и укажите прокси. Кнопка GitHub в строке шаблона открывает его браузер, где можно войти в аккаунт. Вход сохранится в браузере шаблона. Для старого шаблона в **Архиве** используйте **Перенести в шаблоны GitHub**.
+Open **Templates → Create template** and specify a proxy. The GitHub button in that row opens the template browser. Sign-in persists there. For an old template in **Archive**, choose **Move to GitHub templates**.
 
-Закройте окно шаблона и нажмите в его строке **Создать профиль** или **Создать несколько профилей из шаблона**. Тот же шаблон доступен через **Выбрать шаблон с аккаунтом** в формах создания и завоза. Для шаблона GitHub кнопка GitHub в менеджере открывает общее окно шаблона с его прокси. Связь можно выбрать и в настройках уже созданного профиля. Копии получают эту связь. Cookies и сейф шаблона GitHub остаются в нём. Внутри обычной вкладки сайта и в WebView2 входы независимы. Вводите пароль и второй фактор только на проверенной странице.
+Close its window and choose **Create profile** or **Create multiple profiles from template**. Creation and import forms offer the same template through **Choose a template with an account**. For linked profiles, the manager’s GitHub button opens the shared template window with its proxy. You can link existing profiles in settings. Copies inherit the link. Template cookies and vault stay in the template. Regular tabs and WebView2 use independent sign-ins. Enter passwords and second factors only on verified pages.
 
-Поле **Теги** можно оставить пустым. Чтобы отметить рабочий аккаунт, выберите тег **Бизнес** или введите свои теги через запятую. Поиск в менеджере учитывает теги.
+Tags are optional. Select **Business** for a work account or enter comma-separated tags. Manager search includes tags.
 
-## Копирование данных для входа
+## Sign-in and controls
 
-Когда для открытого HTTPS-сайта в сейфе текущего профиля есть сохранённый аккаунт, расширение страницы позволяет скопировать логин и пароль. На доске откройте управление панели в правом верхнем углу и нажмите **Вход**. Если аккаунтов несколько, сначала выберите нужный. Кнопка «+» добавляет запись в сейф профиля. Держите менеджер открытым.
+When the current profile’s vault has an account for the open HTTPS site, the page extension can copy its username and password. On the board, open the upper-right panel controls and click **Sign in**. Choose the account first if several exist. **+** adds a vault entry. Keep the manager open.
 
-На доске код 2FA выбранного аккаунта появляется в открытой панели **Вход**, если в сейфе сохранён его ключ. Рядом видно время до смены кода. Нажмите на код, чтобы его скопировать. Для **Email verification** проверьте почту.
+If the vault holds the selected account’s 2FA key, the open Sign in panel shows the code and time until refresh. Click to copy. For **Email verification**, check your inbox.
 
-При первом запуске менеджера нажмите **Добавить прокси**, затем **Создать шаблон GitHub**. Сохраните логин и пароль и откройте GitHub кнопкой в строке шаблона. В комплектном Chromium или Chrome for Testing нажмите **Заполнить вход GitHub**, проверьте поля и подтвердите вход. Обычный профиль по умолчанию открывает главную страницу ChatGPT. При обновлении пустой адрес и прежний адрес входа `https://chatgpt.com/auth/login` однократно заменяются на `https://chatgpt.com/`. Другие стартовые страницы сохраняются.
+On first launch, select **Add proxy**, then **Create GitHub template**. Save the credentials and open GitHub from the template row. In bundled Chromium or Chrome for Testing, choose **Fill GitHub sign-in**, check the fields and confirm. Regular profiles default to the ChatGPT home page. During upgrade, blank URLs and `https://chatgpt.com/auth/login` change once to `https://chatgpt.com/`. Other home pages remain unchanged.
 
-Кнопка **⌨** открывает настройки клавиш и правого отступа. По умолчанию **Ctrl+Page Up** и **Ctrl+Page Down** перелистывают доску. Нажмите кнопку рядом с действием и введите нужную клавишу или сочетание. **Esc** отменяет запись. Одиночные печатные клавиши срабатывают в оболочке доски вне полей ввода. Windows может перехватывать системные сочетания. Отступ у верхних правых элементов по умолчанию составляет 144 логических пикселя.
+**⌨** opens hotkey and right-margin settings. **Ctrl+Page Up** and **Ctrl+Page Down** switch board pages by default. Click beside an action and press the desired key or combination. **Esc** cancels recording. Single printable keys work in the shell outside input fields. Windows can intercept system shortcuts. The default upper-right margin is 144 logical pixels.
 
-В комплектном Chromium и в Chrome for Testing менеджер подключает расширение каждого профиля при запуске браузера. В обычных Chrome и Edge подключите его вручную через окно лимитов менеджера и `chrome://extensions` или `edge://extensions`. На доске данные читает сам WebView2. Полоски ChatGPT показывают остаток по данным видимой кнопки «Использование» (Usage) или её открытого меню. Если в свёрнутой панели осталась кнопка с описанием лимитов, разворачивать панель не нужно. Когда кнопки нет, проверьте вход и раскройте панель. После перезапуска менеджера или закрытия доски сохранённые показатели отмечены как последние известные до получения нового замера от соответствующего источника. Данные страницы лимитов Codex учитываются отдельно.
+Bundled Chromium and Chrome for Testing load each profile’s extension at launch. In standard Chrome and Edge, connect it manually through the manager’s limits window and `chrome://extensions` or `edge://extensions`. WebView2 reads the board directly. ChatGPT bars show remaining quota from the visible Usage button or its open menu. A collapsed panel with quota details on the button can stay collapsed. If absent, check sign-in and expand the panel. After restarting the manager or closing the board, saved readings show as last known until that source refreshes them. Codex limits page readings stay separate.
 
-После начала генерации SWARM IT проверяет активный редактор и появление нового финального ответа. В интерфейсе с кнопками Stop и «Отправить» возврата одной кнопки недостаточно. При отмене, ошибке или отсутствии подтверждения уведомление «Готово» может не появиться. Само уведомление сообщает о новом ответе. Содержимое и результат работы проверяет пользователь.
+After generation starts, SWARM IT checks the active editor and looks for a new final answer. When Stop and Send controls coexist, one button returning is insufficient. Cancellation, error or missing confirmation can suppress the Ready alert. It signals a new answer. You must check the content and outcome.
 
-## Размеры окон
+## Window sizes
 
-В режиме «Авто» одиночный чат открывается по центру. Четвёртый чат располагается под первым, сохраняя три колонки. Разрешить расширение можно через меню **Сетка** в нужной группе.
+In Auto, one chat opens centered. The fourth goes below the first, preserving three columns. Enable expansion through the group’s **Grid** menu.
 
-- **По высоте** сохраняет ширину всех трёх колонок. Свёрнутый чат или свободное место рядом с открытым чатом занимает строку высотой 32 пикселя. Остальную высоту получает открытая панель.
-- **По высоте и ширине** позволяет высокой панели занять часть соседней колонки без открытых чатов. Короткие окна не растягиваются вбок. Панель может стать шире максимум в полтора раза. Расширение прекращается, когда ширина достигает высоты области чата. Чтобы на время занять весь экран, нажмите значок разворота.
+- **Height** keeps all three column widths. A collapsed chat or free slot beside an open chat occupies a 32-pixel row. The open panel takes the remaining height.
+- **Height and width** lets a tall panel use part of an adjacent column without open chats. Short windows keep their width. A panel can grow to 1.5 times its width at most. Expansion stops when width reaches the chat area height. Click expand for temporary full screen.
 
-Сравнить оба варианта можно в `Preview/SwarmIt-Layout.html` из готовой сборки. Начните с трёх чатов, затем попробуйте четыре и пять. В обычных сетках Chrome последняя панель в каждой колонке получает свободное место снизу после команды «Расставить окна».
+Compare both options in the packaged `Preview/SwarmIt-Layout.html`. Start with three chats, then try four and five. In regular Chrome grids, **Arrange windows** gives the last panel in each column the unused height below it.
 
-## Разработка
+## Development
 
-**Работа с чатами.** [Передача задачи](.agents/skills/task-handoff/SKILL.md) — продолжить одну работу.
+Use [Task Handoff](.agents/skills/task-handoff/SKILL.md) to continue one task.
 
-**Только настольные ПК.** Мобильная версия, телефонные раскладки и мобильные тесты исключены из проекта. Основной сценарий — монитор 2560 × 1440, клавиатура и мышь. При изменении размеров окна и масштаба Windows сохраняйте сетку, компактные заголовки и боковую панель Chrome.
+**Desktop only.** Exclude mobile versions, phone layouts and mobile tests. Target a 2560 × 1440 display, keyboard and mouse. Preserve the grid, compact headers and Chrome sidebar across window sizes and Windows scaling.
 
-- [Инструкция пользователя](SwarmItBrowser/README.txt) описывает расширение, горячие клавиши, группы и хранение данных.
-- [Проверки и сборка демо](QA/README.md) запускаются без рабочих аккаунтов. Для тестов интерфейса нужны Node.js и Playwright.
-- [Задание для независимого критика](Docs/CRITIC.md) охватывает работу с чатами, Атласом и GitHub. В нём есть два снимка трёх чатов на экране 2560 × 1440.
-- [Ревизия версии 2.1](Docs/REVIEW.md) описывает ограничения, ход разработки и ручные проверки на Windows.
-- [Исходники Windows](SwarmItBrowser/Windows) содержат компоненты [Microsoft.Web.WebView2 1.0.4402.50](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50), [лицензию](SwarmItBrowser/Windows/LICENSE-WebView2.txt) и [уведомления](SwarmItBrowser/Windows/NOTICE-WebView2.txt). Для ручной пересборки используйте `Windows\Build.cmd`.
+- [User guide](SwarmItBrowser/README.txt) covers the extension, hotkeys, groups and data storage.
+- [Tests and demo builds](QA/README.md) use no working accounts. UI tests need Node.js and Playwright.
+- [Independent review brief](Docs/CRITIC.md) covers chats, Atlas and GitHub. It includes two views of three chats at 2560 × 1440.
+- [Version 2.1 review](Docs/REVIEW.md) describes limitations, development and manual Windows checks.
+- [Windows sources](SwarmItBrowser/Windows) include [Microsoft.Web.WebView2 1.0.4402.50](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50), its [license](SwarmItBrowser/Windows/LICENSE-WebView2.txt) and [notices](SwarmItBrowser/Windows/NOTICE-WebView2.txt). Rebuild manually with `Windows\Build.cmd`.
 
-![Менеджер профилей на тестовых данных](Preview/Manager.png)
+![Profile manager with test data](Preview/Manager.png)

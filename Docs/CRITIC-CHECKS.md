@@ -1,12 +1,12 @@
-# Второй проход · проверь первые выводы
+# Second pass · test your initial findings
 
-Сначала выполни первый проход из [задания для критика](CRITIC.md). Затем сверь собственные находки с этими случаями. Если факты подрывают понравившуюся тебе идею, пересмотри её. Если проблема уже решается одним действием, покажи его. Не требуется отдельный отчёт по каждому пункту.
+First complete the independent pass in the [critic's brief](CRITIC.md). Then compare your findings with these cases. Revise a favorite idea if the evidence undermines it. If a single action already solves the problem, show it. You needn't file a separate report for each item.
 
-## Один статус, два разных решения
+## One status, two decisions
 
-По [правилам Атласа](https://github.com/rullina/kvartal01/blob/main/docs/map/UPDATE.md) исполнитель может передать результат и попросить владельца провести проверку. Событие в журнале называется «ГОТОВО», карточка показывает «Результат передан». Отдельное событие «ПРИНЯТО» оставлено владельцу. Проверки CI и слияние PR живут своей жизнью.
+Under the [Atlas rules](https://github.com/rullina/kvartal01/blob/main/docs/map/UPDATE.md), a worker can deliver a result and ask the owner to check it. The journal event is `ГОТОВО` and the card shows `Результат передан`. Only the owner can record acceptance (`ПРИНЯТО`). CI status and PR merges are independent.
 
-Ниже два вымышленных состояния одной карточки. Разметка сокращена по [функции renderLive в опубликованном Атласе](https://github.com/rullina/kvartal01/blob/gh-pages/index.html). Сравни их по отдельности.
+These fictional states show the same card. The markup is abbreviated from [renderLive in the published Atlas](https://github.com/rullina/kvartal01/blob/gh-pages/index.html). Evaluate each state separately.
 
 ~~~html
 <div id="live-cards">
@@ -26,10 +26,10 @@
 </div>
 ~~~
 
-На этих примерах [код чтения карточек](../SwarmItBrowser/desk/atlas.js) в [версии 0b5981d](https://github.com/rullina/swarmitbrowser/tree/0b5981d6ef26ca3128fbfbdc0825b542fc5ddbbf) возвращает одинаковые имя, статус и код `issue-350`. В самом Атласе различие видно. Проверь `ReadAtlas` и `Poll` в [хосте WebView2](../SwarmItBrowser/Windows/SwarmDesk.cs). В какой момент эта потеря информации действительно стоит владельцу времени? В каком случае отдельный сигнал в чате только дублировал бы «От вас»?
+For both examples the [card reader](../SwarmItBrowser/desk/atlas.js) at [0b5981d](https://github.com/rullina/swarmitbrowser/tree/0b5981d6ef26ca3128fbfbdc0825b542fc5ddbbf) returns the same name, status and code `issue-350`. Atlas itself shows the difference. Check `ReadAtlas` and `Poll` in the [WebView2 host](../SwarmItBrowser/Windows/SwarmDesk.cs). When does losing this information actually cost the owner time? When would a separate chat alert merely duplicate the Atlas request for the owner (`От вас`)?
 
-## Ещё три проверки
+## Three more checks
 
-1. **Чей результат?** Две задачи у одного имени. Или узел проекта М2, код работы `issue-350` и связанный PR с другим номером. Проследи, какое значение код называет `node` на каждом шаге, как выбирается совпадение и что остаётся на экране при закрытии Атласа. Какие выводы по одному портрету безопасны?
-2. **Куда вернулся владелец?** Сравни [функцию mapDemo](../SwarmItBrowser/desk/desk.js) с обработкой опубликованного Атласа в Windows. Проверь разницу между переносом живой панели и перезапуском приложения. Для оценки гарантий смотри [проверку WebView2](../QA/PaneSmoke.cs), [тест двух групп](../QA/groups_checks.cjs) и [инструкцию пользователя](../SwarmItBrowser/README.txt).
-3. **Что стало шире?** Открой `Preview/SwarmIt-Layout.html` после [сборки демо](../QA/README.md) и сравни с PNG при одинаковом масштабе. Найди `.thread` в [стилях оболочки](../SwarmItBrowser/desk/desk.css). Отдели ширину панели от ширины текста в демо. Сформулируй, что нужно проверить в настоящем чате с кодом.
+1. **Whose result is it?** Consider two tasks assigned to one name. Then consider project node `М2`, work code `issue-350` and a linked PR with a different number. Trace what the code calls `node` at each step, how it selects a match and what remains visible after Atlas closes. What can you safely infer from the portrait alone?
+2. **Where did the owner return?** Compare [mapDemo](../SwarmItBrowser/desk/desk.js) with how Windows handles the published Atlas. Distinguish moving a live pane from restarting the app. Check which guarantees the [WebView2 test](../QA/PaneSmoke.cs), [two-group test](../QA/groups_checks.cjs) and [user guide](../SwarmItBrowser/README.txt) support.
+3. **What got wider?** After [building the demo](../QA/README.md), open `Preview/SwarmIt-Layout.html` and compare it with the PNGs at the same zoom. Find `.thread` in the [shell styles](../SwarmItBrowser/desk/desk.css). Separate pane width from text width in the demo. State what still needs checking in a real chat containing code.

@@ -1,5 +1,6 @@
 """Verify the browser-facing SOCKS relay uses credentials only with the upstream."""
 import base64
+import ctypes
 import os
 import socket
 import socketserver
@@ -51,17 +52,43 @@ class RelayTests(unittest.TestCase):
                 self.assertEqual(read_exact(client, 10), b"\x05\x01\x00\x01" + bytes(6))
             lookup.assert_called_once_with("wifi")
 
+    def test_only_connected_ip_adapters_are_offered(self):
+        names = [f"00000000-0000-0000-0000-{i:012}" for i in range(5)]
+        def fill(family, flags, reserved, buffer, length):
+            entries = (proxy_relay.AdapterAddress * 5).from_buffer(buffer)
+            for i, item in enumerate(entries):
+                item.name = ("{" + names[i] + "}").encode()
+                item.alias = f"Test {i}"
+                item.status = 2 if i == 1 else 1
+                item.kind = 24 if i == 2 else 6
+                item.unicast = None if i == 3 else 1
+                if i < 4:
+                    item.next = ctypes.pointer(entries[i+1])
+            # Keep the mock driver strings alive while the linked list is read.
+            fill.entries = entries
+            return 0
+        with patch("proxy_relay.os.name", "nt"), patch("proxy_relay.ctypes.windll", create=True) as win:
+            win.iphlpapi.GetAdaptersAddresses.side_effect = fill
+            self.assertEqual(proxy_relay.adapters(), {names[0]: "Test 0", names[4]: "Test 4"})
+
     @unittest.skipUnless(os.name == "nt", "Windows socket options")
     def test_windows_adapter_round_trip(self):
         choices = proxy_relay.adapters()
-        self.assertTrue(choices)
+        ipv4 = proxy_relay.adapters(socket.AF_INET)
+        ipv6 = proxy_relay.adapters(socket.AF_INET6)
+        self.assertTrue(ipv4, "Expected a usable Windows IPv4 adapter")
+        self.assertEqual(set(choices), set(ipv4) | set(ipv6))
         indices = {index for index, _ in socket.if_nameindex()}
-        for adapter in choices:
-            index = proxy_relay.adapter_index(adapter)
-            self.assertIn(index, indices)
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as conn:
-                proxy_relay.select_adapter(conn, index)
-                self.assertEqual(conn.getsockopt(socket.IPPROTO_IP, 31, 4), index.to_bytes(4, "big"))
+        for family, adapters in ((socket.AF_INET, ipv4), (socket.AF_INET6, ipv6)):
+            for adapter in adapters:
+                index = proxy_relay.adapter_index(adapter)
+                with self.subTest(family=family, index=index), socket.socket(family, socket.SOCK_STREAM) as conn:
+                    self.assertIn(index, indices)
+                    proxy_relay.select_adapter(conn, index)
+                    if family == socket.AF_INET:
+                        self.assertEqual(conn.getsockopt(socket.IPPROTO_IP, 31, 4), index.to_bytes(4, "big"))
+                    else:
+                        self.assertEqual(conn.getsockopt(socket.IPPROTO_IPV6, 31), index)
 
     def test_socks_login_rejection_and_access_denial_are_distinct(self):
         for response, code in ((b"\x05\xff", "socks_method"),

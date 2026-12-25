@@ -12,26 +12,50 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 
-def adapters():
-    """Store the Windows interface GUID. Indices can change and aliases can be renamed."""
+class AdapterAddress(ctypes.Structure):
+    """IP_ADAPTER_ADDRESSES through OperStatus on Windows x64."""
+
+
+AdapterAddress._fields_ = [
+    ("length", ctypes.c_uint32), ("index", ctypes.c_uint32),
+    ("next", ctypes.POINTER(AdapterAddress)), ("name", ctypes.c_char_p),
+    ("unicast", ctypes.c_void_p), ("anycast", ctypes.c_void_p),
+    ("multicast", ctypes.c_void_p), ("dns", ctypes.c_void_p),
+    ("suffix", ctypes.c_wchar_p), ("description", ctypes.c_wchar_p),
+    ("alias", ctypes.c_wchar_p), ("physical", ctypes.c_ubyte * 8),
+    ("physical_length", ctypes.c_uint32), ("flags", ctypes.c_uint32),
+    ("mtu", ctypes.c_uint32), ("kind", ctypes.c_uint32), ("status", ctypes.c_uint32),
+]
+
+
+def adapters(family=socket.AF_UNSPEC):
+    """Only offer operational IP interfaces with an address in the requested family."""
     if os.name != "nt":
         return {}
-    api = ctypes.windll.iphlpapi
-    choices = {}
-    try:
-        interfaces = socket.if_nameindex()
-    except OSError:
+    # if_nameindex also lists filter interfaces that Winsock rejects with WSAEINVAL.
+    size = ctypes.c_uint32(15 * 1024)
+    for _ in range(3):
+        data = ctypes.create_string_buffer(size.value)
+        result = ctypes.windll.iphlpapi.GetAdaptersAddresses(family, 0, None, data, ctypes.byref(size))
+        if result == 0:
+            break
+        if result != 111:  # ERROR_BUFFER_OVERFLOW when the adapter list grows
+            return {}
+    else:
         return {}
-    for index, _ in interfaces:
-        luid = ctypes.c_uint64()
-        guid = ctypes.create_string_buffer(16)
-        alias = ctypes.create_unicode_buffer(257)
-        if (api.ConvertInterfaceIndexToLuid(index, ctypes.byref(luid))
-                or luid.value >> 48 == 24  # IF_TYPE_SOFTWARE_LOOPBACK
-                or api.ConvertInterfaceLuidToGuid(ctypes.byref(luid), guid)
-                or api.ConvertInterfaceLuidToAlias(ctypes.byref(luid), alias, len(alias))):
+
+    choices = {}
+    current = ctypes.cast(data, ctypes.POINTER(AdapterAddress))
+    while current:
+        entry = current.contents
+        current = entry.next
+        if entry.status != 1 or entry.kind == 24 or not entry.unicast or not entry.name or not entry.alias:
+            continue  # IfOperStatusUp, excluding software loopback
+        try:
+            guid = str(UUID(entry.name.decode("ascii")))
+        except ValueError:
             continue
-        choices[str(UUID(bytes_le=guid.raw))] = alias.value
+        choices[guid] = entry.alias
     return choices
 
 

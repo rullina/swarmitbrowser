@@ -15,7 +15,10 @@ try{
  await openLocal(p,'SwarmIt-Prototype.html');
  const click=s=>p.locator(s).first().click(), n=()=>p.locator('article').count();
  assert.equal(await n(),6);await p.screenshot({path:output('SwarmIt-Workspace.png')});
- await click('#versus');await p.screenshot({path:output('versus.png')});await click('#close');
+ await click('#versus');
+ assert.equal(await p.locator('#topic').textContent(),'Two groups on a 2560 × 1440 display');
+ assert.match(await p.locator('#body .callout').textContent(),/keep Chrome as a backup/);
+ await p.screenshot({path:output('versus.png')});await click('#close');
  await p.locator('textarea').first().fill('123456');assert.equal(await n(),6);
  const geometry=()=>p.locator('article').evaluateAll(nodes=>Object.fromEntries(nodes.map(el=>{const {x,y,width,height}=el.getBoundingClientRect();return [el.dataset.slot,{x,y,width,height}]})));
  const initial=await geometry();

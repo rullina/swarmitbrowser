@@ -151,6 +151,40 @@ class AddedFeatures(unittest.TestCase):
         with self.assertRaises(Problem):
             self.do(dict(self.entry(),action='proxy_update',address='http://proxy.example:82'))
 
+    def test_selected_proxy_adapter_applies_to_board_check_and_browser(self):
+        uid = self.create()
+        self.addCleanup(self.manager.book.relays.close)
+        adapter = "8299ebcf-b0ed-42cd-817c-a07be5337a82"
+        with patch("proxy_book.adapters", return_value={adapter: "Wi-Fi"}):
+            self.do(dict(self.entry(), action="proxy_update", adapter=adapter))
+            route = self.manager.browser_request(dict(action="route", profile_id=uid))["proxy"]
+            self.assertTrue(route.startswith("socks5://127.0.0.1:"), route)
+            self.assertEqual(self.entry()["adapter"], adapter)
+            with patch("proxy_book.adapters", return_value={}):
+                with self.assertRaises(Problem):
+                    self.manager.browser_request(dict(action="route", profile_id=uid))
+            with patch("proxy_book.connectivity", return_value=dict(
+                    status="ok", ip="192.0.2.9", reason="", checked=1, ms=25)) as probe:
+                self.do(dict(self.entry(), action="proxy_test"))
+                check_route = probe.call_args.args[0]
+                self.assertTrue(check_route.startswith("socks5://127.0.0.1:"))
+                self.assertNotEqual(check_route, route)
+            self.do(dict(self.get(uid), action="launch"))
+            self.assertIn("--proxy-server=" + route, self.sim.calls[-1])
+            with self.assertRaises(Problem):
+                self.do(dict(self.entry(), action="proxy_update", adapter=""))
+            self.sim.running.clear()
+            self.do(dict(self.entry(), action="proxy_update", adapter=""))
+            self.assertFalse(self.entry()["ip"])
+            self.assertEqual(self.manager.browser_request(dict(action="route", profile_id=uid))["proxy"],
+                             "http://proxy.example:80")
+
+    def test_missing_adapter_never_silently_uses_default(self):
+        self.create()
+        with patch("proxy_book.adapters", return_value={}):
+            with self.assertRaises(Problem):
+                self.do(dict(self.entry(), action="proxy_update", adapter="missing"))
+
     def test_check_and_invalidation(self):
         self.create()
         q=self.entry()
@@ -174,6 +208,9 @@ class AddedFeatures(unittest.TestCase):
             with patch('proxy_book.subprocess.run',return_value=subprocess.CompletedProcess([],code,stdout=body)) as run,patch('proxy_book.shutil.which',return_value='curl'):
                 self.assertEqual(proxy_book.connectivity("socks5://test.example:1080")['status'],status)
                 self.assertIn('socks5h://test.example:1080',run.call_args.args[0])
+        with patch("proxy_book.subprocess.run", return_value=subprocess.CompletedProcess([], 56, stdout=b"\n000 403")), \
+                patch("proxy_book.shutil.which", return_value="curl"):
+            self.assertIn("403", proxy_book.connectivity("http://proxy.test:8080")["reason"])
 
     @unittest.skipUnless(shutil.which('curl'), 'curl is optional')
     def test_local_auth_prompt_real_curl(self):
@@ -194,6 +231,13 @@ class AddedFeatures(unittest.TestCase):
                 result=proxy_book.connectivity("http://127.0.0.1:"+str(server.server_port))
                 self.assertEqual(hits,["api64.ipify.org:443"])
                 self.assertEqual(result['status'],'auth')
+                self.addCleanup(self.manager.book.relays.close)
+                self.do(dict(action="proxy_new", label="Restricted", address="http://127.0.0.1:"+str(server.server_port),
+                             proxy_login="user", proxy_password="secret"))
+                rejected = self.do(dict(self.entry(), action="proxy_test"))
+                self.assertEqual(rejected["status"], "auth", rejected)
+                self.assertIn("407", rejected["reason"])
+                self.assertNotIn("secret", rejected["reason"])
             finally:
                 server.shutdown()
                 th.join()

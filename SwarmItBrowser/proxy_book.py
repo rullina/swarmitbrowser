@@ -1,4 +1,5 @@
 """Named proxy settings and a single, explicit HTTPS connectivity check."""
+from contextlib import closing
 import ipaddress
 import os
 from pathlib import Path
@@ -8,10 +9,27 @@ import subprocess
 import threading
 import time
 
-from proxy_relay import ProxyRelays
+from proxy_relay import ProxyRelays, adapters
 import vault
 
 IP_PAGE = "https://api64.ipify.org/"
+
+
+def proxy_failure(outcome, code):
+    reasons = {
+        "407": "Прокси требует входа (HTTP 407). Проверьте логин и пароль.",
+        "403": "Прокси запретил подключение (HTTP 403). Проверьте разрешённые IP и правила доступа.",
+        "socks_auth": "Прокси SOCKS5 отклонил логин или пароль.",
+        "socks_method": "Прокси SOCKS5 не принимает выбранный способ входа.",
+        "socks_denied": "Правила SOCKS5 запрещают подключение. Проверьте разрешённые IP.",
+        "dns": "Не найден адрес прокси. Проверьте DNS.",
+        "tls": "Ошибка TLS при подключении к прокси.",
+        "refused": "Соединение отклонено. Проверьте адрес и порт прокси.",
+        "timeout": "Прокси не ответил вовремя.",
+        "connection": "Нет соединения с прокси. Проверьте сетевой адаптер и настройки VPN.",
+    }
+    status = "auth" if code in ("407", "socks_auth", "socks_method") else "error"
+    return dict(outcome, status=status, reason=reasons[code])
 
 
 def connectivity(address):
@@ -35,8 +53,8 @@ def connectivity(address):
         return dict(outcome, reason="Не удалось запустить curl")
     body, _, codes = proc.stdout.rpartition(b'\n')
     status = codes.split()
-    if b"407" in status:
-        return dict(outcome, status="auth", reason="Прокси требует входа. Проверьте через IP в браузере.")
+    if len(status) == 2 and status[1] in (b"403", b"407"):
+        return proxy_failure(outcome, status[1].decode("ascii"))
     if proc.returncode:
         issues = {5:"Не найден адрес прокси", 7:"Нет соединения", 28:"Время ожидания истекло",
                   35:"Ошибка TLS", 60:"Ошибка проверки сертификата", 97:"Ошибка подключения SOCKS"}
@@ -70,12 +88,14 @@ def initialize(c):
     cols = {row["name"] for row in c.execute("PRAGMA table_info(proxy_book)")}
     if "auth_enc" not in cols:
         c.execute("ALTER TABLE proxy_book ADD COLUMN auth_enc BLOB NOT NULL DEFAULT X''")
+    if "adapter" not in cols:
+        c.execute("ALTER TABLE proxy_book ADD COLUMN adapter TEXT NOT NULL DEFAULT ''")
     for p in c.execute('SELECT DISTINCT proxy FROM profiles').fetchall():
         register(c, p["proxy"])
 
 
 def entries(c):
-    rows = c.execute("""SELECT b.id,b.label,b.address,b.revision,b.status,b.ip,b.ms,b.checked,b.reason,
+    rows = c.execute("""SELECT b.id,b.label,b.address,b.adapter,b.revision,b.status,b.ip,b.ms,b.checked,b.reason,
          length(b.auth_enc)>0 AS has_auth,count(p.id) AS uses FROM proxy_book b
          LEFT JOIN profiles p ON b.address=p.proxy GROUP BY b.id ORDER BY b.id DESC""")
     return [dict(row) for row in rows]
@@ -87,13 +107,15 @@ class ProxyBook:
         self.lock = threading.Lock()
         self.relays = ProxyRelays()
 
-    def route(self, c, address):
+    def route(self, c, address, relays=None):
         address = self.validate(address)
-        row = c.execute("SELECT auth_enc FROM proxy_book WHERE address=?", (address,)).fetchone()
-        if not row or not row["auth_enc"]:
+        row = c.execute("SELECT auth_enc,adapter FROM proxy_book WHERE address=?", (address,)).fetchone()
+        if not row or not (row["auth_enc"] or row["adapter"]):
             return address
+        if row["adapter"] and row["adapter"] not in adapters():
+            raise self.error("Сетевой адаптер прокси недоступен. Проверьте подключение или выберите другой адаптер.")
         try:
-            return self.relays.route(address, row["auth_enc"], vault.decrypt_secret)
+            return (relays or self.relays).route(address, row["auth_enc"], vault.decrypt_secret, row["adapter"])
         except (OSError, ValueError) as exc:
             raise self.error("Не удалось открыть сохранённую авторизацию прокси.") from exc
 
@@ -151,10 +173,15 @@ class ProxyBook:
             if not self.lock.acquire(blocking=False):
                 raise self.error("Дождитесь завершения предыдущей проверки.")
             try:
-                with self.store.tx() as c:
-                    row = self.find(c, data)
-                    route = self.route(c, row["address"])
-                result = connectivity(route)
+                # A browser request on a shared relay must not overwrite this check's error.
+                diagnostics = {}
+                with closing(ProxyRelays(diagnostics)) as probe:
+                    with self.store.tx() as c:
+                        row = self.find(c, data)
+                        route = self.route(c, row["address"], probe)
+                    result = connectivity(route)
+                    if result["status"] == "error" and diagnostics:
+                        result = proxy_failure(result, diagnostics["code"])
                 with self.store.tx() as c:
                     self.find(c, data)
                     c.execute("""UPDATE proxy_book SET status=:status, ip=:ip, ms=:ms,
@@ -173,17 +200,24 @@ class ProxyBook:
                 name = self.field(data, 'label', 55, True)
                 address = self.validate(self.field(data, 'address', 300, True))
                 auth = self.credentials(address, data, existing)
+                previous = existing["adapter"] if existing else ""
+                adapter = self.field(data, "adapter", 36) if "adapter" in data else previous
+                if adapter and adapter != previous and adapter not in adapters():
+                    raise self.error("Сетевой адаптер недоступен. Откройте настройки прокси заново.")
                 if not existing:
-                    item=c.execute("INSERT INTO proxy_book(label,label_key,address,auth_enc) VALUES(?,?,?,?)",
-                                   (name,name.casefold(),address,auth))
+                    item=c.execute("INSERT INTO proxy_book(label,label_key,address,auth_enc,adapter) VALUES(?,?,?,?,?)",
+                                   (name,name.casefold(),address,auth,adapter))
                     return {"id":item.lastrowid}
-                if existing['address'] != address or existing['auth_enc'] != auth:
+                if adapter != previous and any(proc and proc.poll() is None for proc in
+                                               (self.store.board_process, self.store.groups_process)):
+                    raise self.error("Закройте доску и группы перед сменой сетевого адаптера.")
+                if existing['address'] != address or existing['auth_enc'] != auth or adapter != previous:
                     self.require_closed_profiles(c, existing["address"])
                     c.execute("UPDATE profiles SET proxy=?,revision=revision+1 WHERE proxy=?",(address,existing["address"]))
                     c.execute("UPDATE proxy_book SET ip='', checked=NULL, status='', ms=NULL, reason='' WHERE id=?",
                               (existing["id"],))
-                c.execute("""UPDATE proxy_book SET label=?,label_key=?,address=?,auth_enc=?,revision=revision+1 WHERE id=?""",
-                          (name,name.casefold(),address,auth,existing['id']))
+                c.execute("""UPDATE proxy_book SET label=?,label_key=?,address=?,auth_enc=?,adapter=?,revision=revision+1 WHERE id=?""",
+                          (name,name.casefold(),address,auth,adapter,existing['id']))
                 return {"id":existing["id"]}
         except sqlite3.IntegrityError:
             raise self.error("Такое имя или адрес уже есть в списке.") from None

@@ -3,29 +3,29 @@
   const team = window.SWARM_DEMO;
   team.splice(6);
   const titles = [
-    ['Как лучше показать несколько чатов на одном экране?',
-     `Я бы начал с трёх колонок. В каждой можно держать два диалога. За счёт коротких заголовков помещается больше переписки, а для переключения хватает цифр от 1 до 6.
+    ['How can I fit several chats on one screen?',
+     `I’d start with three columns and two chats in each. Short headers leave more room for the conversation. Use the number keys 1 through 6 to switch chats.
 
-Когда освобождается место
+When a slot opens up
 
-Сверните нижний чат в первой колонке. Верхняя панель займёт почти всю высоту окна. Заголовок свёрнутого чата останется на месте, поэтому вернуться в него можно одним щелчком.
+Collapse the bottom chat in the first column. The top panel will take up nearly the full height of the window. The collapsed header stays in place so you can return with one click.
 
-Если целая колонка свободна
+When a whole column is free
 
-Сравните «Только высота» и «Высота и ширина» в верхней строке. При трёх открытых чатах расширится только первый. Два окна справа сохранят свои размеры. В режиме с четырьмя чатами свободная ширина останется между колонками, поскольку все четыре окна занимают по половине высоты.
+Compare “Height only” with “Height and width” in the top bar. With three chats open, only the first gets wider. Both windows on the right keep their size. With four chats, the extra width stays between the columns because all four windows are half as tall as the workspace.
 
-На что посмотреть
+What to look for
 
-Попробуйте прокрутить этот ответ, вписать несколько строк в черновик и сменить режим. Проверьте, удобно ли глазами находить следующую строку и возвращаться к полю ввода. Длинный текст в этом примере ограничен по ширине.
+Scroll through this reply, type a few lines in the draft and switch modes. See how easily you can find the next line with your eyes and return to the input field. This example limits the line width for long passages.
 
-Разворот на весь экран
+Full screen
 
-Для длинной таблицы или кода можно нажать значок в правом верхнем углу чата. Клавиша Esc возвращает прежнюю сетку. Текст черновика остаётся в панели до перезагрузки страницы.`],
-    ['Как вернуться к предыдущему окну?', 'Нажмите цифру места на клавиатуре. Если сейчас набираете текст, сначала щёлкните по заголовку.'],
-    ['Что проверить после переноса?', 'Откройте чат на втором столе. Сверьте последнюю строку ответа и черновик. Верните чат в первую группу и убедитесь, что страница сохранила содержимое.'],
-    ['Сохранятся ли места при сворачивании?', 'Да. Номер места остаётся в заголовке, а сосед в той же колонке получает свободную высоту.'],
-    ['Как сравнить две раскладки?', 'Выберите два или три чата. Переключайте режим вверху. Состав группы и пример текста останутся прежними.'],
-    ['Когда полезно больше ширины?', 'Когда вы сравниваете таблицу, код или длинные пути к файлам. Для обычной переписки ширину текста часто ограничивает сам сайт.']
+For a long table or a block of code, click the icon in the upper right of the chat. Press Esc to return to the previous grid. Your draft stays in the panel until you reload the page.`],
+    ['How do I get back to the previous window?', 'Press its slot number. If you are typing, click the header first.'],
+    ['What should I check after a move?', 'Open the chat on the second desktop. Check the last line of the reply and the draft. Move it back to the first group and verify that the page kept its contents.'],
+    ['Will I keep my slot if I collapse a chat?', 'Yes. Its number stays in the header. The other chat in that column gains the extra height.'],
+    ['How do I compare layouts?', 'Choose two or three chats. Switch modes at the top. The group and sample text stay the same.'],
+    ['When does extra width help?', 'When comparing tables, code or long file paths. For ordinary conversation the site itself often limits the line width.']
   ];
   team.forEach((p,i) => {
     [p.question,p.answer] = titles[i];
@@ -45,20 +45,20 @@
     .thread p {white-space:pre-line}
   `;
   document.head.append(css);
-  document.title = 'SwarmIt · Сравнение размеров окон';
+  document.title = 'SwarmIt · Compare window sizes';
   const brand = $('.brand');
   toolbar.innerHTML = `
-    <div class="switch" aria-label="Размер панелей">
-      <button data-fit="six">Только высота</button>
-      <button data-fit="balanced">Высота и ширина</button>
+    <div class="switch" aria-label="Panel size">
+      <button data-fit="six">Height only</button>
+      <button data-fit="balanced">Height and width</button>
     </div>
-    <span>Открыто чатов</span>
+    <span>Open chats</span>
     <div class="switch" id="sizes"></div>
     <span class="spacer"></span>
     <output></output>
     <span id="principle" hidden></span>`;
   toolbar.prepend(brand);
-  $('#privacy').textContent = 'Демо · вымышленные ответы и локальные черновики';
+  $('#privacy').textContent = 'Demo · Fictional replies and local drafts';
   const presets = [[1], [1,3], [1,3,6], [1,3,4,6], [1,2,3,5,6], [1,2,3,4,5,6]];
   let style = 'six';
   function apply(next) {
@@ -92,8 +92,8 @@
       b.setAttribute('aria-pressed', matches);
     });
     $('output').textContent = first
-      ? 'Окно '+first.dataset.slot+' · '+first.offsetWidth+' × '+first.offsetHeight+' px'
-      : 'Выберите чат';
+      ? 'Window '+first.dataset.slot+' · '+first.offsetWidth+' × '+first.offsetHeight+' px'
+      : 'Select a chat';
   }
   new MutationObserver(measure).observe(stage, {childList:true});
   window.addEventListener('resize', measure);

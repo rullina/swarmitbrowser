@@ -19,9 +19,9 @@ Each panel has an isolated WebView2. The trusted board shell knows profile IDs, 
 
 ## 1. User workflow
 
-In the proposed **Команда** screen select a GitHub repository and main issue or PR, any profile as orchestrator, an available Astra model, workers and a shared goal. Press **Запустить**. Windows installation and normal use should require no commands. Show each role’s service and account at first connection.
+In the proposed **Team** screen select a GitHub repository and main issue or PR, any profile as orchestrator, an available Astra model, workers and a shared goal. Press **Start**. Windows installation and normal use should require no commands. Show each role’s service and account at first connection.
 
-Display name, model, task, state, free chat context and remaining account quota separately. Mark estimates ≈ and missing readings “Нет данных”. Offer “Пауза”, “Передать сейчас”, “Открыть журнал” and “Продолжить”. Preserve role, board position and call sign across chat changes.
+Display name, model, task, state, free chat context and remaining account quota separately. Mark estimates ≈ and missing readings “No data”. Offer “Pause”, “Hand off now”, “Open log” and “Resume”. Preserve role, board position and call sign across chat changes.
 
 ## 2. Responsibilities
 
@@ -39,7 +39,7 @@ Target **zero local model calls** for routine delivery, waiting and observation.
 1. On clean Windows with Codex installed, test compatible App Server discovery, official sign-in, models and reasoning levels via `model/list`, including when no separate CLI is on PATH. Before offering UI installation of extra components, verify source and distribution terms.
 2. For each connection test chat creation, reading, resumption, send, result, context and quota. Prototype with `thread/start`, `thread/resume`, `turn/start` and completion events. Connect only user-selected project chats.
 3. Test board ChatGPT web chats separately. App Server cannot automatically access arbitrary tabs. For unsupported routes provide prepared manual text, explicit receipt confirmation and checkpoints. Never infer remaining context from visible history.
-4. Verify charge attribution on a test project. If all roles share local authorization, show “Общая квота Codex” before launch. Different names, windows or profiles imply no savings.
+4. Verify charge attribution on a test project. If all roles share local authorization, show “Shared Codex quota” before launch. Different names, windows or profiles imply no savings.
 
 **Proceed when** one chosen orchestrator and two workers have known delivery paths, usage sources and available metrics. Mark unsupported features in the UI.
 
@@ -62,7 +62,7 @@ Start with Issues and PRs. An existing PR can anchor linked tasks. Changing chat
 2. Deliver issue link, branch and base SHA. Confirm receipt. Page content and outsiders’ comments carry no authority.
 3. Workers push remote changes and publish GitHub results. Flag unpushed work as inaccessible to successors.
 4. Return PR link, SHA, checks and summary. The orchestrator accepts or sends feedback to the same worker. CI alone grants no acceptance. Merge separately under repository rules.
-5. Confirm state only after GitHub persistence. Cache temporarily and queue unacknowledged deliveries locally. On outage show “Не синхронизировано”. Reconcile before retrying uncertain actions or changing task ownership.
+5. Confirm state only after GitHub persistence. Cache temporarily and queue unacknowledged deliveries locally. On outage show “Out of sync”. Reconcile before retrying uncertain actions or changing task ownership.
 6. On restart restore roles, tasks, PRs, latest SHAs, CI and handoff numbers from the main issue link. Reconcile offline events and deliver missed results. Deduplicate by assignment ID, attempt and event number.
 
 [Assignment rules](../AGENTS.md#assigned-work) apply immediately, even before `ВЗЯЛ`. Delivery failure, late replies or round closure never authorize taking over part or all of assigned work or duplicating it. Report blockers to the owner and wait for reassignment while continuing independent tasks.
@@ -89,11 +89,11 @@ Check Codex `thread/tokenUsage/updated`, `tokenUsage.last` and `modelContextWind
 
 ### Safe chat replacement
 
-1. Record the transfer number and “Передача” on GitHub. Pause new assignments during orchestrator replacement. Workers continue and report in their PRs.
+1. Record the transfer number and “Handoff” on GitHub. Pause new assignments during orchestrator replacement. Workers continue and report in their PRs.
 2. Finalize the draft with goal, role, constraints, decisions, open questions, branch link, latest pushed SHA, PR, checks and next step. Include workers, dependencies and review queue for orchestrators. Reconstruct from confirmed GitHub records if disconnected.
 3. Verify access to the final record. Give a fresh same-role chat links, a short summary and the last processed event number. The successor checks PRs and SHAs and confirms goal, open tasks and next step.
 4. After confirmation persist the new generation in the main issue. Deliver missed events and reject new assignments from the old chat. Retain history. Use one active delivery process per project initially.
-5. Without acknowledgment keep “Нужна проверка”. Resume by transfer number after restart. Never launch duplicate work.
+5. Without acknowledgment keep “Review needed”. Resume by transfer number after restart. Never launch duplicate work.
 
 The successor inherits active assignments. Only the owner may authorize reassignment of blocked work.
 

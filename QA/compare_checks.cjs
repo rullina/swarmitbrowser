@@ -30,10 +30,10 @@ try{
  assert.equal(await p.locator('textarea').first().inputValue(),'123456');
  await click('#all');await p.getByText('Кнопки копирования',{exact:true}).click();
  await p.getByText('＋ Кнопка',{exact:true}).click();
- await p.locator('.editcopies textarea').last().fill('Моя роль — {роль}');
+ await p.locator('.editcopies textarea').last().fill('My role is {роль}');
  await click('#body .primary');
  await p.locator('[data-slot="3"] .copybar button').last().click();
- assert.equal(await p.evaluate(()=>window.copied),'Моя роль — Интерфейс');
+ assert.equal(await p.evaluate(()=>window.copied),'My role is Interface');
  await click('article [title="В группу 2"]');assert.equal(await n(),5);await click('[data-group="1"]');assert.equal(await n(),4);
  assert.match(await p.locator('[data-id="chat-14"] textarea').inputValue(),/123456/);
  await click('#atlas');assert.equal(await p.locator('.map button').count(),9);await click('#atlas');

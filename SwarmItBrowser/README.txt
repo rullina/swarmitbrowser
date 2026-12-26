@@ -1,60 +1,93 @@
-SWARM IT • запуск на Windows 10/11 x64
+SWARM IT on Windows 10/11 x64
 
-Полностью распакуйте архив в отдельную локальную папку. Перед обновлением закройте все окна и сохраните копию данных. При переходе с переносной версии поместите копию старой папки profiles рядом с новым EXE до его первого запуска. Если её нет, менеджер проверит %LOCALAPPDATA%\PolkaProfiles. В сборке Windows постоянное хранилище %LOCALAPPDATA%\SwarmItBrowser\profiles имеет приоритет. Для Multi используйте %LOCALAPPDATA%\SwarmItMulti\profiles. После закрытия всех окон Backup.cmd сохраняет полную копию в соседней папке Backups, Restore.cmd возвращает последнюю копию под тем же пользователем Windows и оставляет прежнее состояние в before-restore-…. Храните копии в защищённом месте.
+Extract the entire archive to its own local folder. Before upgrading, close all windows and back up your data. When upgrading from a portable version, copy the old profiles folder beside the new EXE before first launch. If absent, the manager checks %LOCALAPPDATA%\PolkaProfiles. The existing permanent store takes priority.
 
-1. Start.cmd — менеджер существующих профилей
-Нужны Python 3.10+ и Chrome, Edge, Chromium или Chrome for Testing. Пакеты pip не нужны. Для запуска также подходит команда py -3 polka.py в этой папке.
+Full     %LOCALAPPDATA%\SwarmItBrowser\profiles
+Multi    %LOCALAPPDATA%\SwarmItMulti\profiles
 
-При первом старте добавьте свой прокси, создайте один профиль, укажите https://chatgpt.com/ и проверьте вход. Для набора пустых профилей в «Импорт» выберите создание персонажей без логинов, 15 или 16 и хотя бы один прокси. Все 16 портретов доступны в редакторе и при меньшем числе профилей. Для локальной проверки без аккаунтов откройте HTML в Preview. При запуске из исходников сначала соберите демо по инструкции QA/README.md.
+Close all windows before running Backup.cmd or Restore.cmd. Backup.cmd saves a complete copy in the adjacent Backups folder. Restore.cmd restores the latest copy under the same Windows account and keeps the previous state in before-restore-…. Protect your backups.
 
-«Открыть доску» запускает мета-браузер. Выберите сетку на 1, 2, 3, 4 или 6 панелей. Клавиша F9 раскрывает имена и статусы в левой панели. Голубым выделена текущая страница, белым — активный профиль. Ctrl+K открывает поиск, F8 открывает Atlas, Esc возвращает к доске. Перетаскивайте за точки или нажмите Alt со стрелками на ручке. Нажмите на имя профиля для переименования. Стрелка ↗ рядом с именем и кнопка с двумя окнами на панели переносят текущую страницу в отдельное окно без перезагрузки. Вход и черновик сохраняются. Закройте окно, чтобы вернуть страницу на доску. Внизу видны маскоты и состояние отдельных окон. Доска и группы используют общие сеансы WebView2. Для них нужны .NET Framework 4.8 и Evergreen WebView2 Runtime x64.
+1. Start.cmd — profile manager
 
-На доске кнопки входа находятся под адресной строкой каждой панели. Нажмите «+», чтобы сохранить логин и пароль для текущего HTTPS-сайта. Для Email verification проверьте почту, для Authenticator app нажмите на обновляемый код 2FA выбранной записи с ключом из сейфа. Остаток лимитов ChatGPT читается с видимой кнопки Usage или из открытого меню. Чтобы увидеть время восстановления, наведите указатель на нужную строку в меню «Использование» ChatGPT, дождитесь подсказки и наведите указатель на аватар в левой панели доски. Для этих функций на доске расширение устанавливать не нужно.
+Source runs require Python 3.10+ and Chrome, Edge, Chromium or Chrome for Testing. No pip packages are required. You can also run py -3 polka.py in this folder.
 
-В полной версии синяя дуга на аватаре слева обозначает генерацию, зелёная галочка показывает готовый ответ. Когда приходит новый ответ, звучит короткий трёхнотный сигнал, даже если чат на другой странице доски. Звук можно выключить в «Горячих клавишах доски» по кнопке с клавиатурой.
+Add your proxy, create one profile, set https://chatgpt.com/ and check sign-in. For blank profiles, open Import, choose characters without logins, select 15 or 16 and specify at least one proxy. All 16 portraits remain available in the editor with fewer profiles. To try the interface locally without accounts, open the HTML demos in Preview. For source runs, build them first as described in QA/README.md.
 
-Если во время ответа на доске осталось меньше 25% пятичасового лимита, прозвучит отдельный сигнал и появится подсказка о хэндоффе. Янтарное кольцо отмечает нужный профиль. «К задаче» открывает панель, «Ещё» переключает предупреждения, а крестик скрывает подсказку до следующего запроса. Доска ничего не отправляет в чат. У этого сигнала свой переключатель в том же меню.
+Board
 
-В «Мост чатов» выберите оркестратора среди видимых открытых диалогов chatgpt.com/c/… . Для одного получателя используйте «Поручение». Для команды вставьте промпт в чат оркестратора, добавьте цель, отправьте и дождитесь ответа. Нажмите «Взять ответ», затем «Проверить пакет». При ошибке формата гибридный режим передаёт текст и адреса исполнителей в Sol через авторизованный Codex CLI. Чтобы отключить помощь модели, выберите «Только SWARM IT». Проверьте адресатов и нажмите «Разослать». Отметьте «Сводку в черновик» перед отправкой, чтобы вернуть результаты в чат оркестратора. Сводку отправьте сами.
+Select Open board and choose 1, 2, 3, 4 or 6 panels. The board and groups share WebView2 sessions and require .NET Framework 4.8 and Evergreen WebView2 Runtime x64.
 
-В режиме «Смена оркестратора» вручную выберите предварительный или финальный хендофф. Для передачи роли используйте ссылку GitHub с полным SHA на финальный .swarmit/handoff.json. Сверьте файл с ответом преемника и подтвердите смену.
+- F9 reveals names and statuses on the left. Light blue marks the current page and white marks the active profile. Ctrl+K opens search, F8 opens Atlas and Esc returns to the board.
+- Drag the dots or focus the handle and press Alt+Arrow. Click a profile name to rename it.
+- Click ↗ beside the name or the two-window button on the panel to move the live page to a separate window. Sign-in and drafts survive the move. Close the window to return the page to the board. Mascots and separate window statuses appear at the bottom.
 
-Для задач нужен установленный Codex CLI с выполненным codex login. Отметьте флажки рядом с Codex на одной или нескольких панелях доски, нажмите «В Codex», проверьте фрагменты и удалите личные данные. Введите по одной задаче на строку. Каждая строка будет отправлена отдельно для каждой страницы после нажатия «Запустить». В «Задачах Codex» можно фильтровать результаты по статусу, отменить ожидающую задачу или повторить неудачную.
+Sign-in controls sit below each panel’s address bar. Click + to save credentials for the current HTTPS site. For Email verification, check your inbox. For Authenticator app, select the vault entry with the key and click its rotating 2FA code.
 
-Окна чатов по умолчанию показывают вкладки и панель расширений. В компактном режиме строка адреса и вкладки скрыты. Chrome может показывать системный заголовок, источник и предупреждения. «Настройки и справка» → «Компактные окна чатов» меняет этот режим при следующем запуске. Для установки расширения, входа через сторонний сервис и боковой панели может понадобиться обычное окно. Расположение боковой панели справа задаётся в Chrome.
+The board reads remaining ChatGPT quota from the visible Usage button or the open menu. Hover over the relevant row in ChatGPT’s Usage menu, wait for its tooltip, then hover over the avatar on the left to see the reset time. Board sign-in and usage readings require no extension.
 
-Сетки отдельных окон Windows открываются клавишей G вне ввода. Выберите запущенные менеджером профили, откройте «Окна», назначьте роли и экраны, сохраните и примените. Перетаскивайте карточки или используйте Alt и стрелки на ручке. «Расставить окна» работает для уже открытых профилей. Если Windows не разрешает перенос между рабочими столами, используйте Win+Tab. Ctrl+Win+←/→ переключает рабочие столы.
+In Full, a blue arc on the left avatar means the chat is generating a reply. A green check means the reply is ready. A brief three-note chime announces a new answer even on another board page. Click the keyboard icon to mute it in Board hotkeys.
 
-Расширение MV3
-В Windows-сборках есть ChatGPT от OpenAI. На доске нажмите значок пазла на панели профиля и подтвердите запуск браузера с отдельным сеансом. В отдельном окне Chromium выберите «Расширения → ChatGPT» или Ctrl+Shift+точка и подтвердите подключение. В «Настройки и справка» можно выключить автозагрузку. Для запуска из исходников подготовьте расширение командой python QA/chatgpt_extension.py из корня проекта.
+During generation, less than 25% remaining in the five-hour window triggers a separate alert and a handoff tip. An amber ring marks the profile. Go to task opens its panel, More cycles through alerts and × hides the tip until the next request. The alert sends nothing to chat. Mute it independently in the same menu.
 
-В комплектном Chromium менеджер подключает расширение SWARM IT при запуске отдельного профиля. В Chrome for Testing также работает автоматическое подключение. В отдельных окнах расширение читает остаток в боковой панели ChatGPT. Лимиты страницы Codex учитываются отдельно.
+Chat bridge and Codex
 
-В обычном Chrome откройте «Лимиты», подготовьте расширение и скопируйте путь этого профиля. Откройте chrome://extensions в том же профиле, включите режим разработчика и загрузите эту папку как распакованную. В Edge используйте edge://extensions. Не загружайте общую папку extension из программы. У каждого профиля собственный путь. После обновления удалите старую версию в браузере или перезагрузите подготовленное расширение. Убедитесь, что появилось подтверждение связи. Если расширение не нужно, отключите привязку и удалите расширение из браузера.
+Choose the orchestrator from visible open chatgpt.com/c/… conversations in Chat bridge. Use Assignment for one recipient. For a team, paste the prompt into the orchestrator chat, add the goal, send it and wait for a reply.
 
-2. Start-Groups.cmd — экспериментальные группы
-Откройте этот файл после создания хотя бы одного профиля или нажмите «Группы» в менеджере. Для двух окон без дополнительного окна менеджера запускайте Start-Groups.cmd отдельно. Нужны также .NET Framework 4.8 и Evergreen WebView2 Runtime x64. Официальная страница https://developer.microsoft.com/microsoft-edge/webview2/
-Если EXE отсутствует или после его сборки изменились исходники, программа вызывает Windows\Build.cmd и собирает неподписанный Windows\SwarmDesk.exe. Нужна папка с правом записи. В комплект входят компоненты Microsoft.Web.WebView2 1.0.4402.50. Runtime устанавливается отдельно.
+Select Get reply, then Check packet. On a format error, hybrid mode sends the text and worker addresses to Sol through the signed-in Codex CLI. Select SWARM IT only to disable model assistance. Verify recipients before clicking Send to team. To return results to the orchestrator chat, select Draft summary before dispatch. Send the summary yourself.
 
-При первом входе сначала испытайте один профиль. Профили WebView2 используют собственные каталоги данных, отдельно от Chrome. Авторизация может быть ограничена самим сайтом. Не переносите в эти папки Cookies или Local State. Если вход не проходит, используйте Start.cmd. Другой рабочий стол можно создать через Win+Ctrl+D. Через Win+Tab перетащите туда второе окно. Автоматического создания виртуального стола при запуске групп нет.
+In Change orchestrator, manually choose a preliminary or final handoff. To transfer the role, use a GitHub link containing the full commit SHA for the final .swarmit/handoff.json. Compare the file with the successor’s reply before confirming the change.
 
-Выберите персонажа или «＋ Чат». При первом открытии задайте роль, узел Атласа при наличии и сервис. Затем нажмите «Открыть чат». В каждой группе шесть мест. Кнопка с буфером и цифрой 1 копирует «Your name is {имя}.» с позывным конкретного чата. Вставьте через Ctrl+V. Модель узнает имя после отправки вами. Под «Группа» → «Кнопки копирования» можно изменить текст или добавить до трёх кнопок. Настройки групп общие для двух окон. В боковой панели Chrome кнопки настраиваются отдельно для профиля. Не записывайте секреты в шаблоны, роли или заметки.
+For Codex tasks, install Codex CLI and run codex login. Check Codex on one or more board panels. Click Send to Codex, review the excerpts and remove private data. Enter one task per line. Clicking Run sends each line separately for each selected page. Under Codex tasks, filter results by status, cancel pending tasks or retry failures.
 
-Клавиши 1–6 работают при фокусе в локальной оболочке. A открывает Атлас, Esc возвращает из разворота в оболочке. Содержимое сайтов получает свои нажатия. При фокусе внутри сайта нажмите «К чатам» или щёлкните по рамке. Сверните чат минусом, разверните нажатием на его строку. Место и клавиша сохраняются. Чтобы освободить место, нажмите на имя развёрнутого чата. Стрелки в заголовке перемещают чат в другую группу. Чтобы переставить панели, перетащите заголовок на другой заголовок. Вторая возможность — Alt+←/→ на имени. В меню группы есть команды открытия настроек видимых панелей ChatGPT и возврата к чатам. Никаких изменений аккаунта и отправки сообщений они не выполняют.
+Separate windows
 
-В режиме «Авто» одиночная панель размещается по центру, а четвёртая открывается под первой. В меню «Сетка» выберите «3 × 2 · По высоте» для постоянной ширины колонок. Свободная ячейка над открытым чатом или под ним сжимается до 32 пикселей. Вариант «3 × 2 · По высоте и ширине» также отдаёт часть соседней свободной колонки одиночному высокому чату. У каждой группы свой выбор. Для сравнения откройте Preview\SwarmIt-Layout.html в готовой сборке.
+Chat windows normally show tabs and the extension toolbar. Compact mode hides tabs and the address bar. Chrome may still show a system title, origin and warnings. Change Compact chat windows under Settings and Help for the next launch. Extension installation, third-party sign-in and the side panel may require a normal window. Set the side panel position to the right in Chrome.
 
-При одновременных действиях в двух группах проверьте выбранное место. Если оно изменилось при заполнении «Кто я?», выберите свободное место или подтвердите замену конкретного чата. Введённая роль сохраняется в форме.
+Press G outside input fields to open window grids. Select profiles launched by the manager, open Windows, assign roles and screens, save and apply. Drag cards or use Alt+Arrow on a handle. Arrange windows works on open profiles. If Windows blocks moves between desktops, use Win+Tab. Ctrl+Win+←/→ switches desktops.
 
-3. Где что хранится
-Папка данных profiles (при запуске из исходников рядом с программой) содержит profiles.sqlite3, profiles, panel, usage-addon и groups. В profiles\groups\views находятся отдельные данные сайтов WebView2. Изменения набора персонажей и прокси подхватываются при следующем запуске обеих групп. Перезапуск сохраняет места и роли, но не гарантирует возврата на тот же URL или сохранения черновика сайта. Перед выходом сохраните нужный текст. Перед удалением профиля отдельно выйдите из сайта WebView2. Удаление в менеджере не удаляет данные profiles\groups\views.
+Manifest V3 extensions
 
-Сейф использует Windows DPAPI для паролей и TOTP. При восстановлении .swarm необходимы тот же профиль с тем же внутренним ID, пустой сейф и исходная среда DPAPI пользователя Windows. JSON-экспорт списка с именами и прокси не восстанавливает сейф. Удаление профиля лишает возможности обычного восстановления. Буфер Windows может хранить историю и синхронизировать скопированные данные. Копии профилей передают настройки и по выбору закладки, без рабочих входов и паролей. Для общего входа в GitHub используйте кнопку GitHub в менеджере у связанных с шаблоном профилей. Ссылки в отдельных вкладках используют собственный сеанс.
+Windows builds include ChatGPT by OpenAI. On the board, click the puzzle icon on a profile panel and confirm opening a separate browser session. In Chromium, select Extensions → ChatGPT or press Ctrl+Shift+Period and confirm the connection. Disable automatic loading under Settings and Help. For source runs, prepare the extension from the repository root with python QA/chatgpt_extension.py.
 
-Проверки из папки SwarmItBrowser
+The manager loads the SWARM IT extension when starting a separate profile in bundled Chromium or Chrome for Testing. It reads remaining quota from the ChatGPT sidebar in separate windows. Codex page limits are tracked separately.
+
+In standard Chrome, open Limits, prepare the extension and copy the path for that profile. Open chrome://extensions in the same profile, enable Developer mode and load that folder unpacked. In Edge, use edge://extensions. Each profile has its own path. Never load the program’s shared extension folder. After an update, remove the old version in the browser or reload the prepared extension. Verify the connection confirmation. To stop using it, disable the link and remove the extension from the browser.
+
+2. Start-Groups.cmd — experimental groups
+
+Create at least one profile, then open Start-Groups.cmd or select Groups in the manager. Run Start-Groups.cmd directly for two windows without an extra manager window. Install .NET Framework 4.8 and Evergreen WebView2 Runtime x64. See https://developer.microsoft.com/microsoft-edge/webview2/
+
+If the EXE is missing or its sources have changed since the last build, Windows\Build.cmd builds the unsigned Windows\SwarmDesk.exe. The folder must be writable. Microsoft.Web.WebView2 1.0.4402.50 components are included. Install the runtime separately.
+
+Test one profile first. WebView2 and Chrome use separate data folders. Sites may restrict sign-in. Never copy Cookies or Local State into these folders. If sign-in fails, use Start.cmd. Groups do not create virtual desktops automatically. Press Win+Ctrl+D to create one, then use Win+Tab to drag the second window there.
+
+Choose a character or ＋ Chat. On first use, set the role, Atlas node if available and service. Click Open chat. Each group has six slots. Clipboard button 1 copies “Your name is {имя}.” with the chat’s call sign. Paste with Ctrl+V. The model learns the name only when you send it.
+
+Under Group → Copy buttons, edit the text or add up to three buttons. Both windows share group settings. Chrome side panel buttons are configured per profile. Keep secrets out of templates, roles and notes.
+
+- With focus in the local shell, use 1–6 for slots, A for Atlas and Esc to leave the expanded view. Sites receive their own keystrokes. To return focus to the shell, click Back to chats or the frame.
+- Collapse a chat with the minus button and click its row to expand it. Its slot and key remain assigned. Click the expanded chat’s name to free its slot.
+- Header arrows move chats between groups. Drag one header onto another to swap panels, or press Alt+←/→ on a name.
+- The group menu can open settings in visible ChatGPT panels and return to chats. These commands never change account settings or send messages.
+
+Auto centers a single panel and places the fourth below the first. In Grid, select 3 × 2 · Height only for fixed column widths. An empty cell above or below an open chat shrinks to 32 px. The 3 × 2 · Height and width option also gives a lone tall chat part of a free adjacent column. Each group keeps its own choice. Compare layouts in Preview\SwarmIt-Layout.html in a ready-made build.
+
+When both groups are active, check the selected slot. If it changes while you fill in Who am I?, choose a free slot or confirm replacement of the specific chat. The form keeps your role.
+
+3. Data storage
+
+The profiles folder sits beside the program for source runs. It contains profiles.sqlite3, profiles, panel, usage-addon and groups. WebView2 site data lives in profiles\groups\views. Restart both groups to pick up character and proxy changes. Slots and roles persist, but the same URL and site drafts may be lost. Save important text before exiting. Sign out of the WebView2 site separately before deleting a profile. Manager deletion leaves profiles\groups\views intact.
+
+Windows DPAPI protects vault passwords and TOTP keys. Restoring a .swarm file requires the same profile with the same internal ID, an empty vault and the original Windows user’s DPAPI environment. Exporting names and proxies to JSON cannot restore the vault. Deleting the profile prevents normal recovery. Windows may retain and sync clipboard history.
+
+Profile copies include settings and optionally bookmarks. Active sessions and passwords stay behind. For shared GitHub sign-in, use the manager’s GitHub button for profiles linked to the template. Links in separate tabs use their own session.
+
+Checks from the SwarmItBrowser folder
+
 py -3 -m unittest discover -v
 node test_ui.cjs
 node test_extension.cjs
 node test_percent.cjs
 node test_desk.cjs
-Для JS-тестов достаточно Node.js 20+. На запуск приложения он не влияет.
+
+Only the JavaScript tests require Node.js 20+. The application runs without it.

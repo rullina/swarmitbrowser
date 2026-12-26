@@ -667,6 +667,7 @@ async function run(browser) {
   await require('./sol_board_checks.cjs')(page,profiles,files,send,last,output,multi);
   await require('./handoff_alert_checks.cjs')(page,profiles,send,last,output,multi);
   await require('./board_sidebar_checks.cjs').checkAnswerSound(page,profiles,send,multi);
+  await require('./board_sidebar_checks.cjs').checkNotes(page,profiles,send,last);
 
   if (multi) {
     assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);

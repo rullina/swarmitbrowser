@@ -11,7 +11,7 @@ const icons = {
   bridge:'M20 4H4v10h4v4l5-4h7V4ZM8 8h8m-8 3h5',
   checklist:'M9 6h11M9 12h11M9 18h11M3.5 6l1 1L6.5 5m-3 7 1 1 2-2m-3 7 1 1 2-2',
   map:'m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16',
-  bookmark:'M6 4h12v17l-6-4-6 4z', minus:'M5 12h14',
+  bookmark:'M6 4h12v17l-6-4-6 4z', note:'M5 3h14v13l-5 5H5zM19 16h-5v5M8 8h8M8 12h6', minus:'M5 12h14',
   rail:framePath+' M9 4v16 M5.3 8h.6m-.6 3h.6m-.6 3h.6',
   single:framePath, split:framePath+' M12 4v16', grid:framePath+' M12 4v16 M2 12h20',
   stack:framePath+' M2 9.3h20 M2 14.7h20',
@@ -73,25 +73,29 @@ function save() {
   catch { notice('Не удалось сохранить раскладку'); }
 }
 function layout() {
-  const views = dragged || $('dialog[open]') ? [] : [...main.children].map(card => ({
+  const modal = $('dialog[open]');
+  const views = dragged || modal ? [] : [...main.children].map(card => ({
     id:card.dataset.id,...box(card.querySelector('.view')),
     badge:box(card.querySelector('.profile-badge')),
     toggle:box(card.querySelector('.panel-toggle')),
     tools:card===openTools ? box(card.querySelector('.panel-tools')) : undefined
   }));
   const body = {type:'layout',views,ratio:devicePixelRatio};
-  if (!agentDetails.hidden) {
-    const anchor = (detailAnchor.closest('.identity') || detailAnchor).getBoundingClientRect();
-    const rail = agentRail.contains(detailAnchor) ? agentRail.getBoundingClientRect() : null;
-    if (!anchor.width || !anchor.height || (rail && (anchor.bottom<=rail.top || anchor.top>=rail.bottom))) {
-      closeAgentDetails(false);
+  const overlayAnchor = noteAnchor || detailAnchor;
+  if (overlayAnchor) {
+    const panel = noteAnchor ? notePanel : agentDetails;
+    const anchor = (overlayAnchor.closest('.identity') || overlayAnchor).getBoundingClientRect();
+    const rail = agentRail.contains(overlayAnchor) ? agentRail.getBoundingClientRect() : null;
+    if (dragged || modal || !anchor.width || !anchor.height ||
+        (rail && (anchor.bottom<=rail.top || anchor.top>=rail.bottom))) {
+      if (noteAnchor) closeNote(false);
+      else closeAgentDetails(false);
     } else {
       const x = rail ? rail.right+8 : anchor.left;
-      const y = rail ? anchor.top : anchor.bottom+6;
-      agentDetails.style.left = Math.round(Math.max(8,Math.min(innerWidth-agentDetails.offsetWidth-8,x)))+'px';
-      agentDetails.style.top = Math.round(Math.max(8,Math.min(innerHeight-agentDetails.offsetHeight-8,y)))+'px';
-      const {left,top,width,height} = agentDetails.getBoundingClientRect();
-      body.overlay = {left,top,width,height};
+      const y = rail ? Math.max(anchor.top,rail.top) : anchor.bottom+6;
+      panel.style.left = Math.round(Math.max(8,Math.min(innerWidth-panel.offsetWidth-8,x)))+'px';
+      panel.style.top = Math.round(Math.max(8,Math.min(innerHeight-panel.offsetHeight-8,y)))+'px';
+      body.overlay = box(panel);
     }
   }
   if (!downloadPanel.hidden) {
@@ -128,6 +132,7 @@ function closeDownloads(focus=false) {
 downloadButton.onclick = ()=>{
   if (!downloadPanel.hidden) return closeDownloads(true);
   closeAgentDetails(false);
+  closeNote(false);
   downloadPanel.hidden=false;
   downloadButton.setAttribute('aria-expanded','true');
   copyNewestDownload=true;
@@ -262,9 +267,12 @@ viewSizes.observe(dockClip);
 window.addEventListener('resize',layout);
 function external(p) { send({type:'external',id:p.id,epoch:p.revision}); }
 const agentRail = $('#profiles'), agentDetails = $('#agentDetails');
+const notesMode = $('#notesMode'), notePanel = $('#agentNote'), noteText = $('#noteText'), noteTitle = $('#noteTitle');
 const railItems = new Map();
 const dateTime = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
 let detailId, detailAnchor, detailTimer;
+let notesEnabled = false, noteAnchor, noteHoverTimer, noteLeaveTimer;
+viewSizes.observe(notePanel);
 const quotaWindows = [['short','Краткосрочный'],['week','Недельный']];
 function quotaWindow(profile,key) {
   const window = profile.limits?.[key];
@@ -379,7 +387,8 @@ function closeAgentDetails(updateLayout=true) {
 }
 function showAgentDetails(id,anchor) {
   const p = roster.get(id);
-  if (!p || !anchor.offsetWidth || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
+  if (!p || !anchor.offsetWidth || !downloadPanel.hidden || $('dialog[open]') || dragged ||
+      noteAnchor || (notesEnabled && agentRail.contains(anchor))) return;
   if (detailAnchor!==anchor) closeAgentDetails(false);
   detailId = id;
   detailAnchor = anchor;
@@ -421,16 +430,86 @@ function showAgentDetails(id,anchor) {
 }
 function bindAgentDetails(id,anchor,hoverTarget=anchor) {
   hoverTarget.onpointerenter = ()=>{
+    if (notesEnabled && agentRail.contains(anchor)) {
+      if (noteAnchor===anchor) clearTimeout(noteLeaveTimer);
+      else noteHoverTimer = setTimeout(()=>{
+        if (!notePanel.contains(document.activeElement)) showNote(anchor);
+      },220);
+      return;
+    }
     clearTimeout(detailTimer);
     detailTimer = setTimeout(()=>showAgentDetails(id,anchor),400);
   };
   hoverTarget.onpointerleave = ()=>{
+    if (notesEnabled && agentRail.contains(anchor)) {
+      clearTimeout(noteHoverTimer);
+      if (noteAnchor===anchor) scheduleNoteClose();
+      return;
+    }
     clearTimeout(detailTimer);
     if (detailAnchor===anchor && !anchor.matches(':focus-visible')) closeAgentDetails();
   };
   anchor.onfocus = ()=>{if (anchor.matches(':focus-visible')) showAgentDetails(id,anchor);};
   anchor.onblur = ()=>{if (detailAnchor===anchor) closeAgentDetails();};
 }
+function readNote(id) {
+  try {return localStorage.getItem('board.note.'+id) || '';}
+  catch {return '';}
+}
+function closeNote(updateLayout=true) {
+  clearTimeout(noteHoverTimer);
+  clearTimeout(noteLeaveTimer);
+  if (!noteAnchor) return;
+  noteAnchor.removeAttribute('aria-expanded');
+  noteAnchor.removeAttribute('aria-controls');
+  noteAnchor = null;
+  notePanel.hidden = true;
+  if (updateLayout) layout();
+}
+function scheduleNoteClose() {
+  clearTimeout(noteLeaveTimer);
+  noteLeaveTimer = setTimeout(()=>{
+    if (!notePanel.contains(document.activeElement)) closeNote();
+  },260);
+}
+function showNote(anchor,focus=false) {
+  const p = roster.get(anchor.dataset.id);
+  if (!notesEnabled || !p || !anchor.offsetWidth || !downloadPanel.hidden || $('dialog[open]') || dragged) return;
+  clearTimeout(noteLeaveTimer);
+  if (noteAnchor!==anchor) {
+    closeNote(false);
+    closeAgentDetails(false);
+    noteAnchor = anchor;
+    noteTitle.textContent = 'Заметка · '+p.name;
+    noteText.value = readNote(p.id);
+    notePanel.hidden = false;
+    anchor.setAttribute('aria-expanded','true');
+    anchor.setAttribute('aria-controls','agentNote');
+    layout();
+  }
+  if (focus && noteAnchor) noteText.focus({preventScroll:true});
+}
+notesMode.onclick = ()=>{
+  closeNote(false);
+  closeAgentDetails(false);
+  notesEnabled = !notesEnabled;
+  notesMode.setAttribute('aria-pressed',notesEnabled);
+  layout();
+};
+notePanel.onpointerenter = ()=>clearTimeout(noteLeaveTimer);
+notePanel.onpointerleave = scheduleNoteClose;
+notePanel.onfocusout = event=>{
+  if (event.relatedTarget!==noteAnchor && !notePanel.matches(':hover')) closeNote();
+};
+noteText.oninput = ()=>{
+  const value = noteText.value;
+  const key = 'board.note.'+noteAnchor.dataset.id;
+  try {
+    if (value.trim()) localStorage.setItem(key,value);
+    else localStorage.removeItem(key);
+    noteAnchor.classList.toggle('has-note',!!value.trim());
+  } catch {notice('Не удалось сохранить заметку');}
+};
 function setBookmark(button,id) {
   const marked = bookmarks.has(id);
   const label = (marked ? 'Убрать флажок' : 'Поставить флажок')+' · '+roster.get(id).name;
@@ -453,12 +532,14 @@ function createAgent(id) {
   const face = button.querySelector('.agent-face');
   button.dataset.id = bookmark.dataset.bookmark = id;
   button.id = 'profile-'+id;
+  button.classList.toggle('has-note',!!readNote(id));
   button.onclick = ()=>{
+    if (notesEnabled) return showNote(button,true);
     closeAgentDetails();
     if (roster.get(id).running) external(roster.get(id));
     else select(id);
   };
-  button.ondblclick = ()=>{if (!roster.get(id).running) expand(id);};
+  button.ondblclick = ()=>{if (!notesEnabled && !roster.get(id).running) expand(id);};
   draggable(button,id);
   bookmark.onclick = ()=>toggleBookmark(id);
   separate.onclick = ()=>send({type:'detach',id});
@@ -472,6 +553,7 @@ function updateAgent(id) {
   if (!item || !p) return;
   const state = activity(p), text = activityLabel(state,p);
   item.name.textContent = p.name;
+  if (item.button===noteAnchor) noteTitle.textContent = 'Заметка · '+p.name;
   item.status.textContent = text;
   item.button.setAttribute('aria-label',p.name+' · '+activityLabel(state,p,true));
   item.button.setAttribute('aria-current',id===active);
@@ -532,6 +614,7 @@ function renderRail() {
   if (changed) {
     groupKey = key;
     closeAgentDetails(false);
+    closeNote(false);
     const groups = [], stride = size===1 ? rows.length : size;
     for (let i=0;i<rows.length;i+=stride) groups.push(profilePage(rows.slice(i,i+stride),groups.length+1));
     if (externalIds.length) groups.push(profilePage(externalIds));
@@ -569,7 +652,9 @@ function refreshQuotaAge() {
 agentRail.addEventListener('scroll',()=>layout());
 document.addEventListener('pointerdown',event=>{
   if (!event.target.closest('#profiles,.identity')) closeAgentDetails();
+  if (!notePanel.contains(event.target) && !noteAnchor?.contains(event.target)) closeNote();
 },true);
+window.addEventListener('blur',()=>closeNote());
 setInterval(refreshQuotaAge,30000);
 
 let dockKey;
@@ -1057,6 +1142,7 @@ function syncSidebar() {
 }
 sidebarButton.onclick = ()=>{
   closeAgentDetails(false);
+  closeNote(false);
   document.body.classList.toggle('collapsed');
   if (filter.value) {
     filter.value = '';
@@ -1072,6 +1158,11 @@ for (const b of document.querySelectorAll('[data-size]')) b.onclick = ()=>{
 };
 document.addEventListener('keydown',e=>{
   if ($('dialog[open]')) return;
+  if (e.key==='Escape' && noteAnchor) {
+    e.preventDefault();
+    dismissNote();
+    return;
+  }
   if (e.key==='Escape' && detailAnchor) {closeAgentDetails();return;}
   // @full-only
   if (e.target.closest('#relayPanel')) return;
@@ -1079,6 +1170,12 @@ document.addEventListener('keydown',e=>{
   // @end-full
   if (e.key==='Escape'&&expanded&&!e.target.matches('input')) {expanded=false;render();}
 });
+function dismissNote() {
+  const anchor = noteAnchor;
+  const editing = notePanel.contains(document.activeElement);
+  closeNote();
+  if (editing) anchor.focus({preventScroll:true});
+}
 const atlasUrl = 'https://rullina.github.io/kvartal01/#atlas';
 const atlasDrawer = $('#atlasDrawer'), atlasTab = $('#atlasTab');
 const atlasGrip = $('#atlasGrip'), keyDialog = $('#keyDialog');
@@ -1289,6 +1386,8 @@ function boardShortcut(key,event) {
     return;
   }
   if ($('dialog[open]')) return;
+  if (noteAnchor && key==='Escape') {dismissNote();return;}
+  if (notePanel.contains(document.activeElement)) return;
   const action = Object.keys(shortcuts).find(id=>shortcuts[id] && shortcuts[id]===key);
   if (!action) return;
   if (event?.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])') &&

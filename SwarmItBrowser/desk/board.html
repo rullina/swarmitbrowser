@@ -129,8 +129,11 @@
 <!-- @end-full -->
 </div>
 <aside id="boardSidebar" aria-label="Профили">
-  <button id="quickSearch" data-icon="search" aria-label="Поиск профиля"></button>
-  <input id="filter" type="search" placeholder="Поиск профиля" aria-label="Поиск профиля">
+  <div class="rail-tools">
+    <button id="quickSearch" data-icon="search" aria-label="Поиск профиля"></button>
+    <input id="filter" type="search" placeholder="Поиск профиля" aria-label="Поиск профиля">
+    <button id="notesMode" data-icon="note" aria-label="Заметки" aria-pressed="false" title="Режим заметок · наведите на маскота"><span>Заметки</span></button>
+  </div>
   <nav id="profiles" aria-label="Страницы доски"></nav>
   <div class="no-match" role="status" hidden>Профиль не найден</div>
 </aside>
@@ -149,6 +152,10 @@
   </div>
 </template>
 <section id="agentDetails" role="tooltip" hidden></section>
+<section id="agentNote" role="dialog" aria-labelledby="noteTitle" hidden>
+  <label id="noteTitle" for="noteText"></label>
+  <textarea id="noteText" rows="4" maxlength="4000" placeholder="Напишите заметку…"></textarea>
+</section>
 <main></main>
 <footer aria-label="Отдельные окна" hidden>
   <div class="dock-clip"><div class="dock-list"></div></div>

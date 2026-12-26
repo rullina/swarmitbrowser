@@ -65,7 +65,7 @@ Start with Issues and PRs. An existing PR can anchor linked tasks. Changing chat
 5. Confirm state only after GitHub persistence. Cache temporarily and queue unacknowledged deliveries locally. On outage show “Out of sync”. Reconcile before retrying uncertain actions or changing task ownership.
 6. On restart restore roles, tasks, PRs, latest SHAs, CI and handoff numbers from the main issue link. Reconcile offline events and deliver missed results. Deduplicate by assignment ID, attempt and event number.
 
-[Assignment rules](../AGENTS.md#assigned-work) apply immediately, even before `ВЗЯЛ`. Delivery failure, late replies or round closure never authorize taking over part or all of assigned work or duplicating it. Report blockers to the owner and wait for reassignment while continuing independent tasks.
+[Assignment rules](../AGENTS.md#assigned-work) apply immediately, even before the work claim (`ВЗЯЛ`). Delivery failure, late replies or round closure never authorize taking over part or all of assigned work or duplicating it. Report blockers to the owner and wait for reassignment while continuing independent tasks.
 
 Running cloud jobs and Actions can continue with the PC off. Relay resumes when the bridge reconnects. Continuous coordination needs an always-on service with authorized chat access.
 
@@ -125,7 +125,7 @@ The orchestrator packet has exactly two fields. Use `to` from the profile direct
 ]}
 ```
 
-Validate format, eligible recipients, task length and unique IDs and recipients. Allow up to five parallel tasks per round. Hybrid parsing uses GPT-6.2 Sol Low on user request after failure. Other modes disable assistance or use it every time. Validate every Sol proposal identically. A chat response cannot activate “Разослать”.
+Validate format, eligible recipients, task length and unique IDs and recipients. Allow up to five parallel tasks per round. Hybrid parsing uses GPT-6.2 Sol Low on user request after failure. Other modes disable assistance or use it every time. Validate every Sol proposal identically. A chat response cannot activate **Send to team** (“Разослать”).
 
 Check all editors before dispatch. Save the previous question ID. Paste plain text and verify it again before sending. Poll only target panels every two seconds for up to ten minutes. Return a new reply to the matching question after two identical readings without generation indicators. Record panel failures separately. Never auto-resend.
 
@@ -149,7 +149,7 @@ Return the summary as a draft. The user confirms final send to the orchestrator 
 
 ### BRIDGE-2 in Full
 
-**Codex.** The manager searches PATH and standard Windows user directories, checks `codex exec` flags and starts App Server over stdio. Diagnostics use only `initialize`, `initialized`, `account/read` without forced token refresh and paginated `model/list`. “Войти в Codex” starts official CLI sign-in in the system browser. The local helper receives an `--output-schema` allowlist of `to` values. The board independently validates JSON. Routine delivery, waiting and recovery use no model calls.
+**Codex.** The manager searches PATH and standard Windows user directories, checks `codex exec` flags and starts App Server over stdio. Diagnostics use only `initialize`, `initialized`, `account/read` without forced token refresh and paginated `model/list`. **Sign in to Codex** (“Войти в Codex”) starts official CLI sign-in in the system browser. The local helper receives an `--output-schema` allowlist of `to` values. The board independently validates JSON. Routine delivery, waiting and recovery use no model calls.
 
 **GitHub.** `handoff.py` contacts only `api.github.com` without redirects. Check path, Git object ID, schema fields, unique tasks and the 64 KiB limit. Before writing, fetch branch head and prior file. Supply the previous blob SHA to the Contents API for concurrency protection. Verify JSON at the new commit SHA. Enter tokens in WinForms outside WebView2. Reject arbitrary file links.
 

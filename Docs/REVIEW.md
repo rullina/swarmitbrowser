@@ -40,7 +40,7 @@ Line numbers refer to SwarmIt-Browser-Handoff.zip in Original. Use the named mod
 
 **Channels.** The manager uses a random local port, panel secret and Origin checks. The extension uses 127.0.0.1:38746 with only `/profile`, `/chat_status` and `/snapshot`. In usage.py, `extension_origin`, `_binding_profile`, `prepare` and `ReceiverHandler` derive the expected unpacked extension ID from its path and check binding, Origin and profile state. Two browsers using the same extension folder share its ID. Normal creation avoids this. Manual directory reuse and data-root copying fall outside guarantees. Loopback cannot isolate programs running as the same Windows user. Existing folders update file by file, manifest last. Files and SQLite lack a shared transaction.
 
-**Installation.** Chromium and Chrome for Testing support `--load-extension`. Standard Chrome 137+ requires normal installation. Never bypass restrictions. Paths containing commas skip the option. For existing Chrome prepare the folder in “Лимитах”, install once and verify connection. New profiles may use current, owner-maintained Chrome for Testing. Compact windows use `--app` only for allowed HTTPS chats. Direct launches of sign-in, IP checks, GitHub, metrics and arbitrary sites use normal windows. Restore a regular window for the address bar or extensions.
+**Installation.** Chromium and Chrome for Testing support `--load-extension`. Standard Chrome 137+ requires normal installation. Never bypass restrictions. Paths containing commas skip the option. For existing Chrome prepare the folder in **Limits** (“Лимитах”), install once and verify connection. New profiles may use current, owner-maintained Chrome for Testing. Compact windows use `--app` only for allowed HTTPS chats. Direct launches of sign-in, IP checks, GitHub, metrics and arbitrary sites use normal windows. Restore a regular window for the address bar or extensions.
 
 **Vault.** See vault.py `backup`, `restore` and `apply`. Windows DPAPI protects passwords and TOTP keys. Logins, sites and notes remain plaintext in the database. The .swarm archive has outer DPAPI protection. Restore only into the original UID’s empty vault under the same Windows user environment. Treat profile JSON with names and proxy addresses as private. The app does not clear Windows clipboard history. Local TOTP supports SHA1, six digits and 30 seconds.
 
@@ -62,7 +62,7 @@ Proposals after sign-in and window verification on the target PC. None shipped i
 | P0 | Resume chat | Store the last protected chat link only with owner permission. Warn on account changes. |
 | P0 | Second desktop | Remember its ID after manual placement. Offer the current desktop if missing. |
 | P1 | Layout snapshot | Restore slots and proportions in one action after rearrangement |
-| P1 | Owner decisions | Cycle through “ЖДУ” and completed replies with one key while preserving the grid |
+| P1 | Owner decisions | Cycle through **Waiting for owner** (“ЖДУ”) and completed replies with one key while preserving the grid |
 | P1 | Identity check | Compare current worker, Atlas worker and recipient before transfer. Never suggest transfer for ambiguous names. |
 | P1 | Local usage log | Show hourly and daily remaining quota changes, gaps and sources |
 | P2 | Quiet sound | One brief group notification for clustered completions with a cooldown |

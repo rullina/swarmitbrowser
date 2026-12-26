@@ -34,6 +34,7 @@ jobs:
       - name: Build and check desktop demos
         run: |
           python QA/browser_checks.py
+          python QA/check_desktop_labels.py
           python QA/compare_build.py
           python QA/demo_build.py
           npm ci --prefix QA --ignore-scripts

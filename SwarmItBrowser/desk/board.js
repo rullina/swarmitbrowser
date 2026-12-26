@@ -1,4 +1,6 @@
 "use strict";
+const boardTextEnglish = globalThis.document?.documentElement?.lang === 'en';
+const boardText = (english, original) => boardTextEnglish ? english : original;
 const $ = selector => document.querySelector(selector);
 const bridge = window.chrome.webview;
 const send = data => bridge.postMessage(data);
@@ -39,8 +41,8 @@ function decorate(root) {
   for (const button of root.querySelectorAll('[data-icon]')) button.prepend(icon(button.dataset.icon));
 }
 decorate(document);
-const labels = {generating:'Генерирует',done:'Готово',limit:'Лимит',idle:'Свободен',login:'Нужен вход',
-  browser:'Браузер',open:'Открыт',loading:'Загрузка',waiting:'Не открыт',error:'Ошибка загрузки'};
+const labels = {generating:boardText('Generating', 'Генерирует'),done:boardText('Ready', 'Готово'),limit:boardText('Limit reached', 'Лимит'),idle:boardText('Available', 'Свободен'),login:boardText('Sign in', 'Нужен вход'),
+  browser:boardText('Browser', 'Браузер'),open:boardText('Open', 'Открыт'),loading:boardText('Loading', 'Загрузка'),waiting:boardText('Not open', 'Не открыт'),error:boardText('Load error', 'Ошибка загрузки')};
 const activityIcons = {generating:'progress',done:'check',limit:'alert',idle:'idle',login:'key',
   browser:'outside',open:'single',loading:'dots',waiting:'minus',error:'alert'};
 let order = [], active, dragged, columns, timer, lastLayout, expanded = false;
@@ -70,7 +72,7 @@ function notice(text) {
 }
 function save() {
   try { localStorage.setItem('board', JSON.stringify({size,order,bookmarks:[...bookmarks],safeRight,collapsed:document.body.classList.contains('collapsed')})); }
-  catch { notice('Не удалось сохранить раскладку'); }
+  catch { notice(boardText('Could not save layout', 'Не удалось сохранить раскладку')); }
 }
 function layout() {
   const modal = $('dialog[open]');
@@ -118,7 +120,7 @@ const clearDownloads = $('#clearDownloads');
 let copyNewestDownload = true;
 function setDownloadsUnread(unread) {
   downloadButton.classList.toggle('unread',unread);
-  const label=unread?'Загрузки · Есть новая загрузка':'Загрузки';
+  const label=unread?boardText('Downloads · New download', 'Загрузки · Есть новая загрузка'):boardText('Downloads', 'Загрузки');
   downloadButton.setAttribute('aria-label',label);
   downloadButton.title=label;
 }
@@ -172,7 +174,7 @@ const fileSize = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
 function formatBytes(bytes) {
   let index=0;
   while (bytes>=1024 && index<3) {bytes/=1024;index++;}
-  return fileSize.format(bytes)+' '+['Б','КБ','МБ','ГБ'][index];
+  return fileSize.format(bytes)+' '+[boardText('B', 'Б'),boardText('KB', 'КБ'),boardText('MB', 'МБ'),boardText('GB', 'ГБ')][index];
 }
 function downloadRow(file) {
   const row=$('#downloadItem').content.firstElementChild.cloneNode(true);
@@ -191,9 +193,9 @@ function downloadRow(file) {
   prefix.textContent=label.slice(0,split);
   name.append(prefix,label.slice(split));
   row.querySelector('small').textContent=formatBytes(file.size)+' · '+file.profile;
-  button.title=label+' · Перетащить или скопировать';
-  button.setAttribute('aria-label','Скопировать файл '+label);
-  reveal.setAttribute('aria-label','Показать в Проводнике · '+label);
+  button.title=label+boardText(' · Drag or copy', ' · Перетащить или скопировать');
+  button.setAttribute('aria-label',boardText('Copy file ', 'Скопировать файл ')+label);
+  reveal.setAttribute('aria-label',boardText('Show in File Explorer · ', 'Показать в Проводнике · ')+label);
   function transfer(type) {
     closeDownloads(true);
     send({type,id:file.id});
@@ -273,7 +275,7 @@ const dateTime = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'s
 let detailId, detailAnchor, detailTimer;
 let notesEnabled = false, noteAnchor, noteHoverTimer, noteLeaveTimer;
 viewSizes.observe(notePanel);
-const quotaWindows = [['short','Краткосрочный'],['week','Недельный']];
+const quotaWindows = [['short',boardText('Short-term', 'Краткосрочный')],['week',boardText('Weekly', 'Недельный')]];
 function quotaWindow(profile,key) {
   const window = profile.limits?.[key];
   return window && Number.isFinite(window.remaining) && window.remaining>=0 && window.remaining<=100 ? window : null;
@@ -294,11 +296,11 @@ function activityLabel(state,p,details=false) {
   // @full-only
   const left = handoffAlerts.get(p.id)?.left;
   if (state==='generating' && left!=null) return details
-    ? labels[state]+' · Осталось '+left+'% пятичасового лимита'
+    ? labels[state]+boardText(' · Remaining ', ' · Осталось ')+left+boardText('% of the five-hour quota', '% пятичасового лимита')
     : left+'% · '+labels[state];
   // @end-full
-  if (state==='done' && p.unread>1) return 'Готово ×'+p.unread;
-  if (state==='limit' && p.unread>0) return 'Лимит · ✓ '+p.unread;
+  if (state==='done' && p.unread>1) return boardText('Ready ×', 'Готово ×')+p.unread;
+  if (state==='limit' && p.unread>0) return boardText('Limit · ✓ ', 'Лимит · ✓ ')+p.unread;
   return labels[state];
 }
 // @full-only
@@ -312,7 +314,7 @@ for (const toggle of [answerSound,quotaSound]) {
   try { toggle.checked = localStorage.getItem(key)!=='off'; } catch {}
   toggle.onchange = ()=>{
     try { localStorage.setItem(key,toggle.checked?'on':'off'); }
-    catch { notice('Не удалось сохранить настройку звука'); }
+    catch { notice(boardText('Could not save sound setting', 'Не удалось сохранить настройку звука')); }
   };
 }
 function checkHandoffs() {
@@ -352,9 +354,9 @@ function showHandoffAlert(next=false) {
   if (name.textContent!==p.name) name.textContent = name.title = p.name;
   if (remaining.textContent!==percent) remaining.textContent = percent;
   handoffAlert.style.setProperty('--left',p.limits.short.remaining+'%');
-  $('#showHandoff').setAttribute('aria-label','К задаче · '+p.name);
+  $('#showHandoff').setAttribute('aria-label',boardText('Go to task · ', 'К задаче · ')+p.name);
   $('#nextHandoff').hidden = ids.length<2;
-  $('#nextHandoff').textContent = 'Ещё '+(ids.length-1);
+  $('#nextHandoff').textContent = boardText('More · ', 'Ещё ')+(ids.length-1);
 }
 $('#nextHandoff').onclick = ()=>showHandoffAlert(true);
 $('#showHandoff').onclick = ()=>{
@@ -373,8 +375,8 @@ function quotaTime(value) {
 function quotaCountdown(value) {
   const minutes = Math.ceil((value*1000-Date.now())/60000);
   if (!Number.isFinite(minutes) || minutes<=0) return '';
-  const parts = [Math.floor(minutes/1440)+' дн',Math.floor(minutes/60)%24+' ч',minutes%60+' мин'];
-  return 'Сброс через '+parts.filter(part=>!part.startsWith('0 ')).join(' ');
+  const parts = [Math.floor(minutes/1440)+boardText(' d', ' дн'),Math.floor(minutes/60)%24+boardText(' h', ' ч'),minutes%60+boardText(' min', ' мин')];
+  return boardText('Resets in ', 'Сброс через ')+parts.filter(part=>!part.startsWith('0 ')).join(' ');
 }
 // @end-full
 function closeAgentDetails(updateLayout=true) {
@@ -409,16 +411,16 @@ function showAgentDetails(id,anchor) {
         needsResetHint = true;
         continue;
       }
-      const reset = node('dd','Восстановление: '+time);
+      const reset = node('dd',boardText('Resets at ', 'Восстановление: ')+time);
       const countdown = quotaCountdown(window.resetAt);
       reset.className = 'reset';
       if (countdown) reset.append(node('span',countdown));
       readings.append(reset);
     }
     if (readings.childElementCount) agentDetails.append(readings);
-    if (needsResetHint) agentDetails.append(node('p','Наведите на лимит в меню “Использование” ChatGPT'));
-    const stamp = node('p',state==='missing' ? (p.limits?.message || 'Данные о лимитах отсутствуют') :
-      (state==='stale' ? 'Данные устарели · ' : 'Обновлено · ')+quotaTime(p.limits?.updatedAt));
+    if (needsResetHint) agentDetails.append(node('p',boardText('Hover over the limit in the ChatGPT Usage menu', 'Наведите на лимит в меню “Использование” ChatGPT')));
+    const stamp = node('p',state==='missing' ? (p.limits?.message || boardText('No quota data', 'Данные о лимитах отсутствуют')) :
+      (state==='stale' ? boardText('Stale data · ', 'Данные устарели · ') : boardText('Updated · ', 'Обновлено · '))+quotaTime(p.limits?.updatedAt));
     stamp.className = 'quota-stamp';
     agentDetails.append(stamp);
     agentDetails.dataset.quota = state;
@@ -480,7 +482,7 @@ function showNote(anchor,focus=false) {
     closeNote(false);
     closeAgentDetails(false);
     noteAnchor = anchor;
-    noteTitle.textContent = 'Заметка · '+p.name;
+    noteTitle.textContent = boardText('Note · ', 'Заметка · ')+p.name;
     noteText.value = readNote(p.id);
     notePanel.hidden = false;
     anchor.setAttribute('aria-expanded','true');
@@ -508,11 +510,11 @@ noteText.oninput = ()=>{
     if (value.trim()) localStorage.setItem(key,value);
     else localStorage.removeItem(key);
     noteAnchor.classList.toggle('has-note',!!value.trim());
-  } catch {notice('Не удалось сохранить заметку');}
+  } catch {notice(boardText('Could not save note', 'Не удалось сохранить заметку'));}
 };
 function setBookmark(button,id) {
   const marked = bookmarks.has(id);
-  const label = (marked ? 'Убрать флажок' : 'Поставить флажок')+' · '+roster.get(id).name;
+  const label = (marked ? boardText('Remove flag', 'Убрать флажок') : boardText('Add flag', 'Поставить флажок'))+' · '+roster.get(id).name;
   button.setAttribute('aria-pressed',marked);
   button.setAttribute('aria-label',label);
   button.title = label;
@@ -553,7 +555,7 @@ function updateAgent(id) {
   if (!item || !p) return;
   const state = activity(p), text = activityLabel(state,p);
   item.name.textContent = p.name;
-  if (item.button===noteAnchor) noteTitle.textContent = 'Заметка · '+p.name;
+  if (item.button===noteAnchor) noteTitle.textContent = boardText('Note · ', 'Заметка · ')+p.name;
   item.status.textContent = text;
   item.button.setAttribute('aria-label',p.name+' · '+activityLabel(state,p,true));
   item.button.setAttribute('aria-current',id===active);
@@ -569,7 +571,7 @@ function updateAgent(id) {
   // @end-full
   item.button.dataset.quota = quotaState(p);
   item.separate.hidden = !!p.running;
-  item.separate.title = 'Открыть в отдельном окне с тем же сеансом';
+  item.separate.title = boardText('Open the same session in a separate window', 'Открыть в отдельном окне с тем же сеансом');
   item.separate.setAttribute('aria-label',item.separate.title+' · '+p.name);
   setBookmark(item.bookmark,id);
   quotaWindows.forEach(([key],i)=>{
@@ -585,7 +587,7 @@ function profilePage(ids,number) {
   section.className = 'profile-page';
   const heading = document.createElement('div');
   heading.className = 'page-heading';
-  const label = !number ? 'Отдельные окна' : size===1 ? 'Профили' : 'Страница '+number;
+  const label = !number ? boardText('Separate windows', 'Отдельные окна') : size===1 ? boardText('Profiles', 'Профили') : boardText('Page ', 'Страница ')+number;
   const caption = document.createElement('span');
   caption.textContent = label;
   const count = document.createElement('span');
@@ -701,7 +703,7 @@ function filterProfiles(event) {
   for (const page of agentRail.children) {
     const total = page.querySelectorAll('.agent-slot').length;
     const matches = page.querySelectorAll('.agent-slot:not([hidden])').length;
-    page.querySelector('.page-count').textContent = query ? `${matches} из ${total}` : total;
+    page.querySelector('.page-count').textContent = query ? (boardTextEnglish ? `${matches} of ${total}` : `${matches} из ${total}`) : total;
     page.hidden = !matches;
   }
   const first = firstMatch();
@@ -916,8 +918,8 @@ function updateOtp(id) {
     otpStates.set(id,state);
   }
   const now = Date.now(), seconds = Math.ceil((state.expires*1000-now)/1000);
-  button.textContent = seconds > 0 ? '2FA · '+state.code+' · '+seconds+' с' :
-    state.unavailable ? '2FA недоступен · проверьте ключ' : '2FA · обновление…';
+  button.textContent = seconds > 0 ? '2FA · '+state.code+' · '+seconds+boardText(' s', ' с') :
+    state.unavailable ? boardText('2FA unavailable · Check the key', '2FA недоступен · проверьте ключ') : boardText('2FA · Refreshing…', '2FA · обновление…');
   if (seconds <= 0 && now >= state.next) {
     state.next = now + 5000;
     send({type:'showTotp',id,account,epoch:page.epoch});
@@ -927,11 +929,11 @@ setInterval(()=>{for (const id of cards.keys()) updateOtp(id);},500);
 document.addEventListener('visibilitychange',()=>{for (const id of cards.keys()) updateOtp(id);});
 function verificationHelp(path) {
   if (/^\/(u\/)?email-verification(\/|$)/i.test(path))
-    return 'Код из письма · проверьте почту этого аккаунта';
+    return boardText('Email code · Check the inbox for this account', 'Код из письма · проверьте почту этого аккаунта');
   if (/^\/(u\/)?mfa[-/]otp[-/]challenge(\/|$)/i.test(path))
-    return '2FA · откройте приложение-аутентификатор';
+    return boardText('2FA · Open your authenticator app', '2FA · откройте приложение-аутентификатор');
   if (/^\/(u\/)?mfa([-\/]|$)/i.test(path))
-    return '2FA · проверьте способ на странице. Для Authenticator app откройте приложение.';
+    return boardText('2FA · Check the method on the page. For Authenticator app, open the app.', '2FA · проверьте способ на странице. Для Authenticator app откройте приложение.');
   return '';
 }
 // @full-only
@@ -940,14 +942,14 @@ function updatePanelQuota(card,p) {
   const short = quotaWindow(p,'short');
   const hasFiveHours = short?.durationSeconds===fiveHourWindow;
   const stale = quotaState(p)==='stale' || p.limits?.status==='cached';
-  let label = 'Пятичасовой лимит: нет данных';
+  let label = boardText('Five-hour quota · No data', 'Пятичасовой лимит: нет данных');
   let value = '—', level = 'unknown', fill = 0;
-  if (hasFiveHours && stale) label = 'Пятичасовой лимит: данные устарели';
+  if (hasFiveHours && stale) label = boardText('Five-hour quota · Stale data', 'Пятичасовой лимит: данные устарели');
   if (hasFiveHours && !stale) {
     fill = short.remaining;
     value = fill>0 && fill<1 ? '<1%' : Math.floor(fill)+'%';
     level = fill===0 ? 'empty' : fill<lowQuotaThreshold ? 'low' : 'ready';
-    label = 'Пятичасовой лимит: осталось '+fill.toLocaleString('ru-RU')+'%';
+    label = boardText('Five-hour quota remaining · ', 'Пятичасовой лимит: осталось ')+fill.toLocaleString('ru-RU')+'%';
   }
   indicator.dataset.level = level;
   indicator.style.setProperty('--remaining',fill+'%');
@@ -974,6 +976,15 @@ function updatePanelState(card,p) {
   // @end-full
   signal.textContent = signal.hidden ? '' : activityLabel(p.state,p);
 }
+// Match the native host's original status before translating its tooltip.
+function extensionLabel(text) {
+  if (!boardTextEnglish) return text;
+  if (text === 'Расширения недоступны · проверьте WebView2 Runtime') return 'Extensions unavailable · Check WebView2 Runtime';
+  if (text === 'Расширения недоступны') return 'Extensions unavailable';
+  const prefix = 'Не загружено · ';
+  return text.startsWith(prefix) ? 'Not loaded · ' + text.slice(prefix.length) : text;
+}
+
 function updateCard(id) {
   const card = cards.get(id), p = roster.get(id);
   if (!card || !p) return;
@@ -988,11 +999,11 @@ function updateCard(id) {
   card.setAttribute('aria-label',p.name);
   const title = find('.name');
   title.textContent = p.name;
-  title.setAttribute('aria-label',p.name+' · Переименовать профиль');
+  title.setAttribute('aria-label',p.name+boardText(' · Rename profile', ' · Переименовать профиль'));
   updatePanelState(card,p);
-  find('.view').textContent = page.error || (page.loading?'Открываем профиль…':'');
+  find('.view').textContent = page.error || (page.loading?boardText('Opening profile…', 'Открываем профиль…'):'');
   if (document.activeElement!==address) address.value=page.url||'';
-  address.title = page.url || 'Адрес';
+  address.title = page.url || boardText('Address', 'Адрес');
   button('back').disabled = !page.back;
   button('forward').disabled = !page.forward;
   button('close').hidden = !page.popup;
@@ -1000,7 +1011,7 @@ function updateCard(id) {
   const extensions = find('.addons');
   extensions.classList.toggle('installed',!!addons.length);
   extensions.classList.toggle('failed',addons.some(a=>a.startsWith('Не загружено')||a.startsWith('Расширения недоступны')));
-  extensions.title = ['Расширения',...addons].join('\n');
+  extensions.title = [boardText('Extensions', 'Расширения'),...addons.map(extensionLabel)].join('\n');
   const select = find('select');
   const signature = JSON.stringify(accounts);
   if (select.dataset.items!==signature) {
@@ -1034,7 +1045,7 @@ function updateCard(id) {
   loginToggle.setAttribute('aria-expanded',String(!credentials.hidden));
   // @full-only
   const pick = find('.pick');
-  pick.setAttribute('aria-label','Выбрать для Codex · '+p.name);
+  pick.setAttribute('aria-label',boardText('Select for Codex · ', 'Выбрать для Codex · ')+p.name);
   pick.disabled = button('summary').disabled = !page.secure || auth;
   if (pick.disabled || pick.dataset.epoch!==String(page.epoch)) pick.checked=false;
   pick.dataset.epoch = String(page.epoch);
@@ -1044,15 +1055,15 @@ function updateCard(id) {
   const help = auth && !accounts[select.selectedIndex]?.totp ? verificationHelp(url.pathname) : '';
   if (verification.textContent!==help) verification.textContent = help;
   verification.hidden = credentials.hidden || !help;
-  button('add').replaceChildren(icon('plus'),accounts.length?'':'Логин и пароль');
+  button('add').replaceChildren(icon('plus'),accounts.length?'':boardText('Username and password', 'Логин и пароль'));
   let hint = '';
   if (page.error) hint = page.error;
-  else if (page.loading) hint = 'Загрузка…';
-  else if (!page.secure) hint = 'Сейф доступен на HTTPS';
+  else if (page.loading) hint = boardText('Loading…', 'Загрузка…');
+  else if (!page.secure) hint = boardText('Vault requires HTTPS', 'Сейф доступен на HTTPS');
   find('.hint').textContent = hint;
   find('.hint').title = hint;
   const toggle = find('.expand');
-  toggle.title = expanded?'Вернуться на доску':'Развернуть';
+  toggle.title = expanded?boardText('Return to board', 'Вернуться на доску'):boardText('Expand', 'Развернуть');
   toggle.replaceChildren(icon(expanded?'restore':'expand'));
 }
 function render() {
@@ -1069,7 +1080,7 @@ function render() {
   $('#prev').onclick = ()=>select(rows[(index-1)*count]);
   $('#next').onclick = ()=>select(rows[(index+1)*count]);
   $('#empty').hidden = !!rows.length;
-  $('#empty').textContent = order.length?'Все профили открыты отдельно':'Создайте профиль в менеджере';
+  $('#empty').textContent = order.length?boardText('All profiles are open separately', 'Все профили открыты отдельно'):boardText('Create a profile in the manager', 'Создайте профиль в менеджере');
   main.classList.toggle('vertical',count===3);
   for (const b of document.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed',+b.dataset.size===count);
   const nodes = visible.map(id=>cards.get(id)||createCard(id));
@@ -1135,7 +1146,7 @@ const sidebarButton = $('#sidebar');
 $('#quickSearch').onclick = focusSearch;
 function syncSidebar() {
   const collapsed = document.body.classList.contains('collapsed');
-  const label = (collapsed ? 'Развернуть' : 'Свернуть')+' панель профилей';
+  const label = (collapsed ? boardText('Expand', 'Развернуть') : boardText('Collapse', 'Свернуть'))+boardText(' profile sidebar', ' панель профилей');
   sidebarButton.setAttribute('aria-expanded',!collapsed);
   sidebarButton.setAttribute('aria-label',label);
   sidebarButton.title = label+(shortcuts.sidebar ? ' · '+chordLabel(shortcuts.sidebar) : '');
@@ -1190,8 +1201,8 @@ function atlasState(state) {
   atlasView.setAttribute('aria-busy',state==='loading' || state==='slow');
   atlasStatus.hidden = state==='ready';
   atlasStatus.querySelector('strong').textContent = {
-    loading:'Открываем Atlas…',slow:'Atlas загружается дольше обычного',
-    error:'Не удалось открыть Atlas',ready:''
+    loading:boardText('Opening Atlas…', 'Открываем Atlas…'),slow:boardText('Atlas is taking longer than usual', 'Atlas загружается дольше обычного'),
+    error:boardText('Could not open Atlas', 'Не удалось открыть Atlas'),ready:''
   }[state];
   $('#retryAtlas').hidden = state==='loading' || state==='ready';
 }
@@ -1285,26 +1296,26 @@ function stepProfile(offset) {
 const clickCard = selector=>cards.get(active)?.querySelector(selector)?.click();
 const keyActions = {
   atlas:['Atlas Live',openAtlas,'F8',true],
-  sidebar:['Панель профилей',()=>$('#sidebar').click(),'F9',true],
-  prev:['Предыдущая страница',()=>$('#prev').click(),'Ctrl+PageUp',true],
-  next:['Следующая страница',()=>$('#next').click(),'Ctrl+PageDown',true],
-  prevProfile:['Предыдущий профиль',()=>stepProfile(-1)],
-  nextProfile:['Следующий профиль',()=>stepProfile(1)],
-  flag:['Флажок профиля',()=>toggleBookmark(active)],
-  search:['Поиск профиля',focusSearch,'Ctrl+KeyK'],
-  address:['Строка адреса',()=>{
+  sidebar:[boardText('Profile sidebar', 'Панель профилей'),()=>$('#sidebar').click(),'F9',true],
+  prev:[boardText('Previous page', 'Предыдущая страница'),()=>$('#prev').click(),'Ctrl+PageUp',true],
+  next:[boardText('Next page', 'Следующая страница'),()=>$('#next').click(),'Ctrl+PageDown',true],
+  prevProfile:[boardText('Previous profile', 'Предыдущий профиль'),()=>stepProfile(-1)],
+  nextProfile:[boardText('Next profile', 'Следующий профиль'),()=>stepProfile(1)],
+  flag:[boardText('Profile flag', 'Флажок профиля'),()=>toggleBookmark(active)],
+  search:[boardText('Find profile', 'Поиск профиля'),focusSearch,'Ctrl+KeyK'],
+  address:[boardText('Address bar', 'Строка адреса'),()=>{
     const card = cards.get(active);
     setPanelTools(card,true);
     card?.querySelector('.address').focus();
   },'Ctrl+KeyL'],
-  rename:['Переименовать профиль',()=>clickCard('.name'),'F2'],
-  enlarge:['Развернуть или вернуть панель',()=>clickCard('.expand')],
-  stack:['Три панели столбиком',()=>document.querySelector('[data-size="3"]').click()],
-  downloads:['Загрузки',()=>downloadButton.click()],
-  back:['Назад по истории',()=>clickCard('[data-action=back]')],
-  forward:['Вперёд по истории',()=>clickCard('[data-action=forward]')],
-  reload:['Обновить страницу',()=>clickCard('[data-action=reload]')],
-  home:['Домашняя страница',()=>clickCard('[data-action=home]')]
+  rename:[boardText('Rename profile', 'Переименовать профиль'),()=>clickCard('.name'),'F2'],
+  enlarge:[boardText('Expand or restore panel', 'Развернуть или вернуть панель'),()=>clickCard('.expand')],
+  stack:[boardText('Three stacked panels', 'Три панели столбиком'),()=>document.querySelector('[data-size="3"]').click()],
+  downloads:[boardText('Downloads', 'Загрузки'),()=>downloadButton.click()],
+  back:[boardText('Go back', 'Назад по истории'),()=>clickCard('[data-action=back]')],
+  forward:[boardText('Go forward', 'Вперёд по истории'),()=>clickCard('[data-action=forward]')],
+  reload:[boardText('Reload page', 'Обновить страницу'),()=>clickCard('[data-action=reload]')],
+  home:[boardText('Home page', 'Домашняя страница'),()=>clickCard('[data-action=home]')]
 };
 const defaultKeys = Object.fromEntries(Object.entries(keyActions).map(([id,action])=>[id,action[2] || '']));
 let shortcuts = {...defaultKeys};
@@ -1335,7 +1346,7 @@ try {
     if (stored?.[action]==null && assigned.has(shortcuts[action])) shortcuts[action] = '';
 } catch {}
 const keyNames = {
-  ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Space:'Пробел',Backquote:'`',
+  ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Space:boardText('Space', 'Пробел'),Backquote:'`',
   Minus:'−',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',Semicolon:';',Quote:"'",
   Comma:',',Period:'.',Slash:'/',IntlBackslash:'\\ (ISO)'
 };
@@ -1368,16 +1379,16 @@ function syncKeys() {
   });
   send({type:'shortcuts',keys:keyDialog.open ? [] : keys,drawer:atlasDrawer.open});
   const title = (id,label)=>label+(shortcuts[id] ? ' · '+chordLabel(shortcuts[id]) : '');
-  $('#boardKeys').title = 'Настроить горячие клавиши доски';
-  atlasTab.title = title('atlas','Открыть Atlas Live');
+  $('#boardKeys').title = boardText('Set board shortcuts', 'Настроить горячие клавиши доски');
+  atlasTab.title = title('atlas',boardText('Open Atlas Live', 'Открыть Atlas Live'));
   const atlasClose = $('#closeAtlas');
   const atlasKey = chordLabel(shortcuts.atlas);
-  atlasClose.title = atlasClose.textContent = 'Закрыть · Esc'+(atlasKey ? ' / '+atlasKey : '');
-  $('#prev').title = title('prev','Предыдущая страница');
-  $('#next').title = title('next','Следующая страница');
-  const searchTitle = title('search','Поиск профиля');
+  atlasClose.title = atlasClose.textContent = boardText('Close · Esc', 'Закрыть · Esc')+(atlasKey ? ' / '+atlasKey : '');
+  $('#prev').title = title('prev',boardText('Previous page', 'Предыдущая страница'));
+  $('#next').title = title('next',boardText('Next page', 'Следующая страница'));
+  const searchTitle = title('search',boardText('Find profile', 'Поиск профиля'));
   filter.placeholder = $('#quickSearch').title = searchTitle;
-  filter.title = searchTitle+' · ↑ ↓ выбрать · Enter открыть · Esc очистить';
+  filter.title = searchTitle+boardText(' · ↑ ↓ Select · Enter Open · Esc Clear', ' · ↑ ↓ выбрать · Enter открыть · Esc очистить');
   syncSidebar();
 }
 function boardShortcut(key,event) {
@@ -1407,7 +1418,7 @@ const keyHint = keyFeedback.textContent;
 let recording;
 function saveKeys() {
   try {localStorage.setItem('boardShortcuts',JSON.stringify(shortcuts));}
-  catch {keyFeedback.textContent='Не удалось сохранить горячие клавиши.';}
+  catch {keyFeedback.textContent=boardText('Could not save shortcuts.', 'Не удалось сохранить горячие клавиши.');}
   syncKeys();
 }
 function stopRecording() {
@@ -1423,13 +1434,13 @@ function renderKeys() {
     record.className = 'record-key';
     record.setAttribute('aria-pressed','false');
     record.setAttribute('aria-label',title);
-    record.textContent = chordLabel(shortcuts[action]) || 'Назначить';
+    record.textContent = chordLabel(shortcuts[action]) || boardText('Assign', 'Назначить');
     record.onclick = ()=>{
       if (recording===record) {stopRecording();keyFeedback.textContent=keyHint;return;}
       stopRecording();
       recording = record;
       record.setAttribute('aria-pressed','true');
-      keyFeedback.textContent='Нажмите сочетание для действия «'+title+'». Esc отменяет запись.';
+      keyFeedback.textContent=boardText('Press the shortcut for “', 'Нажмите сочетание для действия «')+title+boardText('”. Press Esc to cancel.', '». Esc отменяет запись.');
       record.focus();
     };
     record.onkeydown = event=>{
@@ -1441,7 +1452,7 @@ function renderKeys() {
       const chord = eventChord(event);
       if (!chord) return;
       const conflict = Object.keys(shortcuts).find(id=>id!==action && shortcuts[id]===chord.key);
-      if (conflict) {keyFeedback.textContent='Сочетание уже назначено: '+keyActions[conflict][0];return;}
+      if (conflict) {keyFeedback.textContent=boardText('Shortcut already assigned to ', 'Сочетание уже назначено: ')+keyActions[conflict][0];return;}
       shortcuts[action] = chord.key;
       stopRecording();
       record.textContent = chordLabel(chord.key);
@@ -1452,12 +1463,12 @@ function renderKeys() {
     record.onblur = ()=>{if (recording===record) {stopRecording();keyFeedback.textContent=keyHint;}};
     clear.className = 'clear-key';
     clear.append(icon('close'));
-    clear.title = 'Снять сочетание · '+title;
+    clear.title = boardText('Remove shortcut · ', 'Снять сочетание · ')+title;
     clear.setAttribute('aria-label',clear.title);
     clear.disabled = !shortcuts[action];
     clear.onclick = ()=>{
       shortcuts[action] = '';
-      record.textContent = 'Назначить';
+      record.textContent = boardText('Assign', 'Назначить');
       record.focus();
       clear.disabled = true;
       saveKeys();
@@ -1523,7 +1534,7 @@ bridge.addEventListener('message',({data})=>{
   if (data.type==='window') {
     windowControls.hidden = false;
     const button = windowControls.querySelector('[data-window=maximize]');
-    const label = data.maximized ? 'Восстановить окно' : 'Развернуть окно';
+    const label = data.maximized ? boardText('Restore window', 'Восстановить окно') : boardText('Maximize window', 'Развернуть окно');
     button.title = label;
     button.setAttribute('aria-label',label);
     button.replaceChildren(icon(data.maximized ? 'restore' : 'expand'));
@@ -1594,9 +1605,9 @@ function selectedIds() {
 function updateSelection() {
   const count = selectedIds().length;
   $('#selection').hidden = !count;
-  $('#prepare').textContent = 'В Codex · '+count;
+  $('#prepare').textContent = boardText('To Codex · ', 'В Codex · ')+count;
   $('#prepare').dataset.count = count;
-  $('#prepare').setAttribute('aria-label','Передать выбранные страницы в Codex · '+count);
+  $('#prepare').setAttribute('aria-label',boardText('Send selected pages to Codex · ', 'Передать выбранные страницы в Codex · ')+count);
 }
 function resetPages() {
   for (const pick of main.querySelectorAll('.pick')) pick.checked=false;
@@ -1610,7 +1621,7 @@ function preparePages(ids) {
   const request = ++sequence;
   const timeout = setTimeout(()=>{
     reading = null;
-    notice('Страницы не ответили. Повторите выбор.');
+    notice(boardText('Pages did not respond. Select them again.', 'Страницы не ответили. Повторите выбор.'));
   },10000);
   reading = {request,selection,timeout};
   send({type:'summary',request,selection});
@@ -1623,12 +1634,12 @@ function receivePages(data) {
   if (data.error) return notice(data.error);
   if (data.sources?.length!==selection.length || selection.some(({id,epoch})=>
       !cards.get(id)?.isConnected || pages.get(id)?.epoch!==epoch))
-    return notice('Страница изменилась. Повторите выбор.');
+    return notice(boardText('Page changed. Select it again.', 'Страница изменилась. Повторите выбор.'));
   resetPages();
   openQueue(data.sources);
 }
 function showCount(count) {
-  const title=count ? 'Задачи Codex · '+count : 'Задачи Codex';
+  const title=count ? boardText('Codex tasks · ', 'Задачи Codex · ')+count : boardText('Codex tasks', 'Задачи Codex');
   $('#agents span').textContent=title;
   $('#agents').title=title;
   $('#agents').setAttribute('aria-label',title);
@@ -1651,7 +1662,7 @@ function tasks() {
 function updateTotal() {
   const lines = tasks().length, count = $('#sources').childElementCount;
   const total = lines*Math.max(1,count);
-  $('#total').textContent = (count>1 ? lines+' × '+count+' = ' : '') + total+' из 64';
+  $('#total').textContent = (count>1 ? lines+' × '+count+' = ' : '') + total+boardText(' of 64', ' из 64');
   $('#total').classList.toggle('excess',total>64);
 }
 $('#tasks').oninput = updateTotal;
@@ -1683,7 +1694,7 @@ function openQueue(sources=[]) {
   queue.scrollTop = 0;
   jobsRequest('jobs');
 }
-const states = {queued:'В очереди', running:'В работе', done:'Готово', failed:'Ошибка', cancelled:'Отменено'};
+const states = {queued:boardText('Queued', 'В очереди'), running:boardText('In progress', 'В работе'), done:boardText('Ready', 'Готово'), failed:boardText('Error', 'Ошибка'), cancelled:boardText('Canceled', 'Отменено')};
 const unfinished = job=>job.state==='running'||job.state==='queued';
 function renderJobs() {
   $('#history').hidden = !jobs.length;
@@ -1714,12 +1725,12 @@ function renderJobs() {
     if (job.state==='failed'||job.state==='queued') {
       const button = document.createElement('button');
       const retry = job.state==='failed';
-      button.textContent = retry?'Повторить':'Отменить';
+      button.textContent = retry?boardText('Retry', 'Повторить'):boardText('Cancel', 'Отменить');
       button.onclick = ()=>jobsRequest(retry?'retry':'cancel',{job:job.id});
       row.append(button);
     }
   }
-  if (!list.length) container.textContent = 'Нет задач с таким статусом';
+  if (!list.length) container.textContent = boardText('No tasks with this status', 'Нет задач с таким статусом');
   else if (container.firstChild?.nodeType===Node.TEXT_NODE) container.firstChild.remove();
 }
 $('#jobFilter').onchange = renderJobs;
@@ -1764,15 +1775,15 @@ $('#enqueue').onclick = ()=>{
     label:field.dataset.label,text:field.value
   }));
   if (!lines.length || lines.some(t=>t.length>1024)) {
-    $('#feedback').textContent='Введите задачу. До 1024 символов в строке.';
+    $('#feedback').textContent=boardText('Enter a task. Use up to 1024 characters per line.', 'Введите задачу. До 1024 символов в строке.');
     return;
   }
   if (lines.length*Math.max(1,sources.length)>64) {
-    $('#feedback').textContent='С учётом страниц можно запустить до 64 задач за раз.';
+    $('#feedback').textContent=boardText('You can run up to 64 tasks at once, counting all pages.', 'С учётом страниц можно запустить до 64 задач за раз.');
     return;
   }
   if (sources.some(s=>!s.text.trim())) {
-    $('#feedback').textContent='Проверьте пустые фрагменты страниц.';
+    $('#feedback').textContent=boardText('Check empty page excerpts.', 'Проверьте пустые фрагменты страниц.');
     return;
   }
   if (!$('#limit').reportValidity()) return;
@@ -1781,7 +1792,7 @@ $('#enqueue').onclick = ()=>{
 const modeSwitch=$('#agentMode');
 let agentEnabled=false, relay;
 modeSwitch.onclick=()=>{
-  if (relay?.busy() || pending || reading) return notice('Дождитесь завершения операции Codex.');
+  if (relay?.busy() || pending || reading) return notice(boardText('Wait for the Codex operation to finish.', 'Дождитесь завершения операции Codex.'));
   modeSwitch.disabled=true;
   $('#relayPanel').inert=true;
   send({type:'agentMode',enabled:!agentEnabled});

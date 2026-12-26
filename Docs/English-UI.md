@@ -4,6 +4,8 @@ Use Ctrl+F to find a label, shortcut or error. Each table groups labels by sourc
 
 With English as the browser UI language, the extension popup, side panel, new tab, page badge and sign-in panel use English. Other browser languages retain Russian. Profile names, notes and saved templates keep their original text.
 
+[Windows packages built with English labels](../QA/README.md#english-desktop-labels) use English for the manager, board and group controls. Native Windows dialogs, server messages, stored roles, call signs, dates and imported Atlas data can still appear in Russian. Browser extension pages continue to follow the browser language.
+
 This companion covers the six HTML templates and runtime controls and diagnostics. It leaves the installed interface, profile data and input formats unchanged. For setup and recovery, see the [Windows guide](../SwarmItBrowser/README.txt).
 
 Use **YYYY-MM-DD** for an unambiguous subscription date. Local month examples below explain the display. The parser accepts local month abbreviations and ISO dates. Preserve the exact name placeholder in the copy editor.

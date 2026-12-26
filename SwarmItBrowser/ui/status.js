@@ -1,16 +1,18 @@
 "use strict";
+const statusTextEnglish = globalThis.document?.documentElement?.lang === 'en';
+const statusText = (english, original) => statusTextEnglish ? english : original;
 let prevChatStates = new Map();
 
 const CHAT_META = {
-  generating: { label: 'Генерирует…', icon: '⚡' },
-  done: { label: 'Готово!', icon: '✅' },
-  limit: { label: 'Лимит!', icon: '🔴' },
-  login: { label: 'Нужен вход', icon: '🔑' },
-  idle: { label: 'Свободен', icon: '○' },
+  generating: { label: statusText('Generating…', 'Генерирует…'), icon: '⚡' },
+  done: { label: statusText('Ready!', 'Готово!'), icon: '✅' },
+  limit: { label: statusText('Limit reached!', 'Лимит!'), icon: '🔴' },
+  login: { label: statusText('Sign in', 'Нужен вход'), icon: '🔑' },
+  idle: { label: statusText('Available', 'Свободен'), icon: '○' },
 };
 
 function tone(normal, meme) { return state.rofl ? meme : normal; }
-const FUN_LABELS = {generating:'Варит нейрослоп…', done:'Слоп готов · W', limit:'Лимит · L', login:'Выкинуло', idle:'АФК'};
+const FUN_LABELS = {generating:statusText('Cooking up AI slop…', 'Варит нейрослоп…'), done:statusText('Slop ready · W', 'Слоп готов · W'), limit:statusText('Limit · L', 'Лимит · L'), login:statusText('Logged out', 'Выкинуло'), idle:statusText('AFK', 'АФК')};
 function chatMeta(key) {
   const item = CHAT_META[key];
   return item && state.rofl ? {...item,label:FUN_LABELS[key]} : item;
@@ -23,7 +25,7 @@ function chatLabel(p) {
   return (chatMeta(st) || CHAT_META.idle).label + extra;
 }
 
-// Style 2: recolor the bottom hexagon cell of "Рой сот" directly (ultra-minimal, zero extra bubbles)
+// Recolor the bottom honeycomb cell directly. Do not add bubbles.
 function buildHoneyLogoSvg(centerFill, coreFill = '#16181a', coreText = '') {
   const core = coreText
     ? `<text x="32" y="45" text-anchor="middle" font-family="Segoe UI,sans-serif" font-size="14" font-weight="900" fill="${coreFill}">${coreText}</text>`
@@ -50,17 +52,17 @@ function updateDynamicLogo(live) {
 
   if (counts.limit) {
     topState = 'limit'; fill = '#ef4444'; core = '#ffffff';
-    document.title = `🔴 Лимит (${counts.limit}) · SwarmIt Browser`;
+    document.title = (statusTextEnglish ? `🔴 Limit reached (${counts.limit}) · SwarmIt Browser` : `🔴 Лимит (${counts.limit}) · SwarmIt Browser`);
   } else if (counts.done) {
     topState = 'done'; fill = '#22c55e'; core = '#ffffff';
     coreText = counts.done > 1 ? String(counts.done > 9 ? '9+' : counts.done) : '';
-    document.title = `(${counts.done}) Готово · SwarmIt Browser`;
+    document.title = (statusTextEnglish ? `(${counts.done}) Ready · SwarmIt Browser` : `(${counts.done}) Готово · SwarmIt Browser`);
   } else if (counts.login) {
     topState = 'login'; fill = '#f59e0b'; core = '#16181a';
-    document.title = `🔑 Вход (${counts.login}) · SwarmIt Browser`;
+    document.title = (statusTextEnglish ? `🔑 Sign in (${counts.login}) · SwarmIt Browser` : `🔑 Вход (${counts.login}) · SwarmIt Browser`);
   } else if (counts.generating) {
     topState = 'generating'; fill = '#3b82f6'; core = '#ffffff';
-    document.title = `⚡ Работает (${counts.generating}) · SwarmIt Browser`;
+    document.title = (statusTextEnglish ? `⚡ Working (${counts.generating}) · SwarmIt Browser` : `⚡ Работает (${counts.generating}) · SwarmIt Browser`);
   } else {
     document.title = 'SwarmIt Browser';
   }
@@ -69,7 +71,7 @@ function updateDynamicLogo(live) {
   if (brand) {
     brand.classList.remove('st-done', 'st-limit', 'st-login', 'st-generating');
     if (topState) brand.classList.add('st-' + topState);
-    brand.setAttribute('aria-label', 'Все профили · ' + (chatMeta(topState)?.label || 'Свободен'));
+    brand.setAttribute('aria-label', statusText('All profiles · ', 'Все профили · ') + (chatMeta(topState)?.label || statusText('Available', 'Свободен')));
     if (brand.dataset.logo !== svg) {
       brand.innerHTML = svg;
       brand.dataset.logo = svg;
@@ -93,8 +95,8 @@ function renderChatDock() {
     const prev = prevChatStates.get(p.id);
     if (prev && prev !== cur) {
       if (prev === 'generating' && cur === 'done') message(`${p.name} · ${chatMeta(cur).label}`);
-      else if (cur === 'limit') message(`🔴 ${p.name} упёрся в лимит!`);
-      else if (cur === 'login') message(`🔑 ${p.name} просит вход в ChatGPT`);
+      else if (cur === 'limit') message((statusTextEnglish ? `🔴 ${p.name} hit the limit!` : `🔴 ${p.name} упёрся в лимит!`));
+      else if (cur === 'login') message((statusTextEnglish ? `🔑 ${p.name} needs you to sign in to ChatGPT` : `🔑 ${p.name} просит вход в ChatGPT`));
     }
     prevChatStates.set(p.id, cur);
   }
@@ -113,9 +115,9 @@ function renderChatDock() {
 
   root.replaceChildren(...live.map(p => {
     const st = p.chat_status?.state || 'browser';
-    const label = st === 'browser' ? 'Браузер' : chatLabel(p);
+    const label = st === 'browser' ? statusText('Browser', 'Браузер') : chatLabel(p);
     const btn = make('button', 'chat-chip ' + st);
-    btn.title = `${p.name} · ${label} · Перейти к окну профиля`;
+    btn.title = (statusTextEnglish ? `${p.name} · ${label} · Switch to profile window` : `${p.name} · ${label} · Перейти к окну профиля`);
     const face=make('span','chip-face');
     face.innerHTML=mascotSvg(p.mascot,p.color,18);
     btn.append(face, make('span', '', chatMeta(st)?.icon || '▣'), make('span', '', `${p.name} · ${label}`));

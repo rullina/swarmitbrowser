@@ -1,4 +1,6 @@
 "use strict";
+const managerTextEnglish = globalThis.document?.documentElement?.lang === 'en';
+const managerText = (english, original) => managerTextEnglish ? english : original;
 const el = id => document.getElementById(id);
 const paths = {
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -96,15 +98,15 @@ async function request(action, fields = {}) {
         action==='bulk_action' ? Math.max(17500, (fields.ids?.length || 0)*5500 + 5000) : 17500)
     });
   } catch (_) {
-    throw Error('Нет связи со SwarmIt Browser. Запустите менеджер снова.');
+    throw Error(managerText('SwarmIt Browser is disconnected. Restart the manager.', 'Нет связи со SwarmIt Browser. Запустите менеджер снова.'));
   }
-  if (result.status === 403) throw Error('Сеанс панели завершён. Запустите менеджер снова.');
+  if (result.status === 403) throw Error(managerText('Panel session expired. Restart the manager.', 'Сеанс панели завершён. Запустите менеджер снова.'));
   const obj = await result.json();
-  if (!result.ok) throw Error(obj.error || 'Ошибка менеджера.');
+  if (!result.ok) throw Error(obj.error || managerText('Manager error.', 'Ошибка менеджера.'));
   return obj;
 }
 
-// Parse subscription date ("2026-12-22" or "22 дек") to display pill + urgency
+// Parse ISO and local subscription dates for the expiry label and urgency.
 const RU_MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const RU_MONTH_MAP = {
   'янв': 0, 'фев': 1, 'мар': 2, 'апр': 3, 'май': 4, 'мая': 4, 'июн': 5,
@@ -142,14 +144,14 @@ function parseSubDate(raw) {
 function relativeTime(ms) {
   if (!ms) return '';
   const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (sec < 60) return 'только что';
+  if (sec < 60) return managerText('just now', 'только что');
   const min = Math.floor(sec / 60);
-  if (min < 60) return `${min} мин назад`;
+  if (min < 60) return (managerTextEnglish ? `${min} min ago` : `${min} мин назад`);
   const hrs = Math.floor(min / 60);
-  if (hrs < 24) return `${hrs} ч назад`;
+  if (hrs < 24) return (managerTextEnglish ? `${hrs} h ago` : `${hrs} ч назад`);
   const days = Math.floor(hrs / 24);
-  if (days === 1) return 'вчера';
-  return `${days} дн назад`;
+  if (days === 1) return managerText('yesterday', 'вчера');
+  return (managerTextEnglish ? `${days} d ago` : `${days} дн назад`);
 }
 
 // Render welcome art with cute mascots
@@ -202,7 +204,7 @@ function formatCooldown(untilSec) {
   if (left <= 0) return '';
   const h = Math.floor(left / 3600);
   const m = Math.floor((left % 3600) / 60);
-  return h > 0 ? `${h}ч ${m}м` : `${Math.max(1, m)}м`;
+  return h > 0 ? (managerTextEnglish ? `${h}h ${m}m` : `${h}ч ${m}м`) : (managerTextEnglish ? `${Math.max(1, m)}m` : `${Math.max(1, m)}м`);
 }
 
 function activeQuota(p) {
@@ -243,7 +245,7 @@ function updateBulkBar() {
   for (const id of [...selectedIds]) if (!activeSet.has(id)) selectedIds.delete(id);
   const n = selectedIds.size;
   el('bulkBar').hidden = n === 0 || page === 'proxies' || page === 'archive';
-  el('bulkCount').textContent = `Выбрано: ${n}`;
+  el('bulkCount').textContent = (managerTextEnglish ? `Selected · ${n}` : `Выбрано: ${n}`);
   const allVisible = lastVisibleRows.length > 0 && lastVisibleRows.every(p => selectedIds.has(p.id));
   el('selAll').checked = allVisible;
   el('selAll').indeterminate = n > 0 && !allVisible;
@@ -278,14 +280,14 @@ function renderHud(active) {
   el('hudPool').textContent = poolCnt ? `${Math.round(poolSum / poolCnt)}%` : '—';
   // @end-full
   const best = pickBestJuicer();
-  el('nextJuicer').textContent = tone('Свободный профиль', 'GO AGAIN!');
-  el('nextJuicer').title = best ? 'Выбрать ' + best.name : 'Нет свободных профилей';
+  el('nextJuicer').textContent = tone(managerText('Available profile', 'Свободный профиль'), 'GO AGAIN!');
+  el('nextJuicer').title = best ? managerText('Select ', 'Выбрать ') + best.name : managerText('No available profiles', 'Нет свободных профилей');
 }
 
 async function launchJuicer() {
   const target = pickBestJuicer();
-  if (!target) return message(tone('Нет свободных закрытых профилей.', 'Весь рой выжжен · L'));
-  if (!confirm('Открыть ' + target.name + '?')) return;
+  if (!target) return message(tone(managerText('No available closed profiles.', 'Нет свободных закрытых профилей.'), managerText('The whole swarm is tapped out · L', 'Весь рой выжжен · L')));
+  if (!confirm(managerText('Open ', 'Открыть ') + target.name + '?')) return;
   await action('launch',target);
 }
 
@@ -302,23 +304,23 @@ function render() {
 
 function firstProfileStep(templates) {
   if (!state.proxies.length) return {
-    title: 'Добавьте первый прокси', label: 'Добавить прокси', short: 'Прокси',
-    hint: 'Сохраните прокси, затем создайте шаблон с аккаунтом GitHub.',
+    title: managerText('Add your first proxy', 'Добавьте первый прокси'), label: managerText('Add proxy', 'Добавить прокси'), short: managerText('Proxies', 'Прокси'),
+    hint: managerText('Save a proxy, then create a template with a GitHub account.', 'Сохраните прокси, затем создайте шаблон с аккаунтом GitHub.'),
     open: () => editProxy(null, true)
   };
   if (!templates.length) return {
-    title: 'Создайте шаблон GitHub', label: 'Создать шаблон GitHub', short: 'Шаблон',
-    hint: 'Прокси уже сохранён. В шаблоне можно добавить логин и пароль GitHub.',
+    title: managerText('Create a GitHub template', 'Создайте шаблон GitHub'), label: managerText('Create GitHub template', 'Создать шаблон GitHub'), short: managerText('Template', 'Шаблон'),
+    hint: managerText('Proxy saved. You can add your GitHub username and password to the template.', 'Прокси уже сохранён. В шаблоне можно добавить логин и пароль GitHub.'),
     open: () => edit('template')
   };
   if (templates.length === 1 && !templates[0].running) return {
-    title: 'Создайте профиль для доски', label: 'Создать из шаблона', short: 'Из шаблона',
-    hint: `Профиль получит прокси, закладки и доступ к окну GitHub «${templates[0].name}».`,
+    title: managerText('Create a profile for the board', 'Создайте профиль для доски'), label: managerText('Create from template', 'Создать из шаблона'), short: managerText('From template', 'Из шаблона'),
+    hint: (managerTextEnglish ? `The profile gets the proxy, bookmarks and access to the GitHub window “${templates[0].name}”.` : `Профиль получит прокси, закладки и доступ к окну GitHub «${templates[0].name}».`),
     open: () => edit('create', null, templates[0])
   };
   return {
-    title: 'Выберите шаблон GitHub', label: 'Открыть шаблоны', short: 'Шаблоны',
-    hint: 'Закройте окно нужного шаблона и нажмите «Создать профиль» в его строке.',
+    title: managerText('Select a GitHub template', 'Выберите шаблон GitHub'), label: managerText('Open templates', 'Открыть шаблоны'), short: managerText('Templates', 'Шаблоны'),
+    hint: managerText('Close the template window and select “Create profile” in its row.', 'Закройте окно нужного шаблона и нажмите «Создать профиль» в его строке.'),
     open: () => navigate('templates')
   };
 }
@@ -328,14 +330,14 @@ function renderList() {
   el('chatgptSettings').hidden = !state.chatgpt_available;
   el('chatgptAddon').checked = !!state.chatgpt;
   el('compactChats').checked = state.compact !== false;
-  el('bulkLabel').textContent = tone('Импорт','Завоз W');
-  el('totpLabel').textContent = tone('2FA','Код, бро');
+  el('bulkLabel').textContent = tone(managerText('Import', 'Импорт'),managerText('Big W import', 'Завоз W'));
+  el('totpLabel').textContent = tone('2FA',managerText('Code, bro', 'Код, бро'));
   // @full-only
-  el('poolLabel').textContent = tone('Среднее за 5 ч','Бак слопа');
+  el('poolLabel').textContent = tone(managerText('Five-hour average', 'Среднее за 5 ч'),managerText('Slop tank', 'Бак слопа'));
   // @end-full
   // @full-only
-  el('addonColumn').textContent = 'Лимиты GPT';
-  el('addonTitle').textContent = 'Лимиты ChatGPT и расширение';
+  el('addonColumn').textContent = managerText('GPT limits', 'Лимиты GPT');
+  el('addonTitle').textContent = managerText('ChatGPT limits and extension', 'Лимиты ChatGPT и расширение');
   // @end-full
   paintWelcome();
   const active = state.profiles.filter(p => !p.archived);
@@ -350,7 +352,7 @@ function renderList() {
   el('pc').textContent = (state.proxies || []).length;
   el('path').textContent = state.location || '';
   el('tileNow').hidden=running.length<2;
-  el('tileNow').textContent='Расставить окна · '+running.length;
+  el('tileNow').textContent=managerText('Arrange windows · ', 'Расставить окна · ')+running.length;
   el('liveBadge').textContent = running.length;
   el('liveBadge').hidden = running.length === 0;
   renderHud(active);
@@ -365,14 +367,14 @@ function renderList() {
   document.querySelectorAll('[data-tab],[data-page]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.tab || b.dataset.page)===page)));
   el('bulkBar').hidden = true;
   el('selAll').hidden = page === 'archive' || isTemplates;
-  const searchLabel = isBook ? 'Поиск прокси' : isTemplates ? 'Поиск шаблонов' : 'Поиск профилей';
+  const searchLabel = isBook ? managerText('Search proxies', 'Поиск прокси') : isTemplates ? managerText('Search templates', 'Поиск шаблонов') : managerText('Search profiles', 'Поиск профилей');
   el('search').setAttribute('aria-label', searchLabel);
   el('book').hidden = !isBook;
   const welcome = !active.length && page === 'all';
   const step = welcome && firstProfileStep(templates);
   const setup = step && !archCount;
-  el('add').replaceChildren(icon('plus', 16), make('span', '', isBook ? 'Новый прокси' :
-    isTemplates ? 'Создать шаблон' : setup ? step.short : tone('Новый','Ещё один')));
+  el('add').replaceChildren(icon('plus', 16), make('span', '', isBook ? managerText('New proxy', 'Новый прокси') :
+    isTemplates ? managerText('Create template', 'Создать шаблон') : setup ? step.short : tone(managerText('New', 'Новый'),managerText('One more', 'Ещё один'))));
   el('add').title = setup ? step.label : '';
   el('add').onclick = setup ? step.open : () => isBook ? editProxy() : edit(isTemplates ? 'template' : 'create');
   el('search').placeholder = searchLabel + '…';
@@ -387,8 +389,8 @@ function renderList() {
   const chipRoot = el('groupChips');
   if (!isBook && !isTemplates) {
     const chips = [
-      { id: 'all', label: 'Все' },
-      { id: 'expiring', label: tone('Истекает скоро','Скоро отвал') },
+      { id: 'all', label: managerText('All', 'Все') },
+      { id: 'expiring', label: tone(managerText('Expires soon', 'Истекает скоро'),managerText('Almost toast', 'Скоро отвал')) },
       ...[...groups].sort(collator.compare).map(g => ({ id: 'g:' + g, label: g }))
     ];
     if (!chips.some(c => c.id === groupFilter)) groupFilter = 'all';
@@ -435,7 +437,7 @@ function renderList() {
   else if (sortBy === 'recent') rows.sort((a, b) => (b.launched || 0) - (a.launched || 0));
   else if (sortBy === 'sub') rows.sort((a, b) => parseSubDate(a.sub_date).ts - parseSubDate(b.sub_date).ts);
 
-  el('rowCount').textContent = `${rows.length} из ${baseList.length} строк`;
+  el('rowCount').textContent = (managerTextEnglish ? `${rows.length} of ${baseList.length} rows` : `${rows.length} из ${baseList.length} строк`);
   lastVisibleRows = rows;
 
   el('welcome').hidden = !welcome;
@@ -458,14 +460,14 @@ function renderList() {
     const emptyTemplates = isTemplates && !term;
     el('reset').hidden = emptyTemplates;
     el('emptyCreateTemplate').hidden = !emptyTemplates;
-    el('emptyTitle').textContent = term ? 'Ничего не найдено' :
-      isTemplates ? 'Нет шаблонов' :
-      page === 'archive' ? 'В архиве пусто' :
-      page === 'live' ? 'Нет открытых профилей' : 'Нет подходящих профилей';
-    el('emptyText').textContent = term ? 'Измените поисковый запрос.' :
-      isTemplates ? 'Создайте шаблон, чтобы настроить прокси и вход в GitHub.' :
-      page === 'live' ? 'Нажмите ▶ рядом с любым профилем.' :
-      'Сбросьте фильтр или создайте новый профиль.';
+    el('emptyTitle').textContent = term ? managerText('No results', 'Ничего не найдено') :
+      isTemplates ? managerText('No templates', 'Нет шаблонов') :
+      page === 'archive' ? managerText('Archive empty', 'В архиве пусто') :
+      page === 'live' ? managerText('No open profiles', 'Нет открытых профилей') : managerText('No matching profiles', 'Нет подходящих профилей');
+    el('emptyText').textContent = term ? managerText('Try a different search.', 'Измените поисковый запрос.') :
+      isTemplates ? managerText('Create a template to set up a proxy and GitHub sign-in.', 'Создайте шаблон, чтобы настроить прокси и вход в GitHub.') :
+      page === 'live' ? managerText('Select ▶ beside a profile.', 'Нажмите ▶ рядом с любым профилем.') :
+      managerText('Clear the filter or create a profile.', 'Сбросьте фильтр или создайте новый профиль.');
   }
 }
 
@@ -481,7 +483,7 @@ function renderRow(p) {
   cb.hidden = !!p.archived;
   cb.type = 'checkbox';
   cb.checked = isSel;
-  cb.setAttribute('aria-label', 'Выбрать ' + p.name);
+  cb.setAttribute('aria-label', managerText('Select ', 'Выбрать ') + p.name);
   cb.onchange = () => {
     if (cb.checked) selectedIds.add(p.id);
     else selectedIds.delete(p.id);
@@ -496,21 +498,21 @@ function renderRow(p) {
 
   if (p.archived && !p.github_template) {
     const rb = make('button', 'play-btn');
-    rb.title = 'Восстановить';
+    rb.title = managerText('Restore', 'Восстановить');
     rb.append(icon('restore', 14));
     rb.onclick = () => action('restore', p);
     launchCell.append(rb);
   } else if (p.running) {
     const sb = make('button', 'play-btn stop');
-    sb.title = tone('Остановить браузер','СКИП');
-    sb.setAttribute('aria-label', 'Остановить ' + p.name);
+    sb.title = tone(managerText('Stop browser', 'Остановить браузер'),managerText('SKIP', 'СКИП'));
+    sb.setAttribute('aria-label', managerText('Stop ', 'Остановить ') + p.name);
     sb.append(icon('stop', 11, 'currentColor'));
     sb.onclick = () => action('stop', p);
     launchCell.append(sb);
   } else {
     const pb = make('button', 'play-btn');
-    pb.title = p.github_template ? 'Открыть GitHub в шаблоне ' + p.name : tone('Запустить ', 'SWARM IT, DUD · ') + p.name;
-    pb.setAttribute('aria-label', p.github_template ? pb.title : 'Запустить ' + p.name);
+    pb.title = p.github_template ? managerText('Open GitHub in template ', 'Открыть GitHub в шаблоне ') + p.name : tone(managerText('Start ', 'Запустить '), 'SWARM IT, DUD · ') + p.name;
+    pb.setAttribute('aria-label', p.github_template ? pb.title : managerText('Start ', 'Запустить ') + p.name);
     pb.append(p.github_template ? icon('github', 15) : icon('play', 12, 'currentColor'));
     pb.onclick = () => action(p.github_template ? 'github' : 'launch', p);
     launchCell.append(pb);
@@ -522,7 +524,7 @@ function renderRow(p) {
   mBtn.style.background = p.color_bg || '#f3f4f6';
   mBtn.style.borderColor = p.color || '#1fa376';
   mBtn.innerHTML = mascotSvg(p.mascot, p.color, 32);
-  mBtn.title = [p.character,p.mascot_name,'Настройки профиля'].filter(Boolean).join(' · ');
+  mBtn.title = [p.character,p.mascot_name,managerText('Profile settings', 'Настройки профиля')].filter(Boolean).join(' · ');
   mBtn.setAttribute('aria-label',mBtn.title);
   mBtn.disabled = (!!p.archived && !p.github_template) || !!p.running;
   mBtn.onclick = () => edit('update',p);
@@ -550,18 +552,18 @@ function renderRow(p) {
   idText.append(subRow);
   if (p.tags?.length) {
     const tags = make('div', 'profile-tags');
-    tags.setAttribute('aria-label', 'Теги профиля');
+    tags.setAttribute('aria-label', managerText('Profile tags', 'Теги профиля'));
     tags.append(...p.tags.map(tag => make('span', 'profile-tag', tag)));
     idText.append(tags);
   }
   idCell.append(mBtn, idText);
 
-  // 3) Subscription expiry tag ("22 дек" clickable pill)
+  // 3) Click the expiry label to edit the subscription.
   const subCell = make('div');
   const sd = parseSubDate(p.sub_date);
   const subPill = make('button', 'sub-pill ' + (sd.status === 'none' ? 'empty' : sd.status), sd.label || '—');
-  subPill.title = sd.label ? `Подписка до: ${p.sub_date} · Нажмите, чтобы изменить` : 'Задать дату окончания подписки';
-  subPill.setAttribute('aria-label','Подписка · '+p.name+' · '+(sd.label || 'Задать дату'));
+  subPill.title = sd.label ? (managerTextEnglish ? `Subscription ends ${p.sub_date} · Click to edit` : `Подписка до: ${p.sub_date} · Нажмите, чтобы изменить`) : managerText('Set subscription end date', 'Задать дату окончания подписки');
+  subPill.setAttribute('aria-label',managerText('Subscription · ', 'Подписка · ')+p.name+' · '+(sd.label || managerText('Set date', 'Задать дату')));
   subPill.onclick = () => openSubDialog(p);
   subCell.append(subPill);
 
@@ -581,7 +583,7 @@ function renderRow(p) {
   if (entry && !p.archived) {
     const chk = make('button', 'proxy-badge ' + (entry.status || ''),
       testing === entry.id ? '…' : entry.status === 'ok' ? '✓' : entry.status === 'auth' ? '!' : entry.status ? '✗' : '○');
-    chk.title = detail(entry) + ' · Нажмите для проверки';
+    chk.title = detail(entry) + managerText(' · Click to check', ' · Нажмите для проверки');
     chk.onclick = () => testProxy(entry);
     proxyTop.append(chk);
   }
@@ -606,37 +608,37 @@ function renderRow(p) {
   }
 
   if (p.github_template) {
-    act('Логины, пароли и 2FA', 'key', () => openCreds(p), { badge: p.creds_count || '' });
+    act(managerText('Usernames, passwords and 2FA', 'Логины, пароли и 2FA'), 'key', () => openCreds(p), { badge: p.creds_count || '' });
     if (!p.running) {
-      act('Создать профиль из шаблона', 'plus', () => edit('create', null, p), { text: 'Создать профиль' })
+      act(managerText('Create profile from template', 'Создать профиль из шаблона'), 'plus', () => edit('create', null, p), { text: managerText('Create profile', 'Создать профиль') })
         .classList.add('template-use');
-      act('Создать несколько профилей из шаблона', 'copy', () => openBulkImport(p));
-      act('Настройки шаблона', 'edit', () => edit('update', p));
-      act('Перенести в профили', 'restore', () => action('restore', p));
-      act('Удалить шаблон навсегда', 'trash', () => deleteProfile(p), { danger: true });
+      act(managerText('Create multiple profiles from template', 'Создать несколько профилей из шаблона'), 'copy', () => openBulkImport(p));
+      act(managerText('Template settings', 'Настройки шаблона'), 'edit', () => edit('update', p));
+      act(managerText('Move to profiles', 'Перенести в профили'), 'restore', () => action('restore', p));
+      act(managerText('Permanently delete template', 'Удалить шаблон навсегда'), 'trash', () => deleteProfile(p), { danger: true });
     }
   } else if (p.archived) {
-    act('Логины, пароли и 2FA', 'key', () => openCreds(p), { badge: p.creds_count || '' });
-    act('Создать копию из архива', 'copy', () => edit('copy', p));
-    act('Восстановить', 'restore', () => action('restore', p));
+    act(managerText('Usernames, passwords and 2FA', 'Логины, пароли и 2FA'), 'key', () => openCreds(p), { badge: p.creds_count || '' });
+    act(managerText('Create a copy from the archive', 'Создать копию из архива'), 'copy', () => edit('copy', p));
+    act(managerText('Restore', 'Восстановить'), 'restore', () => action('restore', p));
     if (p.home === githubHome) {
-      act('Перенести в шаблоны GitHub', 'layers', () => action('mark_github_template', p));
+      act(managerText('Move to GitHub templates', 'Перенести в шаблоны GitHub'), 'layers', () => action('mark_github_template', p));
     }
-    act('Удалить навсегда', 'trash', () => deleteProfile(p), { danger: true });
+    act(managerText('Delete permanently', 'Удалить навсегда'), 'trash', () => deleteProfile(p), { danger: true });
   } else {
-    act('Логины, пароли и 2FA', 'key', () => openCreds(p), { badge: p.creds_count ? String(p.creds_count) : '' });
+    act(managerText('Usernames, passwords and 2FA', 'Логины, пароли и 2FA'), 'key', () => openCreds(p), { badge: p.creds_count ? String(p.creds_count) : '' });
     const workspace = state.profiles.find(t => t.github_template && t.id === p.github_workspace);
-    act(workspace ? 'GitHub · окно шаблона ' + workspace.name : 'Открыть GitHub', 'github',
+    act(workspace ? managerText('GitHub · Template window ', 'GitHub · окно шаблона ') + workspace.name : managerText('Open GitHub', 'Открыть GitHub'), 'github',
       () => action(p.github_workspace ? 'github_workspace' : 'github', p, workspace));
     // @full-only
-    act('Лимиты ChatGPT и диагностика', null, () => openUsage(p), { text: 'GPT' });
+    act(managerText('ChatGPT limits and diagnostics', 'Лимиты ChatGPT и диагностика'), null, () => openUsage(p), { text: 'GPT' });
     // @end-full
-    act(sleepTxt ? tone('Разбудить профиль','ВСТАВАЙ!') : tone('Усыпить на 5 ч','АФК на 5 ч'), 'sleep', () => toggleSleep(p, !sleepTxt));
+    act(sleepTxt ? tone(managerText('Wake profile', 'Разбудить профиль'),managerText('WAKE UP!', 'ВСТАВАЙ!')) : tone(managerText('Sleep for 5 h', 'Усыпить на 5 ч'),managerText('AFK for 5 h', 'АФК на 5 ч')), 'sleep', () => toggleSleep(p, !sleepTxt));
     if (!p.running) {
-      act('Проверить IP в браузере', null, () => action('check', p), { text: 'IP' });
-      act(tone('Копировать профиль','Клонировать гоблина'), 'copy', () => edit('copy', p));
-      act('Настройки профиля', 'edit', () => edit('update', p));
-      act('В архив', 'archive', () => action('archive', p), { danger: true });
+      act(managerText('Check IP in browser', 'Проверить IP в браузере'), null, () => action('check', p), { text: 'IP' });
+      act(tone(managerText('Copy profile', 'Копировать профиль'),managerText('Clone the goblin', 'Клонировать гоблина')), 'copy', () => edit('copy', p));
+      act(managerText('Profile settings', 'Настройки профиля'), 'edit', () => edit('update', p));
+      act(managerText('Archive', 'В архив'), 'archive', () => action('archive', p), { danger: true });
     }
   }
 
@@ -649,13 +651,13 @@ function renderRow(p) {
 }
 
 function deleteProfile(p) {
-  if (confirm(`Удалить «${p.name}» и все данные профиля навсегда?`)) action('delete', p);
+  if (confirm((managerTextEnglish ? `Permanently delete “${p.name}” and all its profile data?` : `Удалить «${p.name}» и все данные профиля навсегда?`))) action('delete', p);
 }
 
 async function toggleSleep(p, putToSleep) {
   try {
     await request('cooldown', { ...reference(p), hours: putToSleep ? 5 : 0 });
-    message(putToSleep ? `💤 ${p.name} спит 5ч (вышел из очереди)` : `☀ ${p.name} снова в строю!`);
+    message(putToSleep ? (managerTextEnglish ? `💤 ${p.name} is asleep for 5 h and out of the queue` : `💤 ${p.name} спит 5ч (вышел из очереди)`) : (managerTextEnglish ? `☀ ${p.name} is back!` : `☀ ${p.name} снова в строю!`));
     await refresh(true);
   } catch (e) { message(e.message); }
 }
@@ -666,27 +668,27 @@ async function action(type, p, workspace) {
   try {
     const payload = reference(p);
     if (type === 'github_workspace') {
-      if (!workspace) throw Error('Проверьте шаблон GitHub в настройках профиля.');
+      if (!workspace) throw Error(managerText('Check the GitHub template in profile settings.', 'Проверьте шаблон GitHub в настройках профиля.'));
       Object.assign(payload, {workspace:workspace.id, workspace_revision:workspace.revision});
     }
     const result = await request(type, payload);
-    if (type === 'stop' && !result.stopped) throw Error('Закройте окно профиля вручную и проверьте запросы Chrome.');
+    if (type === 'stop' && !result.stopped) throw Error(managerText('Close the profile window manually and check for Chrome prompts.', 'Закройте окно профиля вручную и проверьте запросы Chrome.'));
     if (type === 'mark_github_template') navigate('templates');
     const msgs = {
-      github: 'Открываем GitHub в профиле ' + p.name,
-      github_workspace: 'Открываем GitHub в окне ' + workspace?.name,
+      github: managerText('Opening GitHub in profile ', 'Открываем GitHub в профиле ') + p.name,
+      github_workspace: managerText('Opening GitHub in window ', 'Открываем GitHub в окне ') + workspace?.name,
       // @full-only
-      dashboard: 'Открываем лимиты Codex',
+      dashboard: managerText('Opening Codex limits', 'Открываем лимиты Codex'),
       // @end-full
-      launch: `Запущен ${p.name}`,
-      stop: `Профиль ${p.name} остановлен`,
-      check: 'Открываем api64.ipify.org',
-      archive: 'Профиль перенесён в архив',
-      mark_github_template: 'Профиль перенесён в шаблоны GitHub',
-      restore: 'Профиль восстановлен',
-      delete: 'Профиль удалён'
+      launch: (managerTextEnglish ? `Started ${p.name}` : `Запущен ${p.name}`),
+      stop: (managerTextEnglish ? `Stopped profile ${p.name}` : `Профиль ${p.name} остановлен`),
+      check: managerText('Opening api64.ipify.org', 'Открываем api64.ipify.org'),
+      archive: managerText('Profile archived', 'Профиль перенесён в архив'),
+      mark_github_template: managerText('Profile moved to GitHub templates', 'Профиль перенесён в шаблоны GitHub'),
+      restore: managerText('Profile restored', 'Профиль восстановлен'),
+      delete: managerText('Profile deleted', 'Профиль удалён')
     };
-    message(result.leftovers?.length ? 'Запись удалена. Остались папки — '+result.leftovers.join(', ') : msgs[type] || 'Готово');
+    message(result.leftovers?.length ? managerText('Record deleted. Folders remaining — ', 'Запись удалена. Остались папки — ')+result.leftovers.join(', ') : msgs[type] || managerText('Done', 'Готово'));
   } catch (err) {
     message(err.message);
   } finally {
@@ -724,12 +726,12 @@ el('subForm').onsubmit = async e => {
     if (bulkSubMode) {
       const r = await request('bulk_action', { op: 'set_sub', ids: [...selectedIds], sub_date: el('subPickText').value.trim() });
       el('subDialog').close();
-      message(`Подписка обновлена у ${r.changed} профилей`);
+      message((managerTextEnglish ? `Updated subscriptions for ${r.changed} profiles` : `Подписка обновлена у ${r.changed} профилей`));
     } else {
       if (!subEditing) return;
       await request('sub_update', { ...reference(subEditing), sub_date: el('subPickText').value.trim() });
       el('subDialog').close();
-      message('Дата подписки обновлена');
+      message(managerText('Subscription date updated', 'Дата подписки обновлена'));
     }
     await refresh(true);
   } catch (err) {
@@ -778,8 +780,8 @@ function authHint() {
     profileProxyAddress = address;
   }
   el('profileProxyAuth').hidden = !endpoint || !!saved;
-  el('auth').textContent = saved ? 'Авторизация сохранена для этого прокси.' :
-    endpoint ? 'Эта авторизация будет использоваться всеми профилями с данным прокси.' : 'Укажите хост и порт.';
+  el('auth').textContent = saved ? managerText('Credentials saved for this proxy.', 'Авторизация сохранена для этого прокси.') :
+    endpoint ? managerText('All profiles using this proxy will share these credentials.', 'Эта авторизация будет использоваться всеми профилями с данным прокси.') : managerText('Enter a host and port.', 'Укажите хост и порт.');
 }
 function parseAddress() {
   const raw = el('endpoint').value.trim();
@@ -799,14 +801,14 @@ function edit(mode, p = null, sourceTemplate = null) {
   const templateEditor = creatingTemplate || (mode === 'update' && p.github_template);
   el('form').reset();
   el('error').hidden = true;
-  el('formTitle').textContent = { create: 'Новый профиль', copy: 'Копия профиля', update: 'Настройки профиля' }[mode];
-  if (templateEditor) el('formTitle').textContent = creatingTemplate ? 'Новый шаблон GitHub' : 'Настройки шаблона GitHub';
-  el('save').textContent = { create: 'Создать', copy: 'Создать копию', update: 'Сохранить' }[mode];
+  el('formTitle').textContent = { create: managerText('New profile', 'Новый профиль'), copy: managerText('Profile copy', 'Копия профиля'), update: managerText('Profile settings', 'Настройки профиля') }[mode];
+  if (templateEditor) el('formTitle').textContent = creatingTemplate ? managerText('New GitHub template', 'Новый шаблон GitHub') : managerText('GitHub template settings', 'Настройки шаблона GitHub');
+  el('save').textContent = { create: managerText('Create', 'Создать'), copy: managerText('Create copy', 'Создать копию'), update: managerText('Save', 'Сохранить') }[mode];
   el('copyInfo').hidden = !dup;
   el('initCredBox').hidden = mode !== 'create';
   el('profileTemplateOption').hidden = mode !== 'create' || creatingTemplate;
   el('workspaceField').hidden = mode !== 'update' || !!templateEditor;
-  el('githubWorkspace').replaceChildren(new Option('В самом профиле', ''),
+  el('githubWorkspace').replaceChildren(new Option(managerText('In the profile itself', 'В самом профиле'), ''),
     ...state.profiles.filter(t => t.github_template).map(t => new Option(t.name+' · '+t.proxy,t.id)));
   el('githubWorkspace').value = p?.github_workspace || '';
   el('identityPicker').hidden = el('profileSubFields').hidden = el('homeField').hidden = !!templateEditor;
@@ -839,7 +841,7 @@ function edit(mode, p = null, sourceTemplate = null) {
 
   el('name').value = mode === 'update' ? p.name : '';
   el('name').required = mode === 'update';
-  el('name').placeholder = next?.label || 'Имя персонажа';
+  el('name').placeholder = next?.label || managerText('Character name', 'Имя персонажа');
   el('engine').replaceChildren(...state.browsers.map(e => new Option(e, e)));
   el('engine').value = mode === 'update' && state.browsers.includes(p.engine) ? p.engine : defaultBrowser();
   el('engine').disabled = mode === 'update' && !!p.launched;
@@ -855,7 +857,7 @@ function edit(mode, p = null, sourceTemplate = null) {
   el('scheme').value = kind;
   el('endpoint').value = address;
   el('preset').replaceChildren(
-    new Option('Ввести адрес вручную', ''),
+    new Option(managerText('Enter address manually', 'Ввести адрес вручную'), ''),
     ...(state.proxies || []).map(q => new Option(`${flagFor(q.label)} ${q.label} · ${q.address}`, q.address))
   );
   el('preset').value = initialProxy;
@@ -937,12 +939,12 @@ el('form').onsubmit = async e => {
     el('editor').close();
     navigate(data.github_template || (operation === 'update' && editing.github_template) ? 'templates' : 'all');
     if (operation === 'copy') {
-      message(res.copied ? 'Копия создана с закладками' : 'Создан чистый профиль');
+      message(res.copied ? managerText('Copy created with bookmarks', 'Копия создана с закладками') : managerText('Blank profile created', 'Создан чистый профиль'));
     } else {
-      message(res.synced===false ? 'Профиль сохранён. Обновите расширение вручную.' :
-        data.github_template ? 'Шаблон сохранён. Откройте GitHub в его строке.' :
-          firstProfile ? 'Профиль создан. Теперь нажмите «Открыть доску».' :
-            operation === 'create' ? 'Профиль создан!' : 'Изменения сохранены');
+      message(res.synced===false ? managerText('Profile saved. Update the extension manually.', 'Профиль сохранён. Обновите расширение вручную.') :
+        data.github_template ? managerText('Template saved. Open GitHub from its row.', 'Шаблон сохранён. Откройте GitHub в его строке.') :
+          firstProfile ? managerText('Profile created. Select “Open board”.', 'Профиль создан. Теперь нажмите «Открыть доску».') :
+            operation === 'create' ? managerText('Profile created!', 'Профиль создан!') : managerText('Changes saved', 'Изменения сохранены'));
     }
     await refresh(true);
   } catch (err) {
@@ -957,17 +959,17 @@ el('form').onsubmit = async e => {
 // Proxy Book
 const momentOf = t => new Date(t * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 function detail(q) {
-  const note = q.status === 'ok' ? `Работает · IP ${q.ip} · ${q.ms} мс` : q.reason;
-  return q.checked ? `${note} · ${momentOf(q.checked)}` : 'Ещё не проверен';
+  const note = q.status === 'ok' ? (managerTextEnglish ? `Connected · IP ${q.ip} · ${q.ms} ms` : `Работает · IP ${q.ip} · ${q.ms} мс`) : q.reason;
+  return q.checked ? `${note} · ${momentOf(q.checked)}` : managerText('Not checked yet', 'Ещё не проверен');
 }
 function renderBook() {
   const query = el('search').value.toLowerCase().trim();
   const rows = (state.proxies || []).filter(q => [q.label, q.address, q.ip].join(' ').toLowerCase().includes(query));
-  el('rowCount').textContent = `${rows.length} прокси`;
+  el('rowCount').textContent = (managerTextEnglish ? `Proxies · ${rows.length}` : `${rows.length} прокси`);
   const root = el('bookRows');
   root.replaceChildren();
   if (!rows.length) {
-    root.append(make('div', 'blank', query ? 'Ничего не найдено' : 'Добавьте первый прокси кнопкой «+ Новый прокси»'));
+    root.append(make('div', 'blank', query ? managerText('No results', 'Ничего не найдено') : managerText('Select “+ New proxy” to add your first proxy', 'Добавьте первый прокси кнопкой «+ Новый прокси»')));
     return;
   }
   for (const q of rows) {
@@ -978,25 +980,25 @@ function renderBook() {
     bf.innerHTML = flagSvg(q.label);
     bEl.append(bf, document.createTextNode(q.label));
     info.append(bEl, make('code', '', q.address), make('small', q.uses>8 ? 'auth' : '',
-      `Профилей: ${q.uses}${q.has_auth ? ' · авторизация сохранена' : ''}${q.uses>8 ? ' · большая группа' : ''}`));
+      managerText('Profiles · ', `Профилей: `) + `${q.uses}${q.has_auth ? managerText(' · Credentials saved', ' · авторизация сохранена') : ''}${q.uses>8 ? managerText(' · Large group', ' · большая группа') : ''}`));
     const result = make('div', 'probe');
-    const lbl = q.status === 'ok' ? '✓ Работает' : q.status === 'auth' ? '! Требуется вход' : q.status ? '✗ Ошибка' : 'Нет проверки';
-    result.append(make('strong', q.status, testing === q.id ? 'Проверяем…' : lbl));
+    const lbl = q.status === 'ok' ? managerText('✓ Connected', '✓ Работает') : q.status === 'auth' ? managerText('! Sign-in required', '! Требуется вход') : q.status ? managerText('✗ Error', '✗ Ошибка') : managerText('Unchecked', 'Нет проверки');
+    result.append(make('strong', q.status, testing === q.id ? managerText('Checking…', 'Проверяем…') : lbl));
     if (q.checked) result.append(make('small', '', detail(q)));
     const buttons = make('div', 'probeButtons');
-    const test = make('button', '', 'Проверить');
+    const test = make('button', '', managerText('Check', 'Проверить'));
     test.disabled = testing !== null;
     test.onclick = () => testProxy(q);
     const ed = make('button', 'icon');
-    ed.title = 'Изменить';
+    ed.title = managerText('Edit', 'Изменить');
     ed.append(icon('edit', 16));
     ed.onclick = () => editProxy(q);
     const rm = make('button', 'icon');
-    rm.title = q.uses ? 'Используется в профилях' : 'Удалить';
+    rm.title = q.uses ? managerText('Used by profiles', 'Используется в профилях') : managerText('Delete', 'Удалить');
     rm.disabled = !!q.uses;
     rm.append(icon('x', 16));
     rm.onclick = async () => {
-      if (!confirm(`Удалить прокси «${q.label}»?`)) return;
+      if (!confirm((managerTextEnglish ? `Delete proxy “${q.label}”?` : `Удалить прокси «${q.label}»?`))) return;
       try { await request('proxy_remove', reference(q)); await refresh(true); }
       catch (e) { message(e.message); }
     };
@@ -1009,7 +1011,7 @@ let templateAfterProxy = false;
 function editProxy(q = null, continueToTemplate = false) {
   templateAfterProxy = continueToTemplate;
   editEntry = q;
-  el('proxyTitle').textContent = q ? 'Настройки прокси' : 'Новый прокси';
+  el('proxyTitle').textContent = q ? managerText('Proxy settings', 'Настройки прокси') : managerText('New proxy', 'Новый прокси');
   el('proxyLabel').value = q?.label || '';
   const [kind, address] = (q?.address || 'http://').split('://');
   el('proxyInput').value = address;
@@ -1020,7 +1022,7 @@ function editProxy(q = null, continueToTemplate = false) {
   el('proxyClearOption').hidden = !q?.has_auth;
   el('proxySavedAuth').hidden = !q?.has_auth;
   el('usedBy').hidden = !q?.uses;
-  el('usedBy').textContent = `Связано профилей: ${q?.uses || 0}. Изменение адреса применится ко всем.`;
+  el('usedBy').textContent = (managerTextEnglish ? `Linked profiles · ${q?.uses || 0}. Changing the address affects all of them.` : `Связано профилей: ${q?.uses || 0}. Изменение адреса применится ко всем.`);
   el('proxyError').hidden = true;
   el('proxyEditor').showModal();
   el('proxyLabel').focus();
@@ -1044,7 +1046,7 @@ el('proxyForm').onsubmit = async e => {
     el('proxyLogin').value = el('proxyPassword').value = '';
     el('proxyEditor').close();
     el('search').value = '';
-    message('Прокси сохранён');
+    message(managerText('Proxy saved', 'Прокси сохранён'));
     await refresh(true);
     if (templateAfterProxy) edit('template');
   } catch (err) {
@@ -1055,12 +1057,12 @@ el('proxyForm').onsubmit = async e => {
   }
 };
 async function testProxy(q) {
-  if (testing !== null) return message('Дождитесь текущей проверки');
+  if (testing !== null) return message(managerText('Wait for the current check', 'Дождитесь текущей проверки'));
   testing = q.id;
   render();
   try {
     const res = await request('proxy_test', reference(q));
-    message(`${q.label} · ${res.status === 'ok' ? 'Работает · ' + res.ip + ' · ' + res.ms + ' мс' : res.reason}`);
+    message(`${q.label} · ${res.status === 'ok' ? managerText('Connected · ', 'Работает · ') + res.ip + ' · ' + res.ms + managerText(' ms', ' мс') : res.reason}`);
   } catch (e) {
     message(e.message);
   } finally {
@@ -1074,12 +1076,12 @@ function allowance(p, big = false) {
   const q = p.limits;
   const data = q ? {five:q.short?.remaining,week:q.week?.remaining,stamp:q.updatedAt} : activeQuota(p);
   const item = make(big || p.archived ? 'div' : 'button', big ? 'allowance full' : 'allowance');
-  item.textContent = p.extension_online ? 'На связи' : p.usage?.disabled ? 'Отключено' : 'Настроить';
-  item.title = 'Расширение · ' + p.name;
+  item.textContent = p.extension_online ? managerText('Connected', 'На связи') : p.usage?.disabled ? managerText('Disabled', 'Отключено') : managerText('Set up', 'Настроить');
+  item.title = managerText('Extension · ', 'Расширение · ') + p.name;
   // @full-only
   item.textContent = '';
   const old = q?.status === 'cached';
-  for (const [f, title] of [['five', q?.short?.label || (big ? 'Кратк.' : 'ч')], ['week', big ? 'Неделя' : 'нед']]) {
+  for (const [f, title] of [['five', q?.short?.label || (big ? managerText('Short', 'Кратк.') : managerText('h', 'ч'))], ['week', big ? managerText('Week', 'Неделя') : managerText('wk', 'нед')]]) {
     const n = data[f], line = make('span', 'meter');
     const bar = make('progress', n == null ? 'unknown' : n <= 10 ? 'low' : n <= 25 ? 'mid' : 'normal');
     bar.setAttribute('aria-label', title+' · '+p.name);
@@ -1094,19 +1096,19 @@ function allowance(p, big = false) {
       if (reading) item.append(make('small','',label+' · '+reading.remaining+'% · '+momentOf(reading.stamp)));
     }
   }
-  const note = q?.message || (data.stamp ? momentOf(data.stamp) : 'Источник недоступен');
+  const note = q?.message || (data.stamp ? momentOf(data.stamp) : managerText('Source unavailable', 'Источник недоступен'));
   if (big && q) {
-    const source = {webview:'Доска',extension:'Расширение',manual:'Ручной ввод'}[q.source];
+    const source = {webview:managerText('Board', 'Доска'),extension:managerText('Extension', 'Расширение'),manual:managerText('Manual entry', 'Ручной ввод')}[q.source];
     item.append(make('small','',[source, q.updatedAt && momentOf(q.updatedAt),
       q.error!==note && q.error].filter(Boolean).join(' · ')));
     for (const w of [q.short,q.week]) if (w?.resetAt)
-      item.append(make('small','',w.label+' · восстановление '+new Date(w.resetAt*1000).toLocaleString('ru')));
+      item.append(make('small','',w.label+managerText(' · Resets ', ' · восстановление ')+new Date(w.resetAt*1000).toLocaleString('ru')));
   }
   item.append(make('small', old ? 'stale' : '', note));
   if (!big && !p.archived) {
-    item.title = `Лимиты ChatGPT · ${p.name} · ${note}`;
+    item.title = (managerTextEnglish ? `ChatGPT limits · ${p.name} · ${note}` : `Лимиты ChatGPT · ${p.name} · ${note}`);
     for (const w of [q?.short,q?.week]) if (w?.resetAt*1000>Date.now())
-      item.title += '\n'+w.label+' · восстановление '+new Date(w.resetAt*1000).toLocaleString('ru');
+      item.title += '\n'+w.label+managerText(' · Resets ', ' · восстановление ')+new Date(w.resetAt*1000).toLocaleString('ru');
   }
   // @end-full
   if (!big && !p.archived) item.onclick = () => openUsage(p);
@@ -1121,26 +1123,26 @@ function renderUsage() {
   // @end-full
   el('chatgptHelp').textContent = p.auto_extension && state.chatgpt_available
     ? state.chatgpt
-      ? 'ChatGPT от OpenAI · откройте отдельное окно и нажмите «Расширения → ChatGPT» или Ctrl+Shift+точка. Подтвердите подключение в расширении.'
-      : 'Автозагрузка ChatGPT отключена в разделе «Настройки и справка».'
-    : 'Чтобы управлять вкладками через ChatGPT, установите расширение ChatGPT от OpenAI из Chrome Web Store в этом профиле.';
+      ? managerText('ChatGPT by OpenAI · Open a separate window. Select Extensions → ChatGPT or press Ctrl+Shift+period. Confirm the connection in the extension.', 'ChatGPT от OpenAI · откройте отдельное окно и нажмите «Расширения → ChatGPT» или Ctrl+Shift+точка. Подтвердите подключение в расширении.')
+      : managerText('ChatGPT autoload is off in Settings and Help.', 'Автозагрузка ChatGPT отключена в разделе «Настройки и справка».')
+    : managerText('To control tabs through ChatGPT, install the ChatGPT extension by OpenAI from the Chrome Web Store in this profile.', 'Чтобы управлять вкладками через ChatGPT, установите расширение ChatGPT от OpenAI из Chrome Web Store в этом профиле.');
   el('revoke').hidden = (!p.usage?.linked && !p.auto_extension) || !!p.usage?.disabled;
   const health=p.extension || {};
-  const flag = value => value == null ? 'нет подтверждения' : value ? 'да' : 'нет';
-  const errors={receiver:'нет ответа менеджера',permission:'недостаточно разрешений',content:'скрипт страницы недоступен'};
-  el('addonHealth').textContent = health.problem || (health.connected ? 'SWARM IT на связи' : 'Откройте профиль для проверки связи.');
+  const flag = value => value == null ? managerText('unconfirmed', 'нет подтверждения') : value ? managerText('yes', 'да') : managerText('no', 'нет');
+  const errors={receiver:managerText('no reply from the manager', 'нет ответа менеджера'),permission:managerText('insufficient permissions', 'недостаточно разрешений'),content:managerText('page script unavailable', 'скрипт страницы недоступен')};
+  el('addonHealth').textContent = health.problem || (health.connected ? managerText('SWARM IT connected', 'SWARM IT на связи') : managerText('Open the profile to check the connection.', 'Откройте профиль для проверки связи.'));
   el('diagnostics').replaceChildren(...[
-    'Файлы готовы · '+flag(health.prepared),
-    'Установлено · '+flag(health.installed)+' / загружено · '+flag(health.loaded)+' / включено · '+flag(health.enabled),
-    'Разрешения · '+flag(health.permissions),
-    'Скрипт страницы · '+flag(health.content)+' / фоновый обработчик · '+flag(health.worker || null),
-    'Последнее сообщение · '+(health.lastMessage ? momentOf(health.lastMessage) : 'нет'),
-    'Последняя ошибка · '+(errors[health.error] || health.problem || 'нет')
+    managerText('Files ready · ', 'Файлы готовы · ')+flag(health.prepared),
+    managerText('Installed · ', 'Установлено · ')+flag(health.installed)+managerText(' / loaded · ', ' / загружено · ')+flag(health.loaded)+managerText(' / enabled · ', ' / включено · ')+flag(health.enabled),
+    managerText('Permissions · ', 'Разрешения · ')+flag(health.permissions),
+    managerText('Page script · ', 'Скрипт страницы · ')+flag(health.content)+managerText(' / background worker · ', ' / фоновый обработчик · ')+flag(health.worker || null),
+    managerText('Last message · ', 'Последнее сообщение · ')+(health.lastMessage ? momentOf(health.lastMessage) : managerText('no', 'нет')),
+    managerText('Last error · ', 'Последняя ошибка · ')+(errors[health.error] || health.problem || managerText('no', 'нет'))
   ].map(t=>make('p','hint',t)));
   // @full-only
   const codex = p.usage?.source==='page'||p.usage?.source==='webview';
   el('codexReading').textContent=codex && p.usage.stamp ?
-    'Codex · 5 ч '+(p.usage.five==null?'—':p.usage.five+'%')+' · неделя '+(p.usage.week==null?'—':p.usage.week+'%')+' · '+momentOf(p.usage.stamp) : '';
+    managerText('Codex · 5 h ', 'Codex · 5 ч ')+(p.usage.five==null?'—':p.usage.five+'%')+managerText(' · week ', ' · неделя ')+(p.usage.week==null?'—':p.usage.week+'%')+' · '+momentOf(p.usage.stamp) : '';
   el('refreshLimits').disabled=p.limits?.status==='refreshing';
   el('refreshLimits').onclick=async()=>{
     try { await request('refresh_limits', reference(p)); await refresh(true); }
@@ -1182,7 +1184,7 @@ async function setupAddon(action) {
     el('setupDetails').open=true;
     el('pathBox').hidden=false;
     el('addonPath').value=obj.path;
-    umsg(preparing ? 'Файлы обновлены. Перезапустите профиль. При ручной установке нажмите «Обновить» в списке расширений.' : 'Путь к папке расширения показан ниже.');
+    umsg(preparing ? managerText('Files updated. Restart the profile. For manual installs, select Update in the extension list.', 'Файлы обновлены. Перезапустите профиль. При ручной установке нажмите «Обновить» в списке расширений.') : managerText('The extension folder path appears below.', 'Путь к папке расширения показан ниже.'));
     await refresh(true);
   } catch(e) { if (uid===selected) umsg(e.message,true); }
 }
@@ -1191,11 +1193,11 @@ el('openExtFolder').onclick=()=>setupAddon('open_ext_folder');
 el('copyPath').onclick = async () => {
   try {
     await navigator.clipboard.writeText(el('addonPath').value);
-    el('copyPath').textContent = 'Скопировано';
-    setTimeout(() => { el('copyPath').textContent = 'Копировать'; }, 1600);
+    el('copyPath').textContent = managerText('Copied', 'Скопировано');
+    setTimeout(() => { el('copyPath').textContent = managerText('Copy', 'Копировать'); }, 1600);
   } catch (_) {
     el('addonPath').select();
-    umsg('Нажмите Ctrl+C');
+    umsg(managerText('Press Ctrl+C', 'Нажмите Ctrl+C'));
   }
 };
 el('revoke').onclick = async () => {
@@ -1205,7 +1207,7 @@ el('revoke').onclick = async () => {
     if (selected!==uid) return;
     el('pathBox').hidden = true;
     await refresh(true);
-    if (uid===selected) umsg('Приём отключён.');
+    if (uid===selected) umsg(managerText('Receiver disabled.', 'Приём отключён.'));
   } catch (e) { if (uid===selected) umsg(e.message, true); }
 };
 // @full-only
@@ -1216,7 +1218,7 @@ el('usageForm').onsubmit = async e => {
     await request('usage_save', { id: selected, five: val('five'), week: val('week') });
     el('limits').close();
     await refresh(true);
-    message('Лимиты обновлены');
+    message(managerText('Limits updated', 'Лимиты обновлены'));
   } catch (err) { umsg(err.message, true); }
 };
 // @end-full
@@ -1226,15 +1228,15 @@ const githubHome = 'https://github.com/';
 let templateTarget = '';
 function setTemplateButton(target, profile) {
   el(target+'AccountTemplateId').value = profile?.id || '';
-  el(target+'AccountTemplate').textContent = profile ? 'Шаблон · '+profile.name : 'Выбрать шаблон с аккаунтом';
+  el(target+'AccountTemplate').textContent = profile ? managerText('Template · ', 'Шаблон · ')+profile.name : managerText('Choose a template with an account', 'Выбрать шаблон с аккаунтом');
 }
 function chooseAccountTemplate(target) {
   templateTarget = target;
   const choice = el('accountTemplateChoice');
   const available = state.profiles.filter(p => !p.running && (p.archived || p.creds_count));
   choice.replaceChildren(
-    new Option('Без шаблона',''),
-    ...available.map(p => new Option([p.name, ...(p.tags || []), 'данных входа: ' + (p.creds_count || 0)].join(' · '), p.id))
+    new Option(managerText('No template', 'Без шаблона'),''),
+    ...available.map(p => new Option([p.name, ...(p.tags || []), managerText('Sign-in entries · ', 'данных входа: ') + (p.creds_count || 0)].join(' · '), p.id))
   );
   choice.value = el(target+'AccountTemplateId').value;
   el('accountTemplatePicker').showModal();
@@ -1281,7 +1283,7 @@ function updateBulkPreview() {
   for (const id of ['bulkAccountTemplate','bulkCloneCount','bulkSite']) el(id).disabled=pack;
   el('bulkTemplate').disabled = pack || !!el('bulkAccountTemplateId').value;
   if (pack) {
-    el('bulkPreview').textContent=(el('packSize').value||15)+' чистых профилей с уникальными позывными. Список логинов и шаблон не используются.';
+    el('bulkPreview').textContent=(el('packSize').value||15)+managerText(' blank profiles with unique call signs. The login list and template are ignored.', ' чистых профилей с уникальными позывными. Список логинов и шаблон не используются.');
     return;
   }
   const lines = el('bulkText').value.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#'));
@@ -1289,11 +1291,11 @@ function updateBulkPreview() {
   const tpl = el('bulkTemplate').value;
   const account = el('bulkAccountTemplateId').value;
   const cc = Number(el('bulkCloneCount').value || 0);
-  if (valid.length) el('bulkPreview').textContent = `Строк для проверки · ${valid.length}. Список имеет приоритет над числом пустых профилей.`;
-  else if (account && cc > 0) el('bulkPreview').textContent = `Будет создано ${cc} профилей с аккаунтом из шаблона.`;
-  else if (tpl && cc > 0) el('bulkPreview').textContent = `Будет создано ${cc} чистых копий с закладками.`;
-  else if (cc > 0) el('bulkPreview').textContent = 'Пустых профилей · '+cc;
-  else el('bulkPreview').textContent = 'Укажите число пустых профилей или добавьте список.';
+  if (valid.length) el('bulkPreview').textContent = (managerTextEnglish ? `Rows to check · ${valid.length}. The list overrides the blank profile count.` : `Строк для проверки · ${valid.length}. Список имеет приоритет над числом пустых профилей.`);
+  else if (account && cc > 0) el('bulkPreview').textContent = (managerTextEnglish ? `Profiles to create with the template account · ${cc}.` : `Будет создано ${cc} профилей с аккаунтом из шаблона.`);
+  else if (tpl && cc > 0) el('bulkPreview').textContent = (managerTextEnglish ? `Blank copies to create with bookmarks · ${cc}.` : `Будет создано ${cc} чистых копий с закладками.`);
+  else if (cc > 0) el('bulkPreview').textContent = managerText('Blank profiles · ', 'Пустых профилей · ')+cc;
+  else el('bulkPreview').textContent = managerText('Enter a blank profile count or add a list.', 'Укажите число пустых профилей или добавьте список.');
 }
 function openBulkImport(profile = null) {
   setTemplateButton('bulk', null);
@@ -1304,7 +1306,7 @@ function openBulkImport(profile = null) {
   const pxRoot = el('bulkProxies');
   pxRoot.replaceChildren();
   if (!(state.proxies || []).length) {
-    pxRoot.append(make('p', 'hint', 'Сначала добавьте хотя бы один прокси во вкладке «Прокси».'));
+    pxRoot.append(make('p', 'hint', managerText('First add at least one proxy under Proxies.', 'Сначала добавьте хотя бы один прокси во вкладке «Прокси».')));
   } else {
     state.proxies.forEach((q, idx) => {
       const lbl = make('label', 'px-chip');
@@ -1319,8 +1321,8 @@ function openBulkImport(profile = null) {
     });
   }
   el('bulkTemplate').replaceChildren(
-    new Option('Чистые профили', ''),
-    ...state.profiles.filter(p => !p.archived).map(p => new Option(`${p.emoji || ''} ${p.name}${p.running ? ' (закройте!)' : ''}`, p.id))
+    new Option(managerText('Blank profiles', 'Чистые профили'), ''),
+    ...state.profiles.filter(p => !p.archived).map(p => new Option(`${p.emoji || ''} ${p.name}${p.running ? managerText(' (close first!)', ' (закройте!)') : ''}`, p.id))
   );
   if (profile) {
     el('starterPack').checked = false;
@@ -1356,7 +1358,7 @@ el('bulkForm').onsubmit = async e => {
   const pack = el('starterPack').checked;
   const account = pack ? '' : el('bulkAccountTemplateId').value;
   const proxies = [...el('bulkProxies').querySelectorAll('input:checked')].map(i => i.value);
-  if (!proxies.length && !account) { el('bulkError').hidden = false; el('bulkError').textContent = 'Отметьте хотя бы один прокси.'; return; }
+  if (!proxies.length && !account) { el('bulkError').hidden = false; el('bulkError').textContent = managerText('Select at least one proxy.', 'Отметьте хотя бы один прокси.'); return; }
   el('bulkSubmit').disabled = true;
   try {
     const r = await request('bulk_import', {
@@ -1377,7 +1379,7 @@ el('bulkForm').onsubmit = async e => {
     el('starterPack').checked=false;
     updateBulkPreview();
     if (page === 'templates') navigate('all');
-    message(`${tone('Создано','Завоз W')} · ${r.created}. Расширений готово · ${r.addons_ready}. Ошибок · ${r.addon_failures?.length || 0}`);
+    message(`${tone(managerText('Created', 'Создано'),managerText('Big W import', 'Завоз W'))} · ${r.created}. ${managerText('Extensions ready', 'Расширений готово')} · ${r.addons_ready}. ${managerText('Errors', 'Ошибок')} · ${r.addon_failures?.length || 0}`);
     await refresh(true);
   } catch (err) {
     el('bulkError').hidden = false;
@@ -1397,40 +1399,40 @@ el('bulkClear').onclick = () => { selectedIds.clear(); render(); };
 el('bulkLaunch').onclick = async () => {
   if (bulkRunning) return;
   const targets = state.profiles.filter(p => selectedIds.has(p.id) && !p.archived && !p.running && !working.has(p.id));
-  if (!targets.length) return message('Среди выбранных нет закрытых профилей.');
+  if (!targets.length) return message(managerText('All selected profiles are already open.', 'Среди выбранных нет закрытых профилей.'));
   bulkRunning = true;
   el('bulkLaunch').disabled = true;
   const failed = [];
   targets.forEach(p=>working.add(p.id));
   try {
     for (const [i,p] of targets.entries()) {
-      message(`${tone('Запускаем','Погнали, чат!')} · ${i+1} / ${targets.length}`);
+      message(`${tone(managerText('Starting', 'Запускаем'),managerText('Let’s go, chat!', 'Погнали, чат!'))} · ${i+1} / ${targets.length}`);
       try { await request('launch', reference(p)); }
       catch (err) { failed.push(p.name); }
       finally { working.delete(p.id); }
     }
     await refresh(true);
-    message(`Запущено · ${targets.length-failed.length} из ${targets.length}` + (failed.length ? '. Проверьте '+failed.join(', ') : ''));
+    message((managerTextEnglish ? `Started · ${targets.length-failed.length} of ${targets.length}` : `Запущено · ${targets.length-failed.length} из ${targets.length}`) + (failed.length ? managerText('. Check ', '. Проверьте ')+failed.join(', ') : ''));
   } finally { bulkRunning=false; el('bulkLaunch').disabled=false; }
 };
-async function runBulkOp(op, extra = {}, doneMsg = 'Готово') {
+async function runBulkOp(op, extra = {}, doneMsg = managerText('Done', 'Готово')) {
   try {
     const r = await request('bulk_action', { op, ids: [...selectedIds], ...extra });
-    message(`${doneMsg} · ${r.changed}${r.skipped ? ` · пропущено ${r.skipped}` : ''}${r.sync_failed ? ` · проверьте расширения (${r.sync_failed})` : ''}`);
+    message(`${doneMsg} · ${r.changed}${r.skipped ? (managerTextEnglish ? ` · skipped ${r.skipped}` : ` · пропущено ${r.skipped}`) : ''}${r.sync_failed ? (managerTextEnglish ? ` · check extensions (${r.sync_failed})` : ` · проверьте расширения (${r.sync_failed})`) : ''}`);
     await refresh(true);
   } catch (e) { message(e.message); }
 }
-el('bulkStop').onclick = () => runBulkOp('stop', {}, 'Остановлено');
-el('bulkSleep').onclick = () => runBulkOp('cooldown', { hours: 5 }, '💤 Усыплено на 5ч');
-el('bulkWake').onclick = () => runBulkOp('cooldown', { hours: 0 }, '☀ Разбужено');
-el('bulkRand').onclick = () => runBulkOp('randomize', {}, '🎲 Новые маскоты');
+el('bulkStop').onclick = () => runBulkOp('stop', {}, managerText('Stopped', 'Остановлено'));
+el('bulkSleep').onclick = () => runBulkOp('cooldown', { hours: 5 }, managerText('💤 Asleep for 5 h', '💤 Усыплено на 5ч'));
+el('bulkWake').onclick = () => runBulkOp('cooldown', { hours: 0 }, managerText('☀ Awake', '☀ Разбужено'));
+el('bulkRand').onclick = () => runBulkOp('randomize', {}, managerText('🎲 New mascots', '🎲 Новые маскоты'));
 el('bulkArchive').onclick = () => {
-  if (!confirm(`Отправить в архив выбранные профили (${selectedIds.size})?`)) return;
-  runBulkOp('archive', {}, 'В архиве').then(() => { selectedIds.clear(); render(); });
+  if (!confirm((managerTextEnglish ? `Archive the selected profiles (${selectedIds.size})?` : `Отправить в архив выбранные профили (${selectedIds.size})?`))) return;
+  runBulkOp('archive', {}, managerText('Archived', 'В архиве')).then(() => { selectedIds.clear(); render(); });
 };
 el('bulkSub').onclick = () => {
   bulkSubMode = true;
-  el('subProfileName').textContent = `Для ${selectedIds.size} выбранных профилей`;
+  el('subProfileName').textContent = (managerTextEnglish ? `For ${selectedIds.size} selected profiles` : `Для ${selectedIds.size} выбранных профилей`);
   el('subPickText').value = '';
   el('subPickDate').value = '';
   el('subDialog').showModal();
@@ -1442,7 +1444,7 @@ el('bulkProxy').onclick = () => {
 el('bulkProxyForm').onsubmit = async e => {
   e.preventDefault();
   el('bulkProxyDialog').close();
-  await runBulkOp('set_proxy', { proxy: el('bulkProxySelect').value }, 'Прокси изменён');
+  await runBulkOp('set_proxy', { proxy: el('bulkProxySelect').value }, managerText('Proxy changed', 'Прокси изменён'));
 };
 
 // Export backup JSON (non-secret metadata)
@@ -1455,7 +1457,7 @@ el('exportBtn').onclick = async () => {
     a.download = `swarmit-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    message('Резервная копия списка сохранена (без паролей)');
+    message(managerText('Profile list backed up without passwords', 'Резервная копия списка сохранена (без паролей)'));
   } catch (e) { message(e.message); }
 };
 
@@ -1469,16 +1471,16 @@ el('openBrowser').onclick = async () => {
   if (button.disabled) return;
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
-  el('boardLabel').textContent = 'Открываем…';
+  el('boardLabel').textContent = managerText('Opening…', 'Открываем…');
   el('boardError').hidden = true;
   try {
     await request('open_browser');
-    message('Доска запускается в отдельном окне.');
+    message(managerText('The board is opening in a separate window.', 'Доска запускается в отдельном окне.'));
   } catch (err) {
     el('boardErrorText').textContent = err.message;
     el('boardError').hidden = false;
   } finally {
-    el('boardLabel').textContent = 'Открыть доску';
+    el('boardLabel').textContent = managerText('Open board', 'Открыть доску');
     button.setAttribute('aria-busy', 'false');
     button.disabled = false;
   }
@@ -1489,7 +1491,7 @@ el('openGroups').onclick = async () => {
   button.disabled = true;
   try {
     await request('open_groups');
-    message('Запускаю две группы WebView2. При первом запуске потребуется вход в каждый профиль.');
+    message(managerText('Opening two WebView2 groups. Sign in to each profile on first use.', 'Запускаю две группы WebView2. При первом запуске потребуется вход в каждый профиль.'));
   } catch (e) { message(e.message); }
   finally { button.disabled = false; }
 };
@@ -1506,7 +1508,7 @@ el('endpoint').oninput = () => { el('preset').value = ''; parseAddress(); };
 el('preset').onchange = () => { el('endpoint').value = el('preset').value; parseAddress(); };
 el('search').oninput = el('sort').onchange = render;
 async function focusProfile(p) {
-  if (!state.window_control) return message('Переключение окон доступно в приложении Windows.');
+  if (!state.window_control) return message(managerText('Window switching requires the Windows app.', 'Переключение окон доступно в приложении Windows.'));
   try { await request('layout_focus',{id:p.id}); }
   catch (err) { message(err.message); }
 }
@@ -1520,8 +1522,8 @@ el('search').onkeydown=async event=>{
   if (event.key!=='Enter' || event.repeat || event.isComposing || !['all','live'].includes(page)) return;
   event.preventDefault();
   const p=jumpTarget(el('search').value,lastVisibleRows);
-  if (!p) return message('Уточните поиск или введите первую букву позывного.');
-  if (!p.running) return message('Окно '+p.name+' закрыто.');
+  if (!p) return message(managerText('Refine the search or type the first letter of a call sign.', 'Уточните поиск или введите первую букву позывного.'));
+  if (!p.running) return message(managerText('Window ', 'Окно ')+p.name+managerText(' closed.', ' закрыто.'));
   await focusProfile(p);
 };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -1562,7 +1564,7 @@ el('otherForm').onsubmit=async e=>{
   try {
     await request('other_limits',data);
     await refresh(true);
-    if (p.id===selected) umsg('Сохранено. Лимиты ChatGPT не изменились.');
+    if (p.id===selected) umsg(managerText('Saved. ChatGPT limits unchanged.', 'Сохранено. Лимиты ChatGPT не изменились.'));
   } catch (err) { if (p.id===selected) umsg(err.message,true); }
 };
 // @end-full

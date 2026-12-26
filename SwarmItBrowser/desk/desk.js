@@ -1,6 +1,17 @@
 "use strict";
 const groupTextEnglish = globalThis.document?.documentElement?.lang === 'en';
 const groupText = (english, original) => groupTextEnglish ? english : original;
+// Only known host messages get translated. Never rewrite user text or stored records.
+const groupMessageLabels = new Map([
+  ["Не удалось применить действие. Проверьте данные группы.", "Action failed. Check group data."],
+  ["Ссылка не открылась. Используйте обычный браузер.", "Link failed to open. Use a regular browser."],
+  ["Другая группа успела изменить раскладку. Повторите действие.", "Another group changed the layout first. Repeat the action."],
+  ["Не удалось записать группы.", "Could not save groups."],
+  ["Панель не запустилась. Проверьте WebView2 и папку данных.", "Panel failed to start. Check WebView2 and the data folder."],
+  ["Не удалось открыть настройки.", "Could not open settings."],
+]);
+const groupMessage = text => groupTextEnglish ? groupMessageLabels.get(text) || text : text;
+
 (() => {
   const $=id=>document.getElementById(id);
   const el=(tag,cls='',text='')=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
@@ -619,7 +630,7 @@ const groupText = (english, original) => groupTextEnglish ? english : original;
           p.state=m.state;p.job=m.job;p.atlasHint=m.atlasHint;
           liveSignals();
         }
-      }else if(m.type==='info')toast(m.text);
+      }else if(m.type==='info')toast(groupMessage(m.text));
       else if(m.type==='atlas')switchAtlas();
       else if(m.type==='atlasOff')setAtlas(false);
       else if(m.type==='copyFailed')manualCopy(m.text);

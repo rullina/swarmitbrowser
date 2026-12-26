@@ -87,6 +87,162 @@ function message(s) {
   timer = setTimeout(() => { el('toast').hidden = true; }, 4200);
 }
 
+// Only known host messages get translated. Never rewrite user text or stored records.
+const managerMessageLabels = new Map([
+  ["Сначала закройте все окна этого профиля и дождитесь остановки браузера.", "Close all windows for this profile and wait for the browser to exit."],
+  ["Проверьте длину и символы в полях формы.", "Check the length and characters in the form fields."],
+  ["Заполните обязательные поля.", "Complete all required fields."],
+  ["Укажите до 10 тегов по 36 символов.", "Enter up to 10 tags of up to 36 characters each."],
+  ["Разделяйте теги запятыми.", "Separate tags with commas."],
+  ["Введите прокси в формате хост:порт, например proxy.example.com:8080.", "Use host:port, for example proxy.example.com:8080."],
+  ["Укажите адрес отдельно от логина и пароля прокси.", "Enter the proxy address separately from its credentials."],
+  ["Порт должен быть от 1 до 65535.", "Use a port from 1 to 65535."],
+  ["Укажите адрес с https:// или http:// без данных для входа либо оставьте поле пустым.", "Use an https:// or http:// address without credentials, or leave it blank."],
+  ["Не удалось безопасно прочитать файл закладок.", "Could not safely read the bookmarks file."],
+  ["Неверный номер профиля.", "Invalid profile number."],
+  ["Папка профиля недоступна.", "Profile folder unavailable."],
+  ["Такого профиля нет. Обновите список.", "Profile missing. Refresh the list."],
+  ["Профиль был изменён. Закройте форму и обновите список.", "Profile changed. Close the form and refresh the list."],
+  ["Выберите шаблон заново.", "Select the template again."],
+  ["Шаблон недоступен. Закройте его окна и выберите заново.", "Template unavailable. Close its windows and select it again."],
+  ["Выбранный браузер не установлен.", "Selected browser is not installed."],
+  ["Можно скопировать настройки и закладки. Войдите в сайты отдельно.", "You can copy settings and bookmarks. Sign in to sites separately."],
+  ["Шаблон можно применить к новому профилю.", "Only new profiles can use a template."],
+  ["Сначала верните профиль из архива.", "Restore the profile from the archive first."],
+  ["Для смены браузера создайте копию профиля.", "Copy the profile to change browsers."],
+  ["Шаблон GitHub изменился. Выберите его заново.", "GitHub template changed. Select it again."],
+  ["Заполните логин и пароль вместе или оставьте оба поля пустыми.", "Enter both username and password or leave both blank."],
+  ["Такое имя уже есть. Проверьте также архив.", "Name already in use. Check the archive too."],
+  ["Связь с шаблоном изменилась. Проверьте настройки профиля.", "Template link changed. Check profile settings."],
+  ["Шаблон GitHub изменился. Обновите список и выберите его заново.", "GitHub template changed. Refresh the list and select it again."],
+  ["Этот браузер не найден. Установите его или сделайте копию для другого браузера.", "Browser missing. Install it or copy the profile for a different browser."],
+  ["Папка профиля отсутствует. Проверьте локальные данные.", "Missing profile folder. Check local data."],
+  ["Не удалось обновить настройки Chrome. Проверьте блокировку, Preferences и Local State.", "Could not update Chrome settings. Check file locks, Preferences and Local State."],
+  ["Браузер сразу завершил работу. Закройте его фоновые процессы и проверьте установку.", "Browser exited immediately. Close its background processes and check the installation."],
+  ["Выберите хотя бы один прокси для завоза.", "Select at least one proxy for the import."],
+  ["Выберите один шаблон.", "Choose one template."],
+  ["Шаблон передаёт только закладки.", "This template transfers bookmarks only."],
+  ["Неверный текст списка.", "Invalid list text."],
+  ["Укажите число чистых профилей от 1 до 50 или заполните список.", "Specify 1–50 blank profiles or supply a list."],
+  ["За один раз можно добавить до 50 профилей.", "Add up to 50 profiles at a time."],
+  ["Неверный шаблон профиля.", "Invalid profile template."],
+  ["Шаблон профиля не найден.", "Profile template missing."],
+  ["Сначала закройте профиль-шаблон и убедитесь, что он не в архиве.", "Close the template profile and make sure it is outside the archive."],
+  ["Выберите хотя бы один профиль.", "Select at least one profile."],
+  ["Неверные номера профилей.", "Invalid profile numbers."],
+  ["Неверное время паузы.", "Invalid pause duration."],
+  ["Неизвестная групповая команда.", "Unknown bulk command."],
+  ["Профиль недоступен. Обновите доску.", "Profile unavailable. Refresh the board."],
+  ["Введите пароль длиной до 512 символов.", "Enter a password of up to 512 characters."],
+  ["Логин уже сохранён. Измените пароль в менеджере профилей.", "Username already saved. Change its password in the profile manager."],
+  ["Профиль уже изменился. Повторите переименование.", "Profile changed. Retry the rename."],
+  ["Неверная команда.", "Invalid command."],
+  ["Профиль недоступен.", "Profile unavailable."],
+  ["Откройте ChatGPT на доске или в окне профиля.", "Open ChatGPT on the board or in a profile window."],
+  ["Введите целый остаток от 0 до 100%.", "Enter a whole percentage from 0 to 100."],
+  ["Выберите режим.", "Choose a mode."],
+  ["Профиль не выбран.", "No profile selected."],
+  ["Сначала подготовьте расширение этого профиля.", "Prepare this profile’s extension first."],
+  ["Выберите архивный профиль со стартовой страницей GitHub.", "Select an archived profile with GitHub as its home page."],
+  ["Сначала перенесите профиль в архив.", "Archive the profile first."],
+  ["Неизвестная команда.", "Unknown command."],
+  ["Не удалось прочитать данные.", "Could not read data."],
+  ["Не удалось выполнить действие. Проверьте браузер, доступ к папке и место на диске.", "Action failed. Check the browser, folder access and free disk space."],
+  ["Действие недоступно для этой вкладки.", "This action is unavailable for this tab."],
+  ["Нет доступа к данным профиля.", "Cannot access profile data."],
+  ["Проверьте папку расширения.", "Check the extension folder."],
+  ["Введите целые проценты от 0 до 100.", "Enter whole percentages from 0 to 100."],
+  ["Приём данных недоступен. Закройте второе окно SwarmIt Browser или используйте ручной ввод.", "Receiver unavailable. Close the second SwarmIt Browser window or enter values manually."],
+  ["Для работы с сейфом нужна Windows DPAPI.", "The vault requires Windows DPAPI."],
+  ["Не удалось расшифровать секрет (возможно, создан под другим пользователем Windows).", "Cannot decrypt the secret. Another Windows user may have created it."],
+  ["Поддерживается TOTP SHA1 с 6 цифрами и периодом 30 секунд.", "Supported TOTP settings are SHA1, six digits and a 30-second period."],
+  ["Неверный формат 2FA-ключа (нужен Base32, например JBSWY3DPEHPK3PXP).", "Invalid 2FA key. Use Base32, for example JBSWY3DPEHPK3PXP."],
+  ["Некорректная длина Base32.", "Invalid Base32 length."],
+  ["Введите 2FA-ключ.", "Enter the 2FA key."],
+  ["Запись не защищена DPAPI.", "Entry lacks DPAPI protection."],
+  ["Сейф пуст.", "Vault empty."],
+  ["Слишком большой сейф для этого формата.", "Vault too large for this format."],
+  ["Профиль не найден.", "Profile missing."],
+  ["Нужна корректная копия исходного профиля, тот же пользователь Windows и пустой сейф.", "Use a valid backup of the original profile, the same Windows account and an empty vault."],
+  ["Запись не выбрана.", "No entry selected."],
+  ["Запись не найдена.", "Entry missing."],
+  ["2FA-ключ не задан для этой записи.", "No 2FA key for this entry."],
+  ["Проверьте длину пароля.", "Check password length."],
+  ["Проверьте длину 2FA-ключа.", "Check 2FA key length."],
+  ["Неверная запись.", "Invalid entry."],
+  ["Введите пароль.", "Enter the password."],
+  ["Не найден curl", "curl missing."],
+  ["Нет ответа за 12 секунд", "No response within 12 seconds."],
+  ["Не удалось запустить curl", "Could not start curl."],
+  ["Прокси требует входа. Проверьте через IP в браузере.", "Proxy requires sign-in. Check the IP in the browser."],
+  ["Запрос не прошёл через прокси", "Request failed through proxy."],
+  ["Сервис проверки не вернул IP", "The check service returned no IP."],
+  ["Неожиданный ответ сервиса", "Unexpected response from the service."],
+  ["Не удалось открыть сохранённую авторизацию прокси.", "Could not open saved proxy credentials."],
+  ["Проверьте пароль прокси.", "Check the proxy password."],
+  ["Введите новые данные либо удалите сохранённые.", "Enter new credentials or remove the saved ones."],
+  ["Для нового адреса введите данные заново или удалите сохранённые.", "For a new address, reenter credentials or remove the saved ones."],
+  ["Введите логин и пароль прокси. До 255 байт на поле.", "Enter both proxy username and password. Maximum 255 bytes per field."],
+  ["Логин HTTP-прокси не может содержать двоеточие.", "HTTP proxy usernames cannot contain a colon."],
+  ["Для хранения пароля прокси нужна защита Windows DPAPI.", "Storing a proxy password requires Windows DPAPI."],
+  ["Выберите сохранённый прокси.", "Select a saved proxy."],
+  ["Список прокси изменился. Откройте его заново.", "Proxy list changed. Reopen it."],
+  ["Сначала закройте все профили с этим прокси.", "First close every profile using this proxy."],
+  ["Для этого адреса авторизация уже сохранена. Изменить её можно во вкладке «Прокси».", "Credentials already saved for this address. Edit them under Proxies."],
+  ["Дождитесь завершения предыдущей проверки.", "Wait for the previous check to finish."],
+  ["Прокси используется. Сначала измените привязанные профили, включая архив.", "Proxy in use. Update linked profiles first, including archived profiles."],
+  ["Такое имя или адрес уже есть в списке.", "Name or address already in the list."],
+  ["Выберите сетку.", "Choose a grid."],
+  ["Проверьте шаблон и экраны.", "Check the template and displays."],
+  ["Выберите от 1 до 100 профилей.", "Choose 1–100 profiles."],
+  ["Выберите монитор и рабочий стол.", "Select a monitor and desktop."],
+  ["Проверьте ячейки сетки.", "Check the grid cells."],
+  ["Проверьте повторяющиеся профили и номер стола.", "Check for duplicate profiles and verify the desktop number."],
+  ["Уберите отсутствующие или архивные профили из сетки.", "Remove missing or archived profiles from the grid."],
+  ["Сетка изменилась. Откройте её заново.", "Grid changed. Reopen it."],
+  ["Для управления окнами запустите SwarmIt на Windows 10 или 11.", "Run SwarmIt on Windows 10 or 11 to manage windows."],
+  ["Окно недоступно. Проверьте стол и запустите профиль из этой панели.", "Window unavailable. Check the desktop and start the profile from this panel."],
+  ["Неизвестная команда сетки.", "Unknown grid command."],
+  ["Выберите разные доступные мониторы или столы. Для второго стола откройте там окно через Win+Tab.", "Select different available monitors or desktops. For a second desktop, open a window there via Win+Tab."],
+  ["Ячейки слишком малы. Уменьшите число окон или выберите второй экран.", "Cells too small. Use fewer windows or choose a second screen."],
+  ["Приёмник недоступен. Закройте второй менеджер.", "Receiver unavailable. Close the second manager."],
+  ["Приём отключён в менеджере.", "Reception disabled in the manager."],
+  ["Повреждена папка расширения.", "Extension folder damaged."],
+  ["Автозагрузка не поддерживает запятую в пути.", "Automatic loading cannot use paths containing commas."],
+  ["Нет недавнего сигнала от расширения.", "No recent signal from the extension."],
+  ["Проверьте разрешения расширения в браузере.", "Check extension permissions in the browser."],
+  ["Текущий стол", "Current desktop"],
+  ["Распакуйте папку Windows целиком.", "Extract the entire Windows folder."],
+  ["После сборки отсутствует Windows\\SwarmDesk.exe.", "Windows\\SwarmDesk.exe is missing after the build."],
+  ["Доска и группы WebView2 доступны на Windows x64.", "The WebView2 board and groups require Windows x64."],
+  ["Проверьте папку групп.", "Check the groups folder."],
+  ["Сначала создайте хотя бы один профиль.", "Create at least one profile first."],
+  ["Распакуйте архив SwarmIt целиком. Не хватает Windows\\SwarmDesk.exe.", "Extract the entire SwarmIt archive. Windows\\SwarmDesk.exe is missing."],
+  ["Не удалось собрать SwarmDesk. Закройте группы, проверьте .NET Framework 4.8 и права на запись. Для диагностики запустите Windows\\Build.cmd.", "Could not build SwarmDesk. Close both groups, check .NET Framework 4.8 and write access, then run Windows\\Build.cmd for diagnostics."],
+// @full-only
+  ["Данные актуальны", "Up to date"],
+  ["Обновление", "Refreshing"],
+  ["Последние известные данные", "Last known data"],
+  ["Требуется авторизация", "Sign in required"],
+  ["Источник недоступен", "Source unavailable"],
+  ["Элемент не найден", "Element not found"],
+  ["Расширение не подключено", "Extension disconnected"],
+  ["Ошибка чтения", "Could not read data"],
+  ["Смена аккаунта", "Account changed"],
+  ["Введено вручную", "Entered manually"],
+  ["Неделя", "Week"],
+  ["5 ч", "5 h"],
+// @end-full
+]);
+const managerMessage = text => managerTextEnglish ? managerMessageLabels.get(text) || text : text;
+
+// @full-only
+function quotaLabel(text) {
+  if (!managerTextEnglish || !text) return text;
+  return managerMessage(text).replace(/^(\d+) ч$/, '$1 h');
+}
+
+// @end-full
 async function request(action, fields = {}) {
   let result;
   try {
@@ -102,7 +258,7 @@ async function request(action, fields = {}) {
   }
   if (result.status === 403) throw Error(managerText('Panel session expired. Restart the manager.', 'Сеанс панели завершён. Запустите менеджер снова.'));
   const obj = await result.json();
-  if (!result.ok) throw Error(obj.error || managerText('Manager error.', 'Ошибка менеджера.'));
+  if (!result.ok) throw Error(managerMessage(obj.error) || managerText('Manager error.', 'Ошибка менеджера.'));
   return obj;
 }
 
@@ -1081,7 +1237,7 @@ function allowance(p, big = false) {
   // @full-only
   item.textContent = '';
   const old = q?.status === 'cached';
-  for (const [f, title] of [['five', q?.short?.label || (big ? managerText('Short', 'Кратк.') : managerText('h', 'ч'))], ['week', big ? managerText('Week', 'Неделя') : managerText('wk', 'нед')]]) {
+  for (const [f, title] of [['five', quotaLabel(q?.short?.label) || (big ? managerText('Short', 'Кратк.') : managerText('h', 'ч'))], ['week', big ? managerText('Week', 'Неделя') : managerText('wk', 'нед')]]) {
     const n = data[f], line = make('span', 'meter');
     const bar = make('progress', n == null ? 'unknown' : n <= 10 ? 'low' : n <= 25 ? 'mid' : 'normal');
     bar.setAttribute('aria-label', title+' · '+p.name);
@@ -1100,15 +1256,15 @@ function allowance(p, big = false) {
   if (big && q) {
     const source = {webview:managerText('Board', 'Доска'),extension:managerText('Extension', 'Расширение'),manual:managerText('Manual entry', 'Ручной ввод')}[q.source];
     item.append(make('small','',[source, q.updatedAt && momentOf(q.updatedAt),
-      q.error!==note && q.error].filter(Boolean).join(' · ')));
+      q.error!==note && managerMessage(q.error)].filter(Boolean).join(' · ')));
     for (const w of [q.short,q.week]) if (w?.resetAt)
-      item.append(make('small','',w.label+managerText(' · Resets ', ' · восстановление ')+new Date(w.resetAt*1000).toLocaleString('ru')));
+      item.append(make('small','',quotaLabel(w.label)+managerText(' · Resets ', ' · восстановление ')+new Date(w.resetAt*1000).toLocaleString('ru')));
   }
-  item.append(make('small', old ? 'stale' : '', note));
+  item.append(make('small', old ? 'stale' : '', managerMessage(note)));
   if (!big && !p.archived) {
-    item.title = (managerTextEnglish ? `ChatGPT limits · ${p.name} · ${note}` : `Лимиты ChatGPT · ${p.name} · ${note}`);
+    item.title = (managerTextEnglish ? `ChatGPT limits · ${p.name} · ${managerMessage(note)}` : `Лимиты ChatGPT · ${p.name} · ${note}`);
     for (const w of [q?.short,q?.week]) if (w?.resetAt*1000>Date.now())
-      item.title += '\n'+w.label+managerText(' · Resets ', ' · восстановление ')+new Date(w.resetAt*1000).toLocaleString('ru');
+      item.title += '\n'+quotaLabel(w.label)+managerText(' · Resets ', ' · восстановление ')+new Date(w.resetAt*1000).toLocaleString('ru');
   }
   // @end-full
   if (!big && !p.archived) item.onclick = () => openUsage(p);
@@ -1130,14 +1286,14 @@ function renderUsage() {
   const health=p.extension || {};
   const flag = value => value == null ? managerText('unconfirmed', 'нет подтверждения') : value ? managerText('yes', 'да') : managerText('no', 'нет');
   const errors={receiver:managerText('no reply from the manager', 'нет ответа менеджера'),permission:managerText('insufficient permissions', 'недостаточно разрешений'),content:managerText('page script unavailable', 'скрипт страницы недоступен')};
-  el('addonHealth').textContent = health.problem || (health.connected ? managerText('SWARM IT connected', 'SWARM IT на связи') : managerText('Open the profile to check the connection.', 'Откройте профиль для проверки связи.'));
+  el('addonHealth').textContent = managerMessage(health.problem) || (health.connected ? managerText('SWARM IT connected', 'SWARM IT на связи') : managerText('Open the profile to check the connection.', 'Откройте профиль для проверки связи.'));
   el('diagnostics').replaceChildren(...[
     managerText('Files ready · ', 'Файлы готовы · ')+flag(health.prepared),
     managerText('Installed · ', 'Установлено · ')+flag(health.installed)+managerText(' / loaded · ', ' / загружено · ')+flag(health.loaded)+managerText(' / enabled · ', ' / включено · ')+flag(health.enabled),
     managerText('Permissions · ', 'Разрешения · ')+flag(health.permissions),
     managerText('Page script · ', 'Скрипт страницы · ')+flag(health.content)+managerText(' / background worker · ', ' / фоновый обработчик · ')+flag(health.worker || null),
     managerText('Last message · ', 'Последнее сообщение · ')+(health.lastMessage ? momentOf(health.lastMessage) : managerText('no', 'нет')),
-    managerText('Last error · ', 'Последняя ошибка · ')+(errors[health.error] || health.problem || managerText('no', 'нет'))
+    managerText('Last error · ', 'Последняя ошибка · ')+(errors[health.error] || managerMessage(health.problem) || managerText('no', 'нет'))
   ].map(t=>make('p','hint',t)));
   // @full-only
   const codex = p.usage?.source==='page'||p.usage?.source==='webview';

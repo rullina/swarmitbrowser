@@ -3,6 +3,52 @@ const relayTextEnglish = globalThis.document?.documentElement?.lang === 'en';
 const relayText = (english, original) => relayTextEnglish ? english : original;
 // Keep the original error in the round JSON. Translate it only on screen.
 const relayErrors = new Map([
+  ["Проверьте формат swarmit-handoff/1.", "Check the swarmit-handoff/1 format."],
+  ["В JSON повторяется поле.", "Duplicate JSON field."],
+  ["Максимальный размер записи — 64 КиБ.", "Maximum record size is 64 KiB."],
+  ["Нужен один файл JSON в UTF-8.", "Provide one UTF-8 JSON file."],
+  ["Проверьте стадию и номер поколения.", "Check stage and generation number."],
+  ["Нужны уникальные идентификаторы задач.", "Task IDs must be unique."],
+  ["Укажите полный SHA кода и ссылку на PR или Issue для каждой задачи.", "Supply the full code SHA and an issue or PR link for each task."],
+  ["Файл или ветка изменились. Сверьте GitHub перед новой записью.", "File or branch changed. Check GitHub before writing again."],
+  ["Слишком большой ответ GitHub.", "GitHub response too large."],
+  ["Нет подтверждения GitHub. Сверьте файл в ветке перед повтором.", "No confirmation from GitHub. Check the file on the branch before retrying."],
+  ["GitHub вернул другое содержимое файла.", "GitHub returned different file contents."],
+  ["Проверьте токен GitHub.", "Check the GitHub token."],
+  ["Укажите OWNER/REPO, JSON и токен с правом записи Contents.", "Supply OWNER/REPO, JSON and a token with Contents write access."],
+  ["Проверьте имя рабочей ветки.", "Check the working branch name."],
+  ["Нужна ссылка на GitHub с полным SHA файла передачи.", "Use a GitHub link with the full commit SHA for the handoff file."],
+  ["Стадия в JSON не совпадает с выбранной.", "JSON stage differs from the selected stage."],
+  ["Сверьте предыдущую запись в GitHub.", "Check the previous GitHub record."],
+  ["Запись в GitHub изменилась. Ничего не записано. Сверьте её заново.", "GitHub record changed. Nothing written. Check again."],
+  ["Сверьте последний коммит в GitHub.", "Check the latest commit on GitHub."],
+  ["другой провайдер", "Other provider"],
+  ["Codex CLI не найден. Доступен режим «Только SWARM IT».", "Codex CLI missing. SWARM IT only mode is available."],
+  ["Обновите Codex CLI для разбора Sol или выберите «Только SWARM IT».", "Update Codex CLI for Sol parsing or select SWARM IT only."],
+  ["Codex найден. Войдите через системный браузер или выберите «Только SWARM IT».", "Codex found. Sign in through the system browser or select SWARM IT only."],
+  ["Не удалось проверить Codex App Server. Можно продолжить без Sol.", "Could not verify Codex App Server. You can continue without Sol."],
+  ["Codex CLI не найден.", "Codex CLI missing."],
+  ["Вход в Codex уже начат.", "Codex sign-in already started."],
+  ["Вход не подтверждён. Проверьте Codex и системный браузер.", "Sign-in unconfirmed. Check Codex and the system browser."],
+  ["Установите Codex CLI и выполните codex login.", "Install Codex CLI and run codex login."],
+  ["Codex CLI не найден. Можно указать адресата вручную.", "Codex CLI missing. You can specify the recipient manually."],
+  ["Дождитесь текущего разбора Sol.", "Wait for Sol to finish parsing."],
+  ["Пакет Sol слишком большой. Сократите задание.", "Sol packet too large. Shorten the assignment."],
+  ["Codex не вернул ответ. Проверьте codex login и доступность модели.", "Codex returned no answer. Check codex login and model availability."],
+  ["Codex вернул пустой ответ.", "Codex returned an empty reply."],
+  ["Проверьте фрагменты страниц.", "Check page excerpts."],
+  ["За один раз можно запустить не более 64 задач с учётом страниц.", "Run at most 64 tasks at once, counting every page."],
+  ["Очистите завершённые задачи. В списке может быть до 128 задач.", "Clear completed tasks. The list holds up to 128."],
+  ["Задача уже запущена или завершена.", "Task already started or finished."],
+  ["Не удалось запустить поток задачи. Повторите попытку.", "Could not start the task thread. Try again."],
+  ["Не удалось запустить Codex CLI.", "Could not start Codex CLI."],
+  ["Нет связи с менеджером SWARM IT.", "SWARM IT manager disconnected."],
+  ["Действие отменено.", "Action canceled."],
+  ["Диалог изменился. Проверьте адрес и повторите действие.", "Conversation changed. Check the address and retry."],
+  ["Проверьте чат. Автоматического повтора не будет.", "Check the chat. No automatic retry."],
+  ["Проверьте задачи и число агентов.", "Check tasks and agent count."],
+  ["Дождитесь завершения операций Codex. Ожидающие задачи можно отменить в очереди.", "Wait for Codex operations to finish. Cancel pending tasks in the queue if needed."],
+  ["Сначала включите режим Codex на доске.", "Enable Codex mode on the board first."],
   ['Остановлено', 'Stopped'],
   ['Нет ответа от панели.', 'No reply from the panel.'],
   ['Маршрут изменился.', 'Route changed.'],
@@ -327,7 +373,7 @@ function setupRelay({$,main,pages,roster,send,layout}) {
       relayText('Checking sign-in and the Codex catalog without running a model…', 'Проверяем вход и каталог Codex без запуска модели…'));
     const info=JSON.parse((await rpc(token,null,op)).text);
     canLogin=info.canLogin;
-    status(info.message);
+    status(displayError(info.message));
   }
   action(check,token=>diagnose(token,'check'));
   action(login,token=>diagnose(token,'login'));

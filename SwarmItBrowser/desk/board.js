@@ -1,6 +1,56 @@
 "use strict";
 const boardTextEnglish = globalThis.document?.documentElement?.lang === 'en';
 const boardText = (english, original) => boardTextEnglish ? english : original;
+// Only known host messages get translated. Never rewrite user text or stored records.
+const boardMessageLabels = new Map([
+  ["Нет связи с менеджером SWARM IT.", "SWARM IT manager disconnected."],
+  ["Не удалось выполнить команду доски.", "Board command failed."],
+  ["Введите адрес с HTTPS или HTTP.", "Enter an HTTPS or HTTP address."],
+  ["Не удалось переключить режим. Проверьте связь с менеджером.", "Mode switch failed. Check the manager connection."],
+  ["Не удалось обновить профили. Проверьте связь с менеджером.", "Could not refresh profiles. Check the manager connection."],
+  ["Не удалось открыть окно.", "Could not open window."],
+  ["Имя профиля сохранено.", "Profile name saved."],
+  ["Не удалось сохранить имя профиля.", "Could not save profile name."],
+  ["У профиля указан недоступный домашний адрес.", "Profile home address unavailable."],
+  ["Проверьте прокси профиля.", "Check the profile proxy."],
+  ["Профиль не открылся. Проверьте WebView2 и папку профиля.", "Profile failed to open. Check WebView2 and the profile folder."],
+  ["Не удалось добавить файл в загрузки.", "Could not add file to downloads."],
+  ["Файл перемещён, изменён или удалён.", "File moved, modified or deleted."],
+  ["Файл скопирован. Вставьте его с помощью Ctrl+V.", "File copied. Paste with Ctrl+V."],
+  ["Не удалось передать файл. Попробуйте ещё раз.", "File transfer failed. Try again."],
+  ["Страница не загрузилась. Проверьте адрес и прокси.", "Page failed to load. Check the address and proxy."],
+  ["Ошибка WebView2. Обновите страницу.", "WebView2 error. Refresh the page."],
+  ["Не удалось открыть новое окно.", "Could not open a new window."],
+  ["Сейф недоступен. Проверьте связь с менеджером.", "Vault unavailable. Check the manager connection."],
+  ["Не удалось скопировать данные.", "Could not copy data."],
+  ["Страница изменилась. Откройте вход заново.", "Page changed. Reopen sign-in."],
+  ["Не удалось сохранить данные входа.", "Could not save sign-in details."],
+// @full-only
+  ["Данные актуальны", "Up to date"],
+  ["Обновление", "Refreshing"],
+  ["Последние известные данные", "Last known data"],
+  ["Требуется авторизация", "Sign in required"],
+  ["Источник недоступен", "Source unavailable"],
+  ["Элемент не найден", "Element not found"],
+  ["Расширение не подключено", "Extension disconnected"],
+  ["Ошибка чтения", "Could not read data"],
+  ["Смена аккаунта", "Account changed"],
+  ["Введено вручную", "Entered manually"],
+  ["Неделя", "Week"],
+  ["5 ч", "5 h"],
+  ["Очередь недоступна.", "Queue unavailable."],
+  ["Не удалось прочитать страницы. Повторите выбор.", "Could not read pages. Select them again."],
+// @end-full
+]);
+const boardMessage = text => boardTextEnglish ? boardMessageLabels.get(text) || text : text;
+
+// @full-only
+function quotaLabel(text) {
+  if (!boardTextEnglish || !text) return text;
+  return boardMessage(text).replace(/^(\d+) ч$/, '$1 h');
+}
+
+// @end-full
 const $ = selector => document.querySelector(selector);
 const bridge = window.chrome.webview;
 const send = data => bridge.postMessage(data);
@@ -405,7 +455,7 @@ function showAgentDetails(id,anchor) {
     for (const [key,title] of quotaWindows) {
       const window = quotaWindow(p,key);
       if (!window) continue;
-      readings.append(node('dt',window.label || title),node('dd',window.remaining+'%'));
+      readings.append(node('dt',quotaLabel(window.label) || title),node('dd',window.remaining+'%'));
       const time = quotaTime(window.resetAt);
       if (time==='—') {
         needsResetHint = true;
@@ -419,7 +469,7 @@ function showAgentDetails(id,anchor) {
     }
     if (readings.childElementCount) agentDetails.append(readings);
     if (needsResetHint) agentDetails.append(node('p',boardText('Hover over the limit in the ChatGPT Usage menu', 'Наведите на лимит в меню “Использование” ChatGPT')));
-    const stamp = node('p',state==='missing' ? (p.limits?.message || boardText('No quota data', 'Данные о лимитах отсутствуют')) :
+    const stamp = node('p',state==='missing' ? (boardMessage(p.limits?.message) || boardText('No quota data', 'Данные о лимитах отсутствуют')) :
       (state==='stale' ? boardText('Stale data · ', 'Данные устарели · ') : boardText('Updated · ', 'Обновлено · '))+quotaTime(p.limits?.updatedAt));
     stamp.className = 'quota-stamp';
     agentDetails.append(stamp);
@@ -1001,7 +1051,7 @@ function updateCard(id) {
   title.textContent = p.name;
   title.setAttribute('aria-label',p.name+boardText(' · Rename profile', ' · Переименовать профиль'));
   updatePanelState(card,p);
-  find('.view').textContent = page.error || (page.loading?boardText('Opening profile…', 'Открываем профиль…'):'');
+  find('.view').textContent = boardMessage(page.error) || (page.loading?boardText('Opening profile…', 'Открываем профиль…'):'');
   if (document.activeElement!==address) address.value=page.url||'';
   address.title = page.url || boardText('Address', 'Адрес');
   button('back').disabled = !page.back;
@@ -1057,7 +1107,7 @@ function updateCard(id) {
   verification.hidden = credentials.hidden || !help;
   button('add').replaceChildren(icon('plus'),accounts.length?'':boardText('Username and password', 'Логин и пароль'));
   let hint = '';
-  if (page.error) hint = page.error;
+  if (page.error) hint = boardMessage(page.error);
   else if (page.loading) hint = boardText('Loading…', 'Загрузка…');
   else if (!page.secure) hint = boardText('Vault requires HTTPS', 'Сейф доступен на HTTPS');
   find('.hint').textContent = hint;
@@ -1541,7 +1591,7 @@ bridge.addEventListener('message',({data})=>{
     fitToolbar();
     return;
   }
-  if (data.type==='notice') return notice(data.text);
+  if (data.type==='notice') return notice(boardMessage(data.text));
   if (data.type==='floating' && roster.has(data.id)) {
     // Apply the move immediately, even if a manager poll is still in flight.
     roster.get(data.id).running = data.running;
@@ -1631,7 +1681,7 @@ function receivePages(data) {
   const {selection,timeout} = reading;
   clearTimeout(timeout);
   reading = null;
-  if (data.error) return notice(data.error);
+  if (data.error) return notice(boardMessage(data.error));
   if (data.sources?.length!==selection.length || selection.some(({id,epoch})=>
       !cards.get(id)?.isConnected || pages.get(id)?.epoch!==epoch))
     return notice(boardText('Page changed. Select it again.', 'Страница изменилась. Повторите выбор.'));
@@ -1740,7 +1790,7 @@ function showJobs(data) {
   $('#enqueue').disabled = false;
   $('#tasks').readOnly = false;
   for (const field of $('#sources').querySelectorAll('textarea')) field.readOnly = false;
-  $('#feedback').textContent = data.text || '';
+  $('#feedback').textContent = boardMessage(data.text) || '';
   if (data.type==='jobsError') {
     if (queue.open && operation!=='jobs') poll = setTimeout(()=>jobsRequest('jobs'),2000);
     return;

@@ -11,7 +11,7 @@ Use **YYYY-MM-DD** for an unambiguous subscription date. Local month examples be
 - [Manager](#manager-navigation) · [Profile](#profile-editor) · [Vault](#vault) · [Proxies](#proxy-editor) · [Import](#import) · [Settings](#settings-and-help)
 - [Board](#board-toolbar) · [Downloads](#downloads) · [Chat bridge](#chat-bridge) · [Hotkeys](#hotkeys-and-sound) · [Codex](#codex-tasks)
 - [Groups](#chat-groups) · [Extension](#extension-popup) · [Side panel](#extension-side-panel) · [New tab](#extension-new-tab)
-- [Manager actions](#manager-screens) · [Window grids](#grid-editor) · [Board controls](#board-status-and-controls) · [Group actions](#group-controls-and-atlas) · [Windows host](#windows-host)
+- [Manager actions](#manager-screens) · [Mascots](#mascots-and-profile-files) · [Window grids](#grid-editor) · [Board controls](#board-status-and-controls) · [Group actions](#group-controls-and-atlas) · [Windows host](#windows-host)
 - [Bridge routing](#chat-bridge-routing) · [Chat safeguards](#chat-page-safeguards) · [Copy buttons](#template-editor) · [Sign-in](#website-sign-in)
 - [Runtime messages](#runtime-messages) · [Recovery](#backup-and-recovery) · [Vault errors](#vault-and-authenticator) · [Handoff](#github-handoff) · [Codex and Sol](#codex-and-sol)
 
@@ -628,6 +628,33 @@ Braces mark values supplied by the application. Verify the branch and commit on 
 | 1497 | Previous store saved at the displayed path. |
 | 1498 | SWARM IT · Data restored |
 | 1513 | Could not open the manager. Check the browser installation and local folder permissions. |
+
+### Mascots and profile files
+
+[Source · identity.py](https://github.com/rullina/swarmitbrowser/blob/fccf815552287346d92e4fddb72b548a04d68ea5/SwarmItBrowser/identity.py#L15-L185)
+
+| Line | English |
+|---:|---|
+| 15 | Axolotl |
+| 16 | Bunny |
+| 17 | Capybara |
+| 18 | Frog |
+| 19 | Duckling |
+| 20 | Penguin |
+| 21 | Kitty |
+| 22 | Fox cub |
+| 23 | Panda |
+| 24 | Raccoon |
+| 25 | Shiba |
+| 26 | Little owl |
+| 27 | Teddy bear |
+| 28 | Octopus |
+| 29 | Hamster |
+| 30 | Alpaca |
+| 142 | Check the profile folder. |
+| 148 | Could not read {path.name}. |
+| 150 | Invalid format for {path.name}. |
+| 185 | Profile folder in use. |
 
 ### Storage paths
 

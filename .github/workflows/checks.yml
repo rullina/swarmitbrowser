@@ -101,7 +101,7 @@ jobs:
           python QA/launcher_smoke.py
       - uses: actions/upload-artifact@v6
         id: windows_archive
-        # При ручном запуске публикация входит в результат.
+        # Manual runs require a successful archive upload.
         continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
         with:
           name: SwarmIt-Windows-x64

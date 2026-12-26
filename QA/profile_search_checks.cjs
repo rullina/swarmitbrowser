@@ -3,7 +3,7 @@ module.exports = async function(page,assert,profiles,send,last) {
   const match = page.locator('#profiles .match');
   if (await search.isVisible()) await page.click('#sidebar');
   const active = await page.locator('article.active').getAttribute('data-id');
-  // Russian layout emits the letter Л on the physical K key.
+  // On a Russian keyboard, the physical K key types Cyrillic El.
   await page.dispatchEvent('body','keydown',{code:'KeyK',key:'л',ctrlKey:true,bubbles:true});
   assert.ok(await search.evaluate(node=>node===document.activeElement));
   await page.keyboard.insertText('т');
@@ -17,7 +17,7 @@ module.exports = async function(page,assert,profiles,send,last) {
   await search.press('Enter');
   assert.equal(await page.locator('article.active').getAttribute('data-id'),'5');
   await page.keyboard.press('Control+k');
-  await search.fill('НЕСУЩЕСТВУЮЩИЙ');
+  await search.fill('NONEXISTENT');
   assert.ok(await page.locator('#boardSidebar .no-match').isVisible());
   await search.press('Enter');
   assert.equal(await page.locator('article.active').getAttribute('data-id'),'5');

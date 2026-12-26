@@ -215,8 +215,8 @@ class RelayPlanning(unittest.TestCase):
             schema = Path(opts["cwd"], args[args.index("--output-schema")+1])
             data = json.loads(schema.read_text(encoding="utf-8"))
             self.assertEqual(data["properties"]["tasks"]["items"]["properties"]["to"]["enum"], ["one"])
-            self.assertNotIn("Задание", " ".join(args))
-            self.assertIn("Задание", opts["input"].decode())
+            self.assertNotIn("Task ✓", " ".join(args))
+            self.assertIn("Task ✓", opts["input"].decode())
             Path(opts["cwd"], "answer.txt").write_text("test plan", encoding="utf-8")
             prompt = opts["input"].decode()
             self.assertIn("Do not use tools or perform tasks", prompt)
@@ -227,6 +227,6 @@ class RelayPlanning(unittest.TestCase):
         with patch("shutil.which", return_value="codex"), patch("subprocess.run", side_effect=fake) as run:
             for invalid in [{}, {str(i): str(i) for i in range(6)}, {"one": None}]:
                 with self.assertRaises(ValueError):
-                    suggest_routes("Задание", invalid)
-            self.assertEqual(suggest_routes("Задание", {"one": "Рабочий"}), "test plan")
+                    suggest_routes("Task ✓", invalid)
+            self.assertEqual(suggest_routes("Task ✓", {"one": "Worker"}), "test plan")
             self.assertEqual(run.call_count, 1)

@@ -49,7 +49,7 @@ async function checkOwnerView(browser) {
       match, node, waiting, seenAt: at === null ? null : new Date(at).toISOString()
     });
     const profiles = Array.from({length: 8}, (_, i) => ({
-      id: String(i), name: 'Чат ' + i, character: 'Персонаж ' + i, role: 'Проверка сборки',
+      id: String(i), name: 'Chat ' + i, character: 'Character ' + i, role: 'Build check',
       photo: 'logo.svg', group: i === 6 ? 1 : 0, place: i === 6 ? 1 : i === 7 ? 0 : i + 1,
       open: [0,2,5,6].includes(i), started: true, service: i === 5 ? 'Claude' : 'ChatGPT',
       state: ['generating','done','done','limit','idle','open','idle','idle'][i],
@@ -127,7 +127,7 @@ async function checkOwnerView(browser) {
     assert.equal(await picker.locator('button').count(),2);
     assert.match(await picker.locator('[data-owner-profile="6"]').textContent(),/Группа 2 · место 1/);
     assert.match(await picker.locator('[data-owner-profile="7"]').textContent(),/без места/);
-    assert.match(await target.textContent(),/Персонаж 2.*hz-m2.*место 3/);
+    assert.match(await target.textContent(),/Character 2.*hz-m2.*место 3/);
     await status(5,hint('one','issue-510',true));
     const reassigned=picker.locator('button[data-owner-profile="5"]');
     await reassigned.focus();
@@ -168,9 +168,9 @@ async function checkOwnerView(browser) {
     await who();
     assert.match(await page.locator('#node-match').textContent(),/несколько карточек/);
     const states = await count('state');
-    await node.fill('неизвестный узел!');
+    await node.fill('unknown node!');
     await status(2,hint('one','hz-m2',true,await now()));
-    assert.equal(await node.inputValue(),'неизвестный узел!');
+    assert.equal(await node.inputValue(),'unknown node!');
     await page.getByRole('button',{name:'Сохранить',exact:true}).click();
     assert.equal(await count('state'),states);
     assert.equal(await node.getAttribute('aria-invalid'),'true');

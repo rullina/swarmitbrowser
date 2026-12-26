@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from app_paths import persistent_store
+import polka
 from polka import Profiles
 import recovery
 
@@ -30,6 +31,30 @@ class OfflineRecoveryTests(unittest.TestCase):
                 stub = patch.object(recovery.vault, name, function)
                 stub.start()
                 self.addCleanup(stub.stop)
+
+    def test_english_restore_confirmation_and_cancel(self):
+        snapshot = self.root.parent / "Backups" / "copy {1}"
+        snapshot.mkdir(parents=True)
+        (snapshot / "integrity.dpapi").touch()
+        with patch("app_paths._ENGLISH", True), patch("polka.packaged_store", return_value=self.root), \
+                patch("sys.argv", ["SwarmIt", "--restore"]), patch("recovery.restore") as restore, \
+                patch("ctypes.windll", create=True) as windows:
+            box = windows.user32.MessageBoxW
+            box.return_value = 7
+            polka.startup()
+            box.assert_called_once_with(None, "Restore backup copy {1}?\nCurrent data will be saved separately.",
+                                        "SWARM IT", 0x124)
+            restore.assert_not_called()
+            box.return_value = 6
+            restore.return_value = self.portable
+            polka.startup()
+            restore.assert_called_once_with(self.root, snapshot)
+            box.assert_called_with(None, "Previous store saved in " + str(self.portable),
+                                   "SWARM IT · Data restored", 0x40)
+
+    def test_english_recovery_error(self):
+        with patch("app_paths._ENGLISH", True), self.assertRaisesRegex(OSError, "missing profiles.sqlite3"):
+            recovery.check_database(self.app)
 
     def test_new_location_and_rollback(self):
         snapshot = recovery.backup(self.root)

@@ -7,9 +7,9 @@ import unittest
 class WindowsIntegration(unittest.TestCase):
     def test_native_dpapi(self):
         import vault
-        blob = vault.encrypt_secret("локальная проверка")
+        blob = vault.encrypt_secret("Local check ✓")
         self.assertTrue(blob.startswith(b"D1:"))
-        self.assertEqual(vault.decrypt_secret(blob), "локальная проверка")
+        self.assertEqual(vault.decrypt_secret(blob), "Local check ✓")
 
     def test_inventory(self):
         import win_windows

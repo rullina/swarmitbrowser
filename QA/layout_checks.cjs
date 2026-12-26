@@ -19,7 +19,7 @@ async function compare(page, width, height) {
   await mode('six');
   await setCount(6);
   const full = await sample();
-  await first.locator('textarea').fill('Черновик 123456');
+  await first.locator('textarea').fill('Draft 123456');
   await setCount(5);
   const tall = await sample();
   assert.equal(tall.width, full.width);
@@ -33,7 +33,7 @@ async function compare(page, width, height) {
   assert.equal(wide.height, tall.height);
   assert(wide.width > tall.width && wide.width <= wide.height);
   assert(wide.scroll <= tall.scroll);
-  assert.equal(await first.locator('textarea').inputValue(), 'Черновик 123456');
+  assert.equal(await first.locator('textarea').inputValue(), 'Draft 123456');
   const peer = page.locator('[data-slot="3"]');
   const before = await peer.boundingBox();
   await mode('six');
@@ -50,7 +50,7 @@ async function compare(page, width, height) {
   await first.locator('[title="Развернуть"]').click();
   assert((await sample()).width > wide.width);
   await page.keyboard.press('Escape');
-  assert.equal(await first.locator('textarea').inputValue(), 'Черновик 123456');
+  assert.equal(await first.locator('textarea').inputValue(), 'Draft 123456');
   assert(await page.evaluate(() => ['#stage','#compare'].every(id => {
     const node=document.querySelector(id);
     return node.scrollWidth <= node.clientWidth + 1;
@@ -83,11 +83,11 @@ async function checkOwnerLayout(browser) {
       }
       if (ratio===1.5) {
         const draft = page.locator('[data-slot="3"] textarea');
-        await draft.fill('Черновик для проверки ');
+        await draft.fill('Test draft ');
         await draft.press('End');
         await draft.press('2');
         await draft.press('a');
-        assert.equal(await draft.inputValue(),'Черновик для проверки 2a');
+        assert.equal(await draft.inputValue(),'Test draft 2a');
         assert.equal(await expanded(),3);
         await page.locator('#atlas').click();
         await page.locator('.atlas .row button').click();
@@ -97,7 +97,7 @@ async function checkOwnerLayout(browser) {
         await page.locator('.owner-options button').first().click();
         assert.equal(await expanded(),4);
         assert.equal(await page.locator('article.active').getAttribute('data-slot'),'2');
-        assert.equal(await draft.inputValue(),'Черновик для проверки 2a');
+        assert.equal(await draft.inputValue(),'Test draft 2a');
         await page.keyboard.press('a');
         assert.equal(await page.locator('.demo-question').textContent(),question);
         await page.keyboard.press('Escape');

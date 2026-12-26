@@ -19,7 +19,7 @@ URL = f"https://github.com/{REPO}/blob/{SAVED}/.swarmit/handoff.json"
 TASK = dict(id="one", owner="team", status="review", pr=f"https://github.com/{REPO}/pull/11",
             sha=HEAD, checks=["offline"], next="accept")
 RECORD = dict(schema="swarmit-handoff/1", stage="final", role="orchestrator", generation=2,
-              goal="Цель", constraints=[], decisions=[], tasks=[TASK], pendingReview=[],
+              goal="Goal ✓", constraints=[], decisions=[], tasks=[TASK], pendingReview=[],
               lastEvent="saved", next="review")
 
 

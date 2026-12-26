@@ -23,7 +23,7 @@ const html=fs.readFileSync('ui/index.html','utf8');
 for(const id of html.matchAll(/\bid="([^"]+)"/g)) nodes[id[1]]=new MockNode();
 nodes.sort.parentElement=new MockNode();
 let list=[],serial=0;
-const proxies=[{id:11,label:'Тест',revision:1,address:'socks5://192.0.2.7:1080',status:'ok',ip:'192.0.2.4',checked:Date.now()/1000,uses:0,ms:160}];
+const proxies=[{id:11,label:'Test',revision:1,address:'socks5://192.0.2.7:1080',status:'ok',ip:'192.0.2.4',checked:Date.now()/1000,uses:0,ms:160}];
 const act=async (url,o)=>{
  const payload=JSON.parse(o.body);
  let resp={};
@@ -71,7 +71,7 @@ const testScript=String.raw`
  assert.equal(nodes.profileAccountTemplateId.value,'');
  assert.equal(nodes.character,undefined);
  assert.equal(nodes.profileTags.value,'');
- nodes.name.value='Уют';nodes.engine.value='Chrome';nodes.endpoint.value='socks5://192.0.2.7:1080';nodes.collection.value='Дом';
+ nodes.name.value='Cozy';nodes.engine.value='Chrome';nodes.endpoint.value='socks5://192.0.2.7:1080';nodes.collection.value='Home';
  nodes.endpoint.oninput();assert.equal(nodes.scheme.value,'socks5');
  await nodes.form.onsubmit({preventDefault(){}});
  assert.equal(nodes.total.textContent,1);assert.equal(nodes.rows.children.length,1);
@@ -91,10 +91,10 @@ const testScript=String.raw`
  assert(nodes.openBrowser.disabled);
  await nodes.openBrowser.onclick();
  assert.equal(launches.length,1);
- launches.shift()({status:400,ok:false,json:async()=>({error:'Проверьте WebView2'})});
+ launches.shift()({status:400,ok:false,json:async()=>({error:'Check WebView2'})});
  await opening;
  assert(!nodes.boardError.hidden && !nodes.openBrowser.disabled);
- assert.equal(nodes.boardErrorText.textContent,'Проверьте WebView2');
+ assert.equal(nodes.boardErrorText.textContent,'Check WebView2');
  assert.equal(nodes.boardLabel.textContent,'Открыть доску');
  const retry=nodes.openBrowser.onclick();
  assert(nodes.boardError.hidden);
@@ -108,7 +108,7 @@ const testScript=String.raw`
  assert.match(letter.textContent,/^[А-ЯЁA-Z]$/);
  const tools=nodes.rows.children[0].byClass('tools').children;
  tools.find(b=>b.title==='Копировать профиль').onclick();
- assert(!nodes.copyInfo.hidden);assert.equal(nodes.name.value,'');assert.equal(nodes.collection.value,'Дом');
+ assert(!nodes.copyInfo.hidden);assert.equal(nodes.name.value,'');assert.equal(nodes.collection.value,'Home');
  nodes.endpoint.value='proxy.example.com:8070';nodes.scheme.value='https';nodes.bookmarks.checked=false;
  await nodes.form.onsubmit({preventDefault(){}});
  assert.equal(nodes.rows.children.length,2);assert.equal(state.profiles[0].proxy,'https://proxy.example.com:8070');
@@ -119,7 +119,7 @@ const testScript=String.raw`
  await action('restore',state.profiles[0]);navigate('all');
  assert.equal(nodes.rows.children.length,2);
  navigate('proxies'); assert.equal(nodes.bookRows.children.length,1);
- nodes.add.onclick();assert(nodes.proxyEditor.open);nodes.proxyLabel.value='Имя';nodes.proxyInput.value='http://second.example:8080';
+ nodes.add.onclick();assert(nodes.proxyEditor.open);nodes.proxyLabel.value='Name';nodes.proxyInput.value='http://second.example:8080';
  nodes.proxyInput.oninput();await nodes.proxyForm.onsubmit({preventDefault(){}});
  assert.equal(nodes.bookRows.children.length,2);
  navigate('all');nodes.add.onclick();assert.equal(nodes.formTitle.textContent,'Новый профиль');
@@ -149,7 +149,7 @@ const testScript=String.raw`
  assert.equal(jumpTarget(' #2ж ',team).id,2);
  assert.equal(jumpTarget('ж',team).id,2);
  assert.equal(jumpTarget('1Г',team).id,1);
- assert.equal(jumpTarget('ни один',team),null);
+ assert.equal(jumpTarget('no match',team),null);
  assert.equal(jumpTarget('',team.slice(0,1)),null);
  const flags=window.PolkaMascots;
  assert.equal(flags.proxyCountryCode('Нидерланды · 3'),'NL');

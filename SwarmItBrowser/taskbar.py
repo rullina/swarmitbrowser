@@ -6,6 +6,7 @@ import os
 import threading
 import time
 import sqlite3
+from app_paths import native_text
 from chat_state import PRIORITY, TTL
 
 if os.name == "nt":
@@ -191,10 +192,10 @@ if os.name == "nt":
 
 
 STATE_COLORS = {
-    "limit": ((217, 56, 56), "Лимит или нужен вход"),
-    "login": ((217, 155, 30), "Нужен вход"),
-    "done": ((24, 160, 88), "Чат готов!"),
-    "generating": ((37, 99, 235), "Чат генерирует"),
+    "limit": ((217, 56, 56), native_text("Limit reached or sign-in required", "Лимит или нужен вход")),
+    "login": ((217, 155, 30), native_text("Sign-in required", "Нужен вход")),
+    "done": ((24, 160, 88), native_text("Chat ready!", "Чат готов!")),
+    "generating": ((37, 99, 235), native_text("Generating a reply", "Чат генерирует")),
 }
 
 

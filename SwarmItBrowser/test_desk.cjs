@@ -81,7 +81,7 @@ assert.ok(take.endsWith('SWARMIT_ACCEPT v1 '+commit));
 assert.throws(()=>relay.take('https://github.com/example/project/blob/main/.swarmit/handoff.json'));
 assert.deepEqual(compact([' ','A',null,'B','C','D','E']),['A','B','C','D']);
 assert.equal(fill(compact([])[0],{character:'Лизок'}),'Your name is Лизок.');
-assert.equal(fill('{имя} · {роль} · {группа} · {узел}',{character:'Лизок',role:'Вёрстка',group:1,node:'r-first'}),'Лизок · Вёрстка · 2 · r-first');
+assert.equal(fill('{имя} · {роль} · {группа} · {узел}',{character:'Лизок',role:'Layout',group:1,node:'r-first'}),'Лизок · Layout · 2 · r-first');
 for(const tagName of ['INPUT','TEXTAREA','SELECT','WEBVIEW','IFRAME'])assert(isWriting({target:{tagName}}));
 assert(isWriting({composedPath:()=>[{}, {isContentEditable:true}]}));
 assert(isWriting({target:{getAttribute:()=> 'textbox'}}));

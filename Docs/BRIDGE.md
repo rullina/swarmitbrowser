@@ -112,7 +112,9 @@ Reviewed `SwarmItBrowser/orchestrator.py` at `b28616f` and the local Codex App S
 
 [Models and reasoning](https://developers.openai.com/codex/models/) · [Codex App Server](https://developers.openai.com/codex/app-server/) · [Subagents](https://developers.openai.com/codex/subagents/)
 
-## «Водонос v1» protocol and implementation
+<a id="водонос-v1-protocol-and-implementation"></a>
+
+## Vodonos v1 protocol and implementation
 
 PR #11 implemented the first board route. The Windows host runs local `desk/relay-page.js` through WebView2. Profiles cannot call one another. Only the board shell may command the host. The host checks visibility, active page and navigation number. The script rechecks the exact URL.
 

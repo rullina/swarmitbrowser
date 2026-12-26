@@ -8,7 +8,7 @@ module.exports = async function checkLanguage(browser, root = path.resolve(__dir
   const full = fs.existsSync(path.join(root, 'desk/prompts.js'));
   const profile = {name:'Test <A>', character:'Ω', note:'Keep <note>', five:0, week:100, sub_date:'2030-01-01'};
   const files = new Map(['popup.html','sidepanel.html','newtab.html','ext.css','language.js',
-    'panel.js','newtab.js','badge.js'].map(file => [file, fs.readFileSync(path.join(ext, file), 'utf8')]));
+    'panel.js','newtab.js','badge.js','site_credentials.js'].map(file => [file, fs.readFileSync(path.join(ext, file), 'utf8')]));
   files.set('identity.js', 'const POLKA_PROFILE = '+JSON.stringify(profile)+';');
   files.set('faces.js', 'const SwarmFaces = {show(){}};');
   if (full) files.set('prompts.js', fs.readFileSync(path.join(root, 'desk/prompts.js'), 'utf8'));
@@ -74,15 +74,37 @@ module.exports = async function checkLanguage(browser, root = path.resolve(__dir
       await syncProfile();
     });
     assert.equal((await text('#connection')).startsWith('Disconnected.'), english);
-    // Capture the badge's closed shadow root in this offline fixture only.
+    // Capture closed shadow roots in this offline fixture only.
     await page.evaluate(() => {
       const attach = Element.prototype.attachShadow;
       Element.prototype.attachShadow = function(options) {
-        return window.badgeRoot = attach.call(this, options);
+        return window.fixtureRoot = attach.call(this, options);
       };
     });
     await page.addScriptTag({url:'https://extension.test/badge.js'});
-    assert.equal(await page.evaluate(() => badgeRoot.querySelector('.x').title === 'Collapse'), english);
+    assert.equal(await page.evaluate(() => fixtureRoot.querySelector('.x').title === 'Collapse'), english);
+    // Render a closed sign-in panel. No site, credentials or clipboard access.
+    await page.evaluate(() => {
+      window.POLKA_LOGIN_ROUTES = {};
+      window.requests = [];
+      chrome.runtime.sendMessage = async ({type}) => {
+        requests.push(type);
+        return {status:'ready', entries:[{id:1, login:'Test account'}]};
+      };
+    });
+    await page.addScriptTag({url:'https://extension.test/site_credentials.js'});
+    const panel = await page.evaluate(() => ({
+      name: fixtureRoot.querySelector('select').getAttribute('aria-label'),
+      account: fixtureRoot.querySelector('option').textContent,
+      closed: fixtureRoot.querySelector('.panel').hidden,
+      toggle: fixtureRoot.querySelector('.toggle').textContent,
+      requests
+    }));
+    assert.equal(panel.name === 'Account', english);
+    assert.equal(panel.toggle === 'Sign in · SWARM IT', english);
+    assert.equal(panel.account, 'Test account');
+    assert.equal(panel.closed, true);
+    assert.deepEqual(panel.requests, ['polka_site_credentials']);
     assert.deepEqual(errors, []);
     await page.close();
   }

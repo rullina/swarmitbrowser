@@ -15,7 +15,7 @@ const fs=require('node:fs');
     p.on('pageerror',err=>errors.push(err.message));
     p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
     await p.addInitScript(()=>{
-      const profiles=Array.from({length:8},(_,i)=>({id:String(i),character:'Персонаж '+i,photo:'logo.svg',name:'А',role:'Роль',group:i===7?1:0,
+      const profiles=Array.from({length:8},(_,i)=>({id:String(i),character:'Character '+i,photo:'logo.svg',name:'A',role:'Role',group:i===7?1:0,
          place:i<6?i+1:0,open:i<6,started:i<6,state:'idle',service:'ChatGPT',node:''}));
       let state={type:'sync',version:0,group:0,profiles,styles:['six','auto'],custom:[]};
       window.log=[];
@@ -78,7 +78,7 @@ const fs=require('node:fs');
   await settled();
   assert.deepEqual((await last('layout')).views,initial.views);
   await p.click('[data-slot="3"] .copybar button');
-  assert.equal((await last('copy')).text,'Your name is Персонаж 2.');
+  assert.equal((await last('copy')).text,'Your name is Character 2.');
   await p.click('#all');await p.getByText('Кнопки копирования',{exact:true}).click();
   assert.equal((await last('cover')).hidden,true);await p.fill('.editcopies textarea','123456');
   await p.click('#body .primary');await settled();
@@ -92,7 +92,7 @@ const fs=require('node:fs');
   assert.equal(tall.width,initial.views[0].width);
   assert.equal((await p.locator('.vacant').boundingBox()).height,32);
   await p.click('.vacant');await p.locator('#body .list button').last().click();await p.waitForSelector('#topic:has-text("Кто я?")');
-  await p.fill('#body input:first-of-type >> nth=0','Сборка');
+  await p.fill('#body input:first-of-type >> nth=0','Build');
   await p.click('#body .primary');await settled();assert.equal((await last('state')).profiles[7].place,4);
   await p.click('#all');await p.locator('#body .list button').first().click();await settled();
   assert.equal((await last('command')).ids.length,6);
@@ -111,7 +111,7 @@ const fs=require('node:fs');
     assert(Math.abs(v.width-prior.width)<1&&Math.abs(v.left-prior.left)<1);
   }
   await p.evaluate(()=>window.send({type:'sync',version:100,group:0,styles:['auto','auto'],
-    profiles:[{id:'0',name:'Тест',photo:'logo.svg',place:1,group:0,open:true,started:true}]}));
+    profiles:[{id:'0',name:'Test',photo:'logo.svg',place:1,group:0,open:true,started:true}]}));
   await settled();
   const single=await p.locator('article').boundingBox();
   assert.equal(single.width,single.height);

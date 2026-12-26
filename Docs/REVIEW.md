@@ -74,7 +74,7 @@ Proposals after sign-in and window verification on the target PC. None shipped i
 
 - [ ] Use a test data directory and backup. Verify Python 3.10+, Chrome, WebView2 and .NET 4.8. Run README.txt commands with all three Windows checks unskipped.
 - [ ] Test a proxy profile in regular and compact windows. Check screen bounds at 100%, 125% and 150%.
-- [ ] Create separate sets of 15 and 16 empty profiles. Check Пашка and Тейта, portraits, unique initials and call sign persistence across restarts.
+- [ ] Create separate sets of 15 and 16 empty profiles. Check Pashok and Tate, portraits, unique initials and call sign persistence across restarts.
 - [ ] Start ten temporary Chromium or CfT profiles concurrently. Test manual Chrome connection in two profiles. Verify contact, independent percentages and persistent disablement.
 - [ ] Copy a closed template with bookmarks to an empty profile. Verify no transferred login or vault. Busy profiles and damaged test JSON must never report false success.
 - [ ] Test refusal with a Chrome dialog, then normal shutdown. Check remaining processes in Task Manager. Preserve neighboring and manually launched windows.

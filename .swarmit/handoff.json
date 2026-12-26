@@ -3,7 +3,7 @@
   "stage": "draft",
   "role": "orchestrator",
   "generation": 2,
-  "goal": "Continue the «Водонос» protocol in SWARM IT Full for Windows. The user selects the orchestrator. The bridge relays tasks and replies across isolated panels and supports GitHub role transfers.",
+  "goal": "Continue the Vodonos protocol in SWARM IT Full for Windows. The user selects the orchestrator. The bridge relays tasks and replies across isolated panels and supports GitHub role transfers.",
   "constraints": [
     "Keep the UI in Russian. Follow AGENTS.md for AI-optimized English communication. Support board workflows without commands and compact Full HD and 2K layouts.",
     "Merge only when instructed. Get approval before sending real test messages or using model quota.",
@@ -23,7 +23,7 @@
   "tasks": [
     {
       "id": "BRIDGE-1",
-      "owner": "Разработка SWARM IT",
+      "owner": "SWARM IT development",
       "status": "done",
       "pr": "https://github.com/rullina/swarmitbrowser/pull/11",
       "sha": "6418a5a2c5b44c3f14f230d78fd7e21fe7ef2fbd",
@@ -34,7 +34,7 @@
     },
     {
       "id": "BRIDGE-2",
-      "owner": "Разработка SWARM IT",
+      "owner": "SWARM IT development",
       "status": "review",
       "pr": "https://github.com/rullina/swarmitbrowser/pull/12",
       "sha": "ab3cd1337a7396ce68700edc774836f155849c24",

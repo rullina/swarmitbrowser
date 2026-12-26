@@ -13,7 +13,7 @@ from app_paths import APP_DIR
 
 class HostBuild(unittest.TestCase):
     def setUp(self):
-        temporary = TemporaryDirectory(prefix='сборка & тест ')
+        temporary = TemporaryDirectory(prefix='build ✓ & test ')
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name) / 'Windows'
         shutil.copytree(APP_DIR / 'Windows', self.folder, ignore=shutil.ignore_patterns('*.exe'))

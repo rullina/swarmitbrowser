@@ -3,11 +3,15 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import shutil
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 from browser_edition import BROWSER, SOURCE
 from desktop_labels import CATALOG, CYRILLIC, Labels, localize
+
+sys.path.insert(0, str(SOURCE))
+from app_paths import english_labels
 
 
 class Markup(HTMLParser):
@@ -48,10 +52,13 @@ class DesktopLabels(unittest.TestCase):
                 if not multi:
                     pages.append("desk/desk.html")
                 manifest = "extension/manifest.json"
+                self.assertFalse(english_labels(dest))
                 for name in pages + [manifest]:
                     (dest / name).parent.mkdir(exist_ok=True)
                     shutil.copyfile(source / name, dest / name)
+                self.assertFalse(english_labels(dest))
                 used = localize(dest, multi)
+                self.assertTrue(english_labels(dest))
                 if not multi:
                     self.assertEqual(used, set(CATALOG))
                 for name in pages:

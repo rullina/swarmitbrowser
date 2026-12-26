@@ -50,11 +50,11 @@ async function run(browser) {
     const chat = await browser.newPage();
     await chat.route('**/*',r=>r.fulfill({contentType:'text/html',body:fixture}));
     await chat.goto('https://chatgpt.com/c/'+p.id);
-    await chat.evaluate(name=>window.answer='Ответ '+name,p.name);
+    await chat.evaluate(name=>window.answer='Reply '+name,p.name);
     chats.set(p.id,chat);
   }
   const packet = JSON.stringify({protocol:'swarmit/1',tasks:[
-    {id:'A',to:'1',text:'Проверить сборку'},{id:'B',to:'2',text:'Проверить поиск'}
+    {id:'A',to:'1',text:'Check the build'},{id:'B',to:'2',text:'Check search'}
   ]});
   const sent = id=>chats.get(id).evaluate(()=>sent);
   const invoke=(id,request)=>chats.get(id).evaluate('('+pageScript+')('+JSON.stringify({url:chats.get(id).url(),...request})+')');
@@ -65,7 +65,7 @@ async function run(browser) {
   const ops=[];
   await board.exposeFunction('transport',async request=>{
     ops.push(request.op);
-    if(request.op==='check')return {state:'check',text:JSON.stringify({message:'Войдите',canLogin:true})};
+    if(request.op==='check')return {state:'check',text:JSON.stringify({message:'Sign in',canLogin:true})};
     if(request.op==='login')return {state:'login',text:JSON.stringify({message:'Codex · Sol Low',canLogin:false})};
     if(request.op.startsWith('handoff_')) {
       if(offline)return {error:'Не синхронизировано.'};
@@ -128,7 +128,7 @@ async function run(browser) {
   assert.ok(await board.isHidden('#relaySend'));
   assert.equal(plans,0);
   await board.selectOption('#relayPolicy','hybrid');
-  await board.fill('#relayText','Распределить работу');
+  await board.fill('#relayText','Assign the work');
   await board.click('#relayPlan');
   await board.waitForSelector('#relaySend');
   assert.equal(plans,1);
@@ -156,13 +156,13 @@ async function run(browser) {
   await board.click('#relaySend');
   await board.waitForSelector('#relayReset');
   const report = JSON.parse(await board.inputValue('#relayText'));
-  assert.deepEqual(report.results.map(r=>[r.id,r.answer]),[['A','Ответ Папич'],['B','Ответ Тайлер']]);
+  assert.deepEqual(report.results.map(r=>[r.id,r.answer]),[['A','Reply '+profiles[1].name],['B','Reply '+profiles[2].name]]);
   assert.equal((await sent('1')).length,1);
-  assert.doesNotMatch((await sent('1'))[0],/Проверить поиск/);
+  assert.doesNotMatch((await sent('1'))[0],/Check search/);
   assert.ok((await sent('2'))[0].startsWith('You are '+profiles[2].name+'. Sender: '+profiles[0].name+' (orchestrator). Task B.'));
   await board.waitForFunction(()=>document.querySelector('#relayStatus').innerText.includes('Черновик'));
   assert.deepEqual(await sent('0'),[]);
-  assert.match(await chats.get('0').innerText('#prompt-textarea'),/Ответ Тайлер/);
+  assert.ok((await chats.get('0').innerText('#prompt-textarea')).includes('Reply '+profiles[2].name));
   await board.click('#relayReset');
   await chats.get('0').fill('#prompt-textarea','');
   // An inline attachment can arrive after draft without changing the text.
@@ -191,7 +191,7 @@ async function run(browser) {
   await board.click('#relaySend');
   for(const id of ['1','2']) await chats.get(id).waitForFunction(()=>sent.length===2);
   const journal=await board.evaluate(()=>localStorage.getItem('swarmit.round.v1'));
-  assert.doesNotMatch(journal,/Проверить|Ответ|Тайлер|chatgpt/);
+  assert.doesNotMatch(journal,/Check|Reply|Тайлер|chatgpt/);
   assert.equal(JSON.parse(journal).jobs.length,2);
   await openBoard();
   assert.ok(await board.isHidden('#relaySend'));
@@ -291,7 +291,7 @@ async function run(browser) {
   await board.click('#relayReset');
   await board.fill('#relayLink',address);
   await board.click('#relayGithub');
-  await second.evaluate(sha=>window.answer='Задача сверена.\nSWARMIT_ACCEPT v1 '+sha,sha);
+  await second.evaluate(sha=>window.answer='Task verified.\nSWARMIT_ACCEPT v1 '+sha,sha);
   await board.click('#relaySend');
   await second.waitForFunction(()=>sent.length===4);
   await openBoard();

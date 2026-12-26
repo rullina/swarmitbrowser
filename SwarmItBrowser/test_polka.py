@@ -42,14 +42,14 @@ class SimulatedProcesses:
 
 class ProfileTests(unittest.TestCase):
     def setUp(self):
-        temp = TemporaryDirectory(prefix="тест в папке ")
+        temp = TemporaryDirectory(prefix="test folder ✓ ")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.browsers = {"Chrome": "Chrome Test", "Edge": "Edge Test"}
         self.sim = SimulatedProcesses()
         self.manager = Profiles(self.root, self.browsers, self.sim, self.sim.running.__contains__)
-        self.valid = dict(name="Книги", proxy="http://proxy.example.org:3128", collection="Дом",
-                          engine="Chrome", home="https://example.org/", note="Проект")
+        self.valid = dict(name="Books", proxy="http://proxy.example.org:3128", collection="Home",
+                          engine="Chrome", home="https://example.org/", note="Project")
 
     def make(self, **kw):
         obj = dict(self.valid, **kw)
@@ -61,10 +61,10 @@ class ProfileTests(unittest.TestCase):
 
     def test_persistence_and_edit(self):
         p = self.make()
-        self.manager.perform(dict(p, action="update", proxy="socks5://[::1]:8080", name="Покупки"))
+        self.manager.perform(dict(p, action="update", proxy="socks5://[::1]:8080", name="Shopping"))
         alt = Profiles(self.root, self.browsers)
         row = alt.listing()["profiles"][0]
-        self.assertEqual(row["name"], "Покупки")
+        self.assertEqual(row["name"], "Shopping")
         self.assertEqual(row["proxy"], "socks5://[::1]:8080")
         with self.assertRaises(Problem):
             self.manager.perform(dict(p, action="update"))
@@ -84,7 +84,7 @@ class ProfileTests(unittest.TestCase):
         for name in ("Default/Network/Cookies", "Default/Login Data", "Default/History",
                      "Default/Preferences", "Local State", "Default/Bookmarks"):
             (src / name).write_bytes(b"dummy data")
-        res = self.manager.perform(dict(p, action="copy", name="Другая", bookmarks=True, proxy="https://p.example:443"))
+        res = self.manager.perform(dict(p, action="copy", name="Other", bookmarks=True, proxy="https://p.example:443"))
         self.assertTrue(res["copied"])
         target = self.manager.folder(res["id"])
         self.assertNotEqual(src, target)
@@ -94,7 +94,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((src / files[0]).read_bytes(), b"dummy data")
         new = self.get(res["id"])
         self.assertEqual(new["proxy"], "https://p.example:443")
-        self.assertEqual(new["collection"], "Дом")
+        self.assertEqual(new["collection"], "Home")
         self.assertEqual(self.get(p["id"])["proxy"], p["proxy"])
 
     def test_copy_optional_bookmarks_and_missing(self):
@@ -111,7 +111,7 @@ class ProfileTests(unittest.TestCase):
     def test_same_name_and_archive_restore(self):
         p = self.make()
         with self.assertRaises(Problem):
-            self.make(name="  книги ")
+            self.make(name="  books ")
         self.manager.perform(dict(p, action="archive"))
         archived = self.get(p["id"])
         self.assertTrue(archived["archived"])
@@ -123,13 +123,13 @@ class ProfileTests(unittest.TestCase):
 
     def test_multiple_launches_and_close(self):
         for i in range(8):
-            p = self.make(name=f"Проект {i}", proxy=f"socks5://proxy.example:{1080+i}")
+            p = self.make(name=f"Project {i}", proxy=f"socks5://proxy.example:{1080+i}")
             self.manager.perform(dict(p, action="launch"))
             run = self.get(p["id"])
             self.assertTrue(run["running"])
             for operation in ("copy","update","archive","launch","check"):
                 with self.assertRaises(Problem):
-                    self.manager.perform(dict(run, action=operation, name="Имя"))
+                    self.manager.perform(dict(run, action=operation, name="Name"))
         self.assertEqual(len(self.sim.calls), 8)
         self.assertEqual(len({argv[1] for argv in self.sim.calls}), 8)
         for i, argv in enumerate(self.sim.calls):
@@ -149,7 +149,7 @@ class ProfileTests(unittest.TestCase):
         p = self.make()
         with patch("polka.copy_bookmarks", side_effect=OSError("test")):
             with self.assertRaises(OSError):
-                self.manager.perform(dict(p, action="copy", bookmarks=True, name="На проверку"))
+                self.manager.perform(dict(p, action="copy", bookmarks=True, name="For review"))
         self.assertEqual(len(self.manager.listing()["profiles"]), 1)
         self.assertEqual(len(list(self.manager.folders.iterdir())), 1)
 
@@ -230,7 +230,7 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(browsers["Chromium"],str(bundled))
 
     def test_parallel_launch_deduplication(self):
-        rows=[self.make(name=f"Окно {i}") for i in range(10)]
+        rows=[self.make(name=f"Window {i}") for i in range(10)]
         def launch(row):
             try:
                 self.manager.perform(dict(row,action="launch"))
@@ -324,7 +324,7 @@ class ProfileTests(unittest.TestCase):
     def test_group_export_keeps_only_display_identity_and_proxy(self):
         import rooms
         first=self.make()
-        archived=self.make(name='Архив')
+        archived=self.make(name='Archive')
         self.manager.perform(dict(action='archive',id=archived['id'],revision=archived['revision']))
         rows=rooms.snapshot(self.manager,proxy_address)
         self.assertEqual(len(rows),1)
@@ -386,14 +386,14 @@ class ProfileTests(unittest.TestCase):
 
     def test_layout_save_revision_roles(self):
         p=self.make()
-        cell=dict(uid=p["id"],role="Оркестратор",desk=0)
-        plan=dict(name="Релиз",preset="six",cells=[cell],targets=[dict(display="primary",desktop="current")])
+        cell=dict(uid=p["id"],role="Orchestrator",desk=0)
+        plan=dict(name="Release",preset="six",cells=[cell],targets=[dict(display="primary",desktop="current")])
         do=self.manager.perform
         saved=do(dict(action="layout_save",plan=plan))["plans"][0]
         self.assertEqual(saved["cells"],[cell])
         self.assertEqual(self.get(p["id"])["name"],p["name"])
         self.assertEqual(Profiles(self.root,self.browsers).layouts.plans(),[saved])
-        cmd=dict(action="layout_save",plan=dict(plan,name="Релиз 2"),id=saved["id"],revision=1)
+        cmd=dict(action="layout_save",plan=dict(plan,name="Release 2"),id=saved["id"],revision=1)
         self.assertEqual(do(cmd)["plans"][0]["revision"],2)
         with self.assertRaises(Problem):
             do(cmd)
@@ -419,8 +419,8 @@ class ProfileTests(unittest.TestCase):
                 restored.append(state)
                 return True
         self.manager.layouts.native=type("Mock",(),{"Windows":FakeWindows})
-        plan=dict(name="Два",preset="auto",
-                  cells=[dict(uid=p["id"],role="роль",desk=i//3) for i,p in enumerate(rows)],
+        plan=dict(name="Two",preset="auto",
+                  cells=[dict(uid=p["id"],role="role",desk=i//3) for i,p in enumerate(rows)],
                   targets=[dict(display="left",desktop="A"),dict(display="right",desktop="B")])
         with patch("workspaces.owns_process",return_value=True):
             result=self.manager.perform(dict(action="layout_apply",plan=plan))

@@ -26,7 +26,7 @@ async function check(browser) {
   }));
   const [left, right] = pages;
   const profiles = Array.from({length: 12}, (_, i) => ({
-    id: String(i), name: 'Чат ' + i, character: 'Чат ' + i, role: 'Редактор',
+    id: String(i), name: 'Chat ' + i, character: 'Chat ' + i, role: 'Editor',
     photo: 'logo.svg', group: i < 6 ? 0 : 1, place: i === 1 ? 0 : i % 6 + 1,
     open: i !== 1, started: i !== 1, service: 'ChatGPT', node: '', state: 'idle'
   }));
@@ -56,7 +56,7 @@ async function check(browser) {
   // A first-time dialog was opened for empty seat 2. The other group fills it.
   await left.click('.vacant');
   await left.locator('#body .list button').first().click();
-  await left.locator('#body input').first().fill('Сборка 123456');
+  await left.locator('#body input').first().fill('Build 123456');
   await dragToGroup(right, 6);
   await commit(right);
   assert.equal(await card(left, 6).getAttribute('data-slot'), '2');
@@ -65,12 +65,12 @@ async function check(browser) {
   await left.click('#body .primary');
   await noChange(left);
   assert.equal(await card(left, 6).getAttribute('data-slot'), '2');
-  assert.equal(await left.locator('#body input').first().inputValue(), 'Сборка 123456');
+  assert.equal(await left.locator('#body input').first().inputValue(), 'Build 123456');
   const places = left.getByLabel(/Место изменилось/);
   await places.selectOption('2');
   // The seat changes again before confirmation. Require a new, explicit choice.
   await right.click('.vacant');
-  await right.locator('#body .list button').filter({hasText: 'Чат 6'}).click();
+  await right.locator('#body .list button').filter({hasText: 'Chat 6'}).click();
   await commit(right);
   await left.click('#body .primary');
   await noChange(left);
@@ -78,7 +78,7 @@ async function check(browser) {
   await places.selectOption('2');
   await left.click('#body .primary');
   await commit(left);
-  assert.equal(profiles[1].role, 'Сборка 123456');
+  assert.equal(profiles[1].role, 'Build 123456');
   assert.equal(profiles[1].place, 2);
 
   // In the full group choose a replacement, then change who occupies that seat.
@@ -106,7 +106,7 @@ async function check(browser) {
   await right.click('.vacant');
   await move(left, 3);
   await commit(left);
-  await right.locator('#body .list button').filter({hasText: /^Чат 1Из/}).click();
+  await right.locator('#body .list button').filter({hasText: /^Chat 1Из/}).click();
   await noChange(right);
   assert.equal(await card(right, 3).getAttribute('data-slot'), '2');
 

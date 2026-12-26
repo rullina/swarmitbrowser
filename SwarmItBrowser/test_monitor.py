@@ -90,6 +90,12 @@ class ProfileSessions(TestCase):
         watcher.return_value.stop.assert_called_once()
         watcher.return_value.join.assert_called_once()
 
+    def test_english_overlay_matches_the_native_window_title(self):
+        process = Mock(pid=773)
+        with patch("app_paths._ENGLISH", True), patch("taskbar.TaskbarWatcher") as watcher:
+            self.store._wait_for_board(process)
+        watcher.assert_called_once_with(self.store, title="SWARM IT  ·  Board", pid=773, flash=False)
+
     def test_board_requires_fresh_evidence_after_close_and_restart(self):
         reading = dict(action="web_limits", profile_id=self.uid,
                        sample=dict(status="current", week=dict(remaining=35, durationSeconds=604800)))

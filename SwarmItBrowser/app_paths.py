@@ -8,12 +8,30 @@ from tempfile import TemporaryDirectory
 APP_DIR = (Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)).resolve().parent
 
 
+def english_labels(folder):
+    """Use the manager language set by --english-labels in both Windows editions."""
+    try:
+        with (folder / "ui" / "index.html").open("rb") as page:
+            return b'<html lang="en">' in page.read(256)
+    except OSError:
+        # Startup must still report missing files in the default language.
+        return False
+
+
+_ENGLISH = english_labels(APP_DIR)
+
+
+def native_text(english, original):
+    """Select native Windows text only. Keep HTTP and WebView2 messages stable."""
+    return english if _ENGLISH else original
+
+
 def packaged_store() -> Path | None:
     if os.name != "nt" or not getattr(sys, "frozen", False):
         return None
     local = os.environ.get("LOCALAPPDATA", "")
     if not Path(local).is_absolute():
-        raise OSError("Не удалось определить LOCALAPPDATA.")
+        raise OSError(native_text("Could not determine LOCALAPPDATA.", "Не удалось определить LOCALAPPDATA."))
     edition = "SwarmItMulti" if Path(sys.executable).stem.lower()=="swarmitmulti" else "SwarmItBrowser"
     return Path(local) / edition / "profiles"
 
@@ -27,7 +45,9 @@ def persistent_store(app_dir, root):
         reject_link(root)
         return root
     if any(root.parent.glob("before-restore-*")):
-        raise OSError("Хранилище отсутствует после восстановления. Проверьте папку before-restore и Restore.cmd.")
+        raise OSError(native_text(
+            "The profile store is missing after restore. Check the before-restore folder and Restore.cmd.",
+            "Хранилище отсутствует после восстановления. Проверьте папку before-restore и Restore.cmd."))
     old = app_dir / "profiles"
     if not old.exists():
         old = legacy_profile_store()
@@ -35,7 +55,9 @@ def persistent_store(app_dir, root):
         root.mkdir(mode=0o700)
         return root
     if root.resolve().is_relative_to(old.resolve()):
-        raise OSError("Выберите папку приложения вне хранилища данных.")
+        raise OSError(native_text(
+            "Choose an application folder outside the data store.",
+            "Выберите папку приложения вне хранилища данных."))
     reject_link(old)
     check_database(old)
     with TemporaryDirectory(prefix=".migrating-", dir=root.parent) as staging:
@@ -63,7 +85,9 @@ def profile_store(app_dir: Path) -> Path:
         root.mkdir(mode=0o700, exist_ok=True)
         return root
     if root.resolve().is_relative_to(legacy.resolve()):
-        raise OSError("Распакуйте программу в отдельную папку вне старого хранилища профилей.")
+        raise OSError(native_text(
+            "Extract the app to a separate folder outside the old profile store.",
+            "Распакуйте программу в отдельную папку вне старого хранилища профилей."))
 
     # Publish the completed copy in one rename so a failed copy can be retried.
     with TemporaryDirectory(prefix=".profiles-migration-", dir=app_dir) as staging:

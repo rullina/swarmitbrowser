@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ctypes
-from app_paths import APP_DIR, profile_store, persistent_store, packaged_store
+from app_paths import APP_DIR, profile_store, persistent_store, packaged_store, native_text
 import recovery
 from browser_runtime import AUTO_ENGINES, portable_cft, process_exists, start_process, stop_profile_process
 from chat_state import ChatState
@@ -945,7 +945,9 @@ class Profiles:
 
     def _wait_for_board(self, process):
         # The board has its own Windows AppUserModelID and can outlive the manager window.
-        watcher = taskbar.TaskbarWatcher(self, title="SWARM IT  ·  Доска", pid=process.pid, flash=False)
+        watcher = taskbar.TaskbarWatcher(self, title=native_text(
+            "SWARM IT  ·  Board",
+            "SWARM IT  ·  Доска"), pid=process.pid, flash=False)
         watcher.start()
         try:
             process.wait()
@@ -1414,13 +1416,19 @@ class Panel(ThreadingHTTPServer):
 def main():
     browsers = installed()
     if not browsers:
-        raise Problem("Установите Chrome, Edge или Chromium в стандартную папку и запустите SwarmIt Browser заново.")
+        raise Problem(native_text(
+            "Install Chrome, Edge or Chromium in its default folder and restart SwarmIt Browser.",
+            "Установите Chrome, Edge или Chromium в стандартную папку и запустите SwarmIt Browser заново."))
     for name in ("manifest.json", *usage.EXT_ASSETS):
         if not (usage.TEMPLATE / name).is_file():
-            raise Problem("Распакуйте архив целиком. Не хватает папки extension.")
+            raise Problem(native_text(
+                "Extract the entire archive. The extension folder is missing.",
+                "Распакуйте архив целиком. Не хватает папки extension."))
     for filename, _ in ASSETS.values():
         if not (UI / filename).is_file():
-            raise Problem("Распакуйте архив целиком. Не хватает файлов интерфейса в папке ui.")
+            raise Problem(native_text(
+                "Extract the entire archive. Interface files are missing from the ui folder.",
+                "Распакуйте архив целиком. Не хватает файлов интерфейса в папке ui."))
     root = data_root()
     if packaged_store() is not None:
         recovery.before_upgrade(root)
@@ -1483,19 +1491,29 @@ def startup():
     with recovery.exclusive(root.parent):
         if sys.argv[1:] == ["--backup"]:
             destination = recovery.backup(root)
-            ctypes.windll.user32.MessageBoxW(None, str(destination), "SWARM IT · Копия создана", 0x40)
+            ctypes.windll.user32.MessageBoxW(None, str(destination), native_text(
+                "SWARM IT · Backup created",
+                "SWARM IT · Копия создана"), 0x40)
         elif sys.argv[1:2] == ["--restore"]:
             snapshots = sorted(p for p in (root.parent/"Backups").glob("*") if (p/"integrity.dpapi").is_file())
             if not snapshots:
-                raise Problem("Нет локальных резервных копий.")
+                raise Problem(native_text("No local backups found.", "Нет локальных резервных копий."))
             selected = Path(sys.argv[2]).resolve() if len(sys.argv)>2 else snapshots[-1]
             if selected not in snapshots:
-                raise Problem("Укажите папку копии внутри Backups.")
-            prompt = "Восстановить копию " + selected.name + "?\nТекущие данные сохранятся отдельно."
+                raise Problem(native_text(
+                    "Select a backup folder inside Backups.",
+                    "Укажите папку копии внутри Backups."))
+            prompt = native_text(
+                "Restore backup {name}?\nCurrent data will be saved separately.",
+                "Восстановить копию {name}?\nТекущие данные сохранятся отдельно.").format(name=selected.name)
             if ctypes.windll.user32.MessageBoxW(None, prompt, "SWARM IT", 0x124)==6:
                 previous = recovery.restore(root, selected)
-                note = "Предыдущее хранилище сохранено в " + str(previous) if previous.exists() else str(root)
-                ctypes.windll.user32.MessageBoxW(None, note, "SWARM IT · Данные восстановлены", 0x40)
+                note = native_text(
+                    "Previous store saved in ",
+                    "Предыдущее хранилище сохранено в ") + str(previous) if previous.exists() else str(root)
+                ctypes.windll.user32.MessageBoxW(None, note, native_text(
+                    "SWARM IT · Data restored",
+                    "SWARM IT · Данные восстановлены"), 0x40)
         else:
             main()
 
@@ -1510,5 +1528,7 @@ if __name__ == "__main__":
         show_error(str(exc))
         sys.exit(1)
     except (OSError, sqlite3.Error) as exc:
-        show_error("Не удалось открыть менеджер. Проверьте установку браузера и права на локальную папку.\n" + str(exc))
+        show_error(native_text(
+            "Could not open the manager. Check the browser installation and local folder permissions.\n",
+            "Не удалось открыть менеджер. Проверьте установку браузера и права на локальную папку.\n") + str(exc))
         sys.exit(1)

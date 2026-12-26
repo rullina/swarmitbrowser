@@ -94,7 +94,7 @@ async function run(browser) {
   assert.equal((await last('external')).id,'13');
   await page.locator('#boardKeys').focus();
   await page.waitForFunction(()=>!window.requests.findLast(m=>m.type==='layout').dock);
-  const files=['Макет главной.png','Смета.xlsx','Соглашение.pdf','Исходники.zip','Старый.txt'].map((name,i)=>({
+  const files=['Home page mockup ✓.png','Estimate.xlsx','Agreement.pdf','Sources.zip','Old.txt'].map((name,i)=>({
     id:'file-'+i,name,profile:profiles[i].name,size:[2464200,46920,341000,12879004,56][i]
   }));
   await page.click('#downloadButton');
@@ -143,7 +143,7 @@ async function run(browser) {
   assert.ok(await page.isHidden('#downloads'));
   await page.click('#downloadButton');
   await page.setViewportSize({width:780,height:520});
-  const longName='Очень длинное имя '.repeat(24)+'.pdf';
+  const longName='Very long filename '.repeat(24)+'.pdf';
   await send({type:'downloads',files:[{...files[0],name:longName,profile:'А'.repeat(140)}]});
   assert.equal(await page.locator('.fileName').textContent(),longName);
   assert.ok(await page.locator('#downloads').evaluate(el=>el.scrollWidth===el.clientWidth &&
@@ -223,16 +223,16 @@ async function run(browser) {
     for(const action of ['jobs','summary','agentMode','relay']) assert.equal(await last(action),undefined);
     await enable();
     await page.click('#bridgeToggle');
-    await page.fill('#relayText','Черновик');
+    await page.fill('#relayText','Draft');
     await page.click('#agentMode');
-    await send({type:'agentMode',enabled:true,error:'Занято'});
+    await send({type:'agentMode',enabled:true,error:'Busy'});
     assert.ok(await page.isVisible('#relayPanel'));
     await page.click('#agentMode');
     await send({type:'agentMode',enabled:false});
     assert.ok(await page.isHidden('#relayPanel'));
     await enable();
     await page.click('#bridgeToggle');
-    assert.equal(await page.inputValue('#relayText'),'Черновик');
+    assert.equal(await page.inputValue('#relayText'),'Draft');
     await page.click('#bridgeToggle');
     await page.evaluate(()=>document.querySelector('output').hidden=true);
   }
@@ -499,10 +499,10 @@ async function run(browser) {
     await page.click('#prepare');
     const batch = await last('summary');
     assert.equal(batch.selection.length,6);
-    const excerpts = batch.selection.map(({id})=>({label:profiles[id].name,text:'Страница '+id}));
+    const excerpts = batch.selection.map(({id})=>({label:profiles[id].name,text:'Page '+id}));
     await send({type:'summary',request:batch.request,sources:excerpts});
     const fullQueue = Array.from({length:128},(_,i)=>({
-      id:'job-'+i,task:'Задание '+i,label:profiles[i%6].name,state:'done',result:'Ответ '+i
+      id:'job-'+i,task:'Task '+i,label:profiles[i%6].name,state:'done',result:'Reply '+i
     }));
     await send({type:'jobs',jobs:fullQueue});
     assert.equal(await page.locator('#jobs details').count(),128);

@@ -398,12 +398,12 @@
   }
   function mapDemo(){
     const box=el('section','atlas');
-    const go=el('a','','Открыть оригинал');go.href=atlasUrl;go.target='_blank';go.rel='noopener noreferrer';
-    const actions=btn('От вас',()=>{demoActions=!demoActions;demoTask='';render();});
+    const go=el('a','','Open original');go.href=atlasUrl;go.target='_blank';go.rel='noopener noreferrer';
+    const actions=btn('Needs your input',()=>{demoActions=!demoActions;demoTask='';render();});
     actions.setAttribute('aria-pressed',String(demoActions));
-    box.append(row(el('h2','','Квартал 01 · Атлас'),el('div','spacer'),actions,go));
+    box.append(row(el('h2','','Kvartal 01 · Atlas'),el('div','spacer'),actions,go));
     const grid=el('div','map');
-    const tasks=['Первый запуск общего проекта','Сборка демо','Прототип комнаты','Импорт моделей','Поведение NPC','Проверка сцен','Локализация','Сверка с планом'];
+    const tasks=['First shared project launch','Demo build','Room prototype','Model import','NPC behavior','Scene check','Localization','Plan review'];
     members().forEach((p,i)=>{
       const item=atlasInfo(p);
       if(demoActions&&item.kind!=='waiting')return;
@@ -417,22 +417,22 @@
     if(selected?.group===g&&(!demoActions||item.kind==='waiting')){
       box.append(el('p','demo-question',(item.node?item.node+' · ':'')+(selected.hint||selected.question)));
     }
-    if(!grid.childElementCount)grid.append(el('p','','В этой группе нет вопросов к вам.'));
+    if(!grid.childElementCount)grid.append(el('p','','This group has no questions for you.'));
     box.append(grid);return box;
   }
   function sample(p){
     const pane=el('div','pane');
     const thread=el('div','thread');
     if(settings.has(p.id)){
-      thread.append(el('h2','','Настройки ChatGPT'),el('p','','Учётная запись · Персонализация · Уведомления'),el('p','mockStatus','Демонстрация. Настройки не изменены.'),btn('Вернуться в чат',()=>{settings.delete(p.id);render();},'back',true));
+      thread.append(el('h2','','ChatGPT settings'),el('p','','Account · Personalization · Notifications'),el('p','mockStatus','Demo. Settings unchanged.'),btn('Back to chat',()=>{settings.delete(p.id);render();},'back',true));
     }else{
       const speak=el('div','speaker');speak.append(el('i'),p.service);
       thread.append(el('div','question',p.question),speak,el('p','',p.answer),el('p','mockStatus',p.hint||''));
       const compose=el('div','compose'),text=el('textarea');
-      text.rows=1;text.placeholder='Черновик…';text.id=p.id+'-draft';text.value=draft[p.id]||'';text.spellcheck=false;text.setAttribute('aria-label','Черновик · '+titleOf(p));
+      text.rows=1;text.placeholder='Draft…';text.id=p.id+'-draft';text.value=draft[p.id]||'';text.spellcheck=false;text.setAttribute('aria-label','Draft · '+titleOf(p));
       const size=()=>text.rows=Math.min(5,Math.max(1,Math.ceil(text.value.length/47)));
       text.oninput=()=>{draft[p.id]=text.value;size();};size();
-      compose.append(text,el('span','draft','Демо'));
+      compose.append(text,el('span','draft','Demo'));
       pane.append(thread,compose);return pane;
     }
     pane.append(thread);return pane;
@@ -494,7 +494,7 @@
       target.hidden=false;target.textContent='Перетащить в группу '+(2-g);
       bindGroupDrop(target,1-g);
     }
-    $('principle').textContent=mode==='chrome'?'Отдельные окна · входы и расширения Chrome сохраняются':'Общая рамка · отдельный вход один раз на профиль';
+    $('principle').textContent=mode==='chrome'?'Separate windows · Keep Chrome sign-ins and extensions':'Shared frame · Sign in once per profile';
     document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
     document.querySelectorAll('[data-group]').forEach((b,i)=>{
       b.textContent='Группа '+(i+1);b.setAttribute('aria-pressed',String(g===i));
@@ -565,19 +565,19 @@
     });
   }
   function compare(){
-    show('Две группы на мониторе 2560 × 1440',true);
+    show('Two groups on a 2560 × 1440 display',true);
     body.innerHTML=`
-    <p>Одинаковые чаты и черновики в двух режимах. Раскрытие на месте доступно в приложении в режиме А. Переключите вариант наверху, сверните панель, перенесите её стрелками и откройте Атлас.</p>
+    <p>Both modes use the same chats and drafts. In the app, mode A lets you expand a chat in place. Switch modes at the top, collapse a panel, move it with the arrows and open Atlas.</p>
     <div class="twocol">
-     <div><h2>А · Одна рамка на группу</h2><p>Два окна WebView2, по одному на рабочий стол. Внутри — до шести видимых панелей.</p>
-     <h3>Удобно</h3><ul><li>Одно сворачивание прячет всю группу. Свёрнутый чат остаётся тонкой строкой на своём месте. Сосед по вертикали получает свободную высоту.</li><li>Можно работать в соседних панелях, перетаскивать их и раскрывать Атлас поверх сетки.</li><li>Полезная площадь больше, общая строка инструментов.</li></ul>
-     <h3>Цена</h3><ul><li>В каждый профиль нужно войти один раз. Перенос между группами сохраняет действующую сессию. Google и другие провайдеры иногда блокируют встроенный вход.</li><li>Расширения и профиль Chrome не переезжают. Нужен Microsoft Edge WebView2 Runtime.</li><li>Шесть тяжёлых страниц расходуют память и в одном окне.</li></ul></div>
-     <div><h2>Б · Отдельные окна Chrome</h2><p>Менеджер расставляет окна на двух столах. Внизу прототип показывает их на панели задач.</p>
-     <h3>Удобно</h3><ul><li>Уже открытые аккаунты, закладки и расширения остаются в Chrome.</li><li>Можно вернуть обычное окно с вкладками и панелью расширений через настройки.</li><li>Каждое окно можно вынести на отдельный монитор.</li></ul>
-     <h3>Цена</h3><ul><li>Windows видит каждое окно. Alt+Tab и ручное сворачивание остаются.</li><li>Компактный режим скрывает строку адреса и вкладки. Остаётся системный заголовок, а для кнопок расширений может потребоваться обычное окно.</li><li>Windows иногда требует вручную перенести окно через Win+Tab.</li></ul></div>
-    </div><p class="callout"><b>Мой выбор для твоего сценария — А с запасным Chrome.</b> Сначала проверить вход на одном аккаунте, набор текста, загрузку файлов и возврат из Атласа. Если авторизация не проходит, эту работу оставить в обычном Chrome.</p>
-    <p class="fine">Это локальная модель интерфейса. Ответы вымышленные. Режим Б иллюстрирует отдельные окна, сам HTML не управляет Windows. Шаблоны и черновики живут до перезагрузки.</p>`;
-    body.append(row(primary('Попробовать А',()=>{mode='desk';close();render();}),btn('Попробовать Б',()=>{mode='chrome';close();render();})));
+     <div><h2>A · One frame per group</h2><p>Two WebView2 windows, one per desktop, with up to six visible panels each.</p>
+     <h3>Benefits</h3><ul><li>Minimize once to hide the whole group. A collapsed chat keeps a slim header in its slot. The panel above or below gains the extra height.</li><li>Work in adjacent panels, drag them and open Atlas over the grid.</li><li>A shared toolbar leaves more room for chats.</li></ul>
+     <h3>Trade-offs</h3><ul><li>Sign in once per profile. Moving between groups keeps the session. Google and other providers sometimes block embedded sign-in.</li><li>Chrome profiles and extensions stay in Chrome. Microsoft Edge WebView2 Runtime is required.</li><li>Six heavy pages still use memory in one window.</li></ul></div>
+     <div><h2>B · Separate Chrome windows</h2><p>The manager arranges windows on two desktops. The prototype shows them on the taskbar below.</p>
+     <h3>Benefits</h3><ul><li>Keep existing Chrome sessions, bookmarks and extensions.</li><li>Restore normal windows with tabs and the extension toolbar in settings.</li><li>Move each window to a separate monitor.</li></ul>
+     <h3>Trade-offs</h3><ul><li>Windows treats each window separately. You still switch with Alt+Tab and minimize manually.</li><li>Compact mode hides the address bar and tabs. The system title remains. Extension buttons may require a normal window.</li><li>Windows sometimes requires moving a window manually with Win+Tab.</li></ul></div>
+    </div><p class="callout"><b>I’d choose A here and keep Chrome as a backup.</b> First test sign-in on one account, typing, uploads and returning from Atlas. If sign-in fails, keep that work in standard Chrome.</p>
+    <p class="fine">This local prototype uses fictional replies. Mode B illustrates separate windows. The HTML cannot control Windows. Templates and drafts last until reload.</p>`;
+    body.append(row(primary('Try A',()=>{mode='desk';close();render();}),btn('Try B',()=>{mode='chrome';close();render();})));
   }
   $('atlas').onclick=switchAtlas;$('ownerChat').onclick=toggleOwnerPicker;$('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});

@@ -62,7 +62,8 @@ def main():
     name = "SwarmItMulti" if browser_only else "SwarmItBrowser"
     native = source / "Windows"
     subprocess.run(
-        [str(Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"), "/d", "/c", r".\Build.cmd"],
+        [str(Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"), "/d", "/c", r".\Build.cmd",
+         *(["--english-labels"] if args.english_labels else [])],
         cwd=native, check=True,
     )
     dist = OUTPUT / "dist"

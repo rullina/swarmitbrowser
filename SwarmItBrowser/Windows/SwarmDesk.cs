@@ -16,6 +16,29 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 namespace SwarmIt {
+// Translate native captions only. Keep host events and saved values in their original form.
+static class Captions {
+    public static string Pick(string english,string original) {
+#if ENGLISH_LABELS
+        return english;
+#else
+        return original;
+#endif
+    }
+    public static string Extension(string name) {
+#if ENGLISH_LABELS
+        if(name=="Расширения недоступны · проверьте WebView2 Runtime")return "Extensions unavailable · Check WebView2 Runtime";
+#if !BROWSER_ONLY
+        if(name=="SWARM IT · Лимиты (встроено)")return "SWARM IT · Limits (built in)";
+#endif
+        const string prefix="Не загружено · ";
+        if(name!=null&&name.StartsWith(prefix,StringComparison.Ordinal))return "Not loaded · "+name.Substring(prefix.Length);
+        if(name=="Расширения недоступны")return "Extensions unavailable";
+#endif
+        return name;
+    }
+}
+
 public class Entry {
     public string id, name, character, proxy, portrait, label, color, color_bg;
 }
@@ -161,7 +184,7 @@ class Room:Form {
     public Panel Temporary;
     public Room(int index) {
         Index=index;
-        Text="SwarmIt  ·  Группа "+(index+1);
+        Text=Captions.Pick("SwarmIt  ·  Group ", "SwarmIt  ·  Группа ")+(index+1);
         BackColor=Color.FromArgb(244,245,246);
         MinimumSize=new Size(930,640);
         Controls.Add(Shell);
@@ -213,7 +236,7 @@ class Room:Form {
         if(args.Uri!="about:blank"&&(!Uri.TryCreate(args.Uri,UriKind.Absolute,out uri)||uri.Scheme!="https"))return;
         using(var def=args.GetDeferral()){
             try {
-                var bar=new Button{Dock=DockStyle.Top,Height=42,Text="←  Закрыть временную страницу и вернуться к группе",FlatStyle=FlatStyle.Flat};
+                var bar=new Button{Dock=DockStyle.Top,Height=42,Text=Captions.Pick("←  Close temporary page and return to group", "←  Закрыть временную страницу и вернуться к группе"),FlatStyle=FlatStyle.Flat};
                 var web=new WebView2{Dock=DockStyle.Fill};
                 Temporary=new Panel{Dock=DockStyle.Fill,BackColor=Color.White};
                 Temporary.Controls.Add(web);Temporary.Controls.Add(bar);
@@ -634,7 +657,7 @@ class BrowserWindow:Form {
                 "\nconst sample=readWebQuota();sample.activity="+
                 Desk.ActivityScript()+";return sample;})()";
 #endif
-        Text="SWARM IT  ·  Доска";
+        Text=Captions.Pick("SWARM IT  ·  Board", "SWARM IT  ·  Доска");
         ControlBox=false;
         StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",9F);
@@ -705,7 +728,7 @@ class BrowserWindow:Form {
         FormClosed+=(s,e)=>{stopping=true;timer.Dispose();pointerTimer.Dispose();};
     }
     void BoardFailed(){
-        MessageBox.Show(this,"Доска не загрузилась. Проверьте папку desk и WebView2 Runtime.","SWARM IT");
+        MessageBox.Show(this,Captions.Pick("Board failed to load. Check the desk folder and WebView2 Runtime.", "Доска не загрузилась. Проверьте папку desk и WebView2 Runtime."),"SWARM IT");
         Close();
     }
     void Send(object message){
@@ -812,9 +835,9 @@ class BrowserWindow:Form {
         }
         if(!tab.Visible||tab.Floating!=null)return;
         if(command.type=="addons"){
-            var addons=tab.Extensions.Length==0?"Нет подключённых расширений":String.Join(Environment.NewLine,tab.Extensions);
-            var help="Для управления вкладками через ChatGPT откройте отдельное окно профиля и выберите «Расширения → ChatGPT». Вход на доске и в браузере раздельный.\n\nОткрыть отдельное окно?";
-            if(MessageBox.Show(this,addons+"\n\n"+help,"Расширения · "+tab.Profile.name,
+            var addons=tab.Extensions.Length==0?Captions.Pick("No extensions connected", "Нет подключённых расширений"):String.Join(Environment.NewLine,tab.Extensions.Select(Captions.Extension));
+            var help=Captions.Pick("To control tabs through ChatGPT, open a separate profile window and choose Extensions → ChatGPT. The board and browser use separate sign-ins.\n\nOpen a separate window?", "Для управления вкладками через ChatGPT откройте отдельное окно профиля и выберите «Расширения → ChatGPT». Вход на доске и в браузере раздельный.\n\nОткрыть отдельное окно?");
+            if(MessageBox.Show(this,addons+"\n\n"+help,Captions.Pick("Extensions · ", "Расширения · ")+tab.Profile.name,
                 MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
                 OpenExternal(tab,tab.Profile.revision);
             return;
@@ -891,18 +914,18 @@ class BrowserWindow:Form {
         bool write=command.op=="handoff_write";
         if(!write&&!command.useToken)return "";
         var target=write?command.repo+" · "+command.branch+" · "+command.stage:command.url;
-        using(var form=new Form{Text=write?"Подтвердить запись в GitHub":"Чтение GitHub",
+        using(var form=new Form{Text=write?Captions.Pick("Confirm GitHub write", "Подтвердить запись в GitHub"):Captions.Pick("Read from GitHub", "Чтение GitHub"),
             Font=Font,ClientSize=new Size(530,192),FormBorderStyle=FormBorderStyle.FixedDialog,
             StartPosition=FormStartPosition.CenterParent,MaximizeBox=false,MinimizeBox=false}){
-            var key=new TextBox{MaxLength=512,UseSystemPasswordChar=true,AccessibleName="Токен GitHub",
+            var key=new TextBox{MaxLength=512,UseSystemPasswordChar=true,AccessibleName=Captions.Pick("GitHub token", "Токен GitHub"),
                 Bounds=new Rectangle(16,107,498,26)};
-            var ok=new Button{Text=write?"Записать":"Прочитать",Bounds=new Rectangle(286,146,110,30),
+            var ok=new Button{Text=write?Captions.Pick("Write", "Записать"):Captions.Pick("Read", "Прочитать"),Bounds=new Rectangle(286,146,110,30),
                 DialogResult=DialogResult.OK,Enabled=false};
-            var cancel=new Button{Text="Отмена",Bounds=new Rectangle(404,146,110,30),DialogResult=DialogResult.Cancel};
+            var cancel=new Button{Text=Captions.Pick("Cancel", "Отмена"),Bounds=new Rectangle(404,146,110,30),DialogResult=DialogResult.Cancel};
             form.Controls.AddRange(new Control[]{key,ok,cancel,
                 new Label{Text=".swarmit/handoff.json · "+target,Bounds=new Rectangle(16,12,498,52)},
-                new Label{Text="Токен одного репозитория · Contents "+(write?"Read and write":"Read")+
-                    ". Только для этой операции.",Bounds=new Rectangle(16,68,498,38)}});
+                new Label{Text=Captions.Pick("Single-repository token · Contents ", "Токен одного репозитория · Contents ")+(write?"Read and write":"Read")+
+                    Captions.Pick(". For this operation only.", ". Только для этой операции."),Bounds=new Rectangle(16,68,498,38)}});
             key.TextChanged+=(s,e)=>ok.Enabled=key.Text.Trim().Length>0;
             form.CancelButton=cancel;
             if(form.ShowDialog(this)!=DialogResult.OK)throw new DeskBrokerException("Действие отменено.");
@@ -997,7 +1020,7 @@ class BrowserWindow:Form {
         }
         // Move the existing parent HWND, including any login popup.
         if(!Present(tab.Current))return;
-        var window=new Form{Text=tab.Profile.name+" · WebView2 · Закройте окно для возврата на доску",
+        var window=new Form{Text=tab.Profile.name+Captions.Pick(" · WebView2 · Close this window to return to the board", " · WebView2 · Закройте окно для возврата на доску"),
             Icon=Icon,ClientSize=new Size(1060,780),MinimumSize=new Size(460,320),StartPosition=FormStartPosition.CenterScreen};
         window.FormClosing+=(s,e)=>{
             if(!IsLive(tab)||e.CloseReason==CloseReason.FormOwnerClosing)return;
@@ -1446,18 +1469,18 @@ class BrowserWindow:Form {
         if(source==null)return;
         var origin=new Uri(source).GetLeftPart(UriPartial.Authority);
         int epoch=tab.Epoch;
-        using(var form=new Form{Text="Добавить вход  ·  "+tab.Profile.name,ClientSize=new Size(424,236),
+        using(var form=new Form{Text=Captions.Pick("Add login  ·  ", "Добавить вход  ·  ")+tab.Profile.name,ClientSize=new Size(424,236),
             Font=Font,BackColor=Color.White,FormBorderStyle=FormBorderStyle.FixedDialog,
             StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,MaximizeBox=false,MinimizeBox=false}){
-            var login=new TextBox{MaxLength=254,AccessibleName="Логин",Bounds=new Rectangle(22,76,380,28)};
-            var password=new TextBox{MaxLength=512,AccessibleName="Пароль",UseSystemPasswordChar=true,
+            var login=new TextBox{MaxLength=254,AccessibleName=Captions.Pick("Login", "Логин"),Bounds=new Rectangle(22,76,380,28)};
+            var password=new TextBox{MaxLength=512,AccessibleName=Captions.Pick("Password", "Пароль"),UseSystemPasswordChar=true,
                 Bounds=new Rectangle(22,132,380,28)};
-            var save=new Button{Text="Сохранить",Bounds=new Rectangle(284,182,118,32),DialogResult=DialogResult.OK};
-            var cancel=new Button{Text="Отмена",Bounds=new Rectangle(172,182,104,32),DialogResult=DialogResult.Cancel};
+            var save=new Button{Text=Captions.Pick("Save", "Сохранить"),Bounds=new Rectangle(284,182,118,32),DialogResult=DialogResult.OK};
+            var cancel=new Button{Text=Captions.Pick("Cancel", "Отмена"),Bounds=new Rectangle(172,182,104,32),DialogResult=DialogResult.Cancel};
             form.Controls.AddRange(new Control[]{login,password,save,cancel,
                 new Label{Text=origin,UseMnemonic=false,AutoEllipsis=true,Bounds=new Rectangle(22,16,380,30)},
-                new Label{Text="Логин",Bounds=new Rectangle(22,53,380,22)},
-                new Label{Text="Пароль",Bounds=new Rectangle(22,109,380,22)}});
+                new Label{Text=Captions.Pick("Login", "Логин"),Bounds=new Rectangle(22,53,380,22)},
+                new Label{Text=Captions.Pick("Password", "Пароль"),Bounds=new Rectangle(22,109,380,22)}});
             form.AcceptButton=save;
             form.CancelButton=cancel;
             save.Enabled=false;
@@ -1895,7 +1918,7 @@ static class Desk {
         if(Exiting||ExitingDialog)return;
         ExitingDialog=true;
         try{
-            if(MessageBox.Show(room,"Закрыть обе группы? Несохранённые черновики сайтов могут пропасть. Чтобы спрятать одну группу, сверните её.","SwarmIt",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(MessageBox.Show(room,Captions.Pick("Close both groups? You may lose unsaved drafts on websites. To hide one group, minimize it.", "Закрыть обе группы? Несохранённые черновики сайтов могут пропасть. Чтобы спрятать одну группу, сверните её."),"SwarmIt",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             Shutdown();
         }finally{ExitingDialog=false;}
     }
@@ -1920,7 +1943,7 @@ static class Desk {
             };
             timer.Start();
         }catch(Exception ex){
-            MessageBox.Show("Установите Microsoft Edge WebView2 Runtime и проверьте папку Windows.\n"+ex.Message,"SwarmIt");
+            MessageBox.Show(Captions.Pick("Install Microsoft Edge WebView2 Runtime and check the Windows folder.\n", "Установите Microsoft Edge WebView2 Runtime и проверьте папку Windows.\n")+ex.Message,"SwarmIt");
             Shutdown();
         }
     }
@@ -1936,9 +1959,9 @@ static class Desk {
         bool first;
         var mutexName=browser?@"Local\SwarmIt_WebView2_Board":@"Local\SwarmIt_WebView2_Groups_21";
         using(var mutex=new System.Threading.Mutex(true,mutexName,out first)) {
-            if(!first){MessageBox.Show(browser?"Доска уже открыта.":"Группы уже открыты.","SWARM IT");return;}
+            if(!first){MessageBox.Show(browser?Captions.Pick("The board is already open.", "Доска уже открыта."):Captions.Pick("The groups are already open.", "Группы уже открыты."),"SWARM IT");return;}
             if(browser){
-                if(broker==null){MessageBox.Show("Откройте SWARM IT из менеджера профилей.","SWARM IT");return;}
+                if(broker==null){MessageBox.Show(Captions.Pick("Open SWARM IT from the profile manager.", "Откройте SWARM IT из менеджера профилей."),"SWARM IT");return;}
                 try{
                     using(var icon=new Icon(Path.Combine(AppDir,"ui","board.ico")))
                     using(var window=new BrowserWindow(broker,Path.Combine(Root,"views"),
@@ -1948,7 +1971,7 @@ static class Desk {
                         Application.Run(window);
                     }
                 }catch(Exception){
-                    MessageBox.Show("Не удалось открыть SWARM IT. Проверьте .NET Framework 4.8, WebView2 Runtime и файлы приложения.","SWARM IT");
+                    MessageBox.Show(Captions.Pick("Could not open SWARM IT. Check .NET Framework 4.8, WebView2 Runtime and the application files.", "Не удалось открыть SWARM IT. Проверьте .NET Framework 4.8, WebView2 Runtime и файлы приложения."),"SWARM IT");
                 }
                 return;
             }
@@ -1969,7 +1992,7 @@ static class Desk {
                     Application.Run(app);
                 }
             }catch(Exception ex){
-                MessageBox.Show("Откройте группы кнопкой «Группы» в менеджере SwarmIt. Проверьте .NET Framework 4.8, WebView2 Runtime и данные групп.\n"+ex.Message,"SwarmIt");
+                MessageBox.Show(Captions.Pick("Open groups with the Groups button in the SwarmIt manager. Check .NET Framework 4.8, WebView2 Runtime and the group data.\n", "Откройте группы кнопкой «Группы» в менеджере SwarmIt. Проверьте .NET Framework 4.8, WebView2 Runtime и данные групп.\n")+ex.Message,"SwarmIt");
             }
 #endif
         }

@@ -1029,6 +1029,9 @@ function updatePanelState(card,p) {
 // Match the native host's original status before translating its tooltip.
 function extensionLabel(text) {
   if (!boardTextEnglish) return text;
+  // @full-only
+  if (text === 'SWARM IT · Лимиты (встроено)') return 'SWARM IT · Limits (built in)';
+  // @end-full
   if (text === 'Расширения недоступны · проверьте WebView2 Runtime') return 'Extensions unavailable · Check WebView2 Runtime';
   if (text === 'Расширения недоступны') return 'Extensions unavailable';
   const prefix = 'Не загружено · ';

@@ -90,6 +90,6 @@ The script pins version, Chrome Web Store URL and archive SHA-256. Before updati
 
 ## English desktop labels
 
-Add `--english-labels` to the existing Windows packaging command for Full or Multi. Omit it to keep Russian. This option translates the packaged manager, board, chat groups where available, and extension metadata. It leaves source templates and installed copies alone.
+Add `--english-labels` to the existing Windows packaging command for Full or Multi. Omit it to keep Russian. This option translates the packaged manager, board, chat groups where available, native SwarmDesk captions and extension metadata. It leaves source templates and installed copies alone.
 
 Run `python QA/check_desktop_labels.py` after staging Multi with `python QA/browser_checks.py`. Keep `QA/desktop_labels.json` in sync with visible template text. A missing translation stops the English build. Keep IDs, form values, call signs, native host messages and saved defaults stable. Use ISO dates for English examples.

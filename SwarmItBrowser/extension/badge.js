@@ -3,6 +3,9 @@
   if (window !== window.top) return;
   if (typeof POLKA_PROFILE === "undefined") return;
 
+  const english = /^en(?:-|$)/i.test(globalThis.chrome?.i18n?.getUILanguage?.() || "");
+  const hint = english ? " · Drag to move or click to collapse" : " · Перетащи или нажми чтобы свернуть";
+  const collapse = english ? "Collapse" : "Свернуть";
   let profile = { ...POLKA_PROFILE };
   let pillHidden = false;
   let collapsed = false;
@@ -89,9 +92,9 @@
         }
         .x:hover{opacity:1}
       </style>
-      <div class="pill" title="${(profile.mascot_name || "") + " · Перетащи или нажми чтобы свернуть"}">
+      <div class="pill" title="${(profile.mascot_name || "") + hint}">
         <span class="em">${profile.emoji || "🐾"}</span>
-        ${collapsed ? `<span class="num">${num || "•"}</span>` : `<span class="num">${num || "•"}</span><span class="txt">${escapeHtml(profile.name || "")}</span><button class="x" aria-label="Свернуть" title="Свернуть">–</button>`}
+        ${collapsed ? `<span class="num">${num || "•"}</span>` : `<span class="num">${num || "•"}</span><span class="txt">${escapeHtml(profile.name || "")}</span><button class="x" aria-label="${collapse}" title="${collapse}">–</button>`}
       </div>`;
 
     const pill = shadow.querySelector(".pill");

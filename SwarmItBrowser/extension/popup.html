@@ -8,38 +8,39 @@
 <div class="hero" id="hero">
   <div class="em" id="emoji">🐾</div>
   <div class="meta">
-    <h1 id="name">Профиль</h1>
+    <h1 id="name" data-en="Profile">Профиль</h1>
     <small id="sub">SwarmIt</small>
   </div>
 </div>
 <div class="section">
-  <h2>Быстрые ссылки</h2>
+  <h2 data-en="Quick links">Быстрые ссылки</h2>
   <div class="quick">
     <button class="qbtn" id="openGithub">GitHub</button>
     <!-- @full-only -->
-    <button class="qbtn" id="openUsage">Лимиты Codex</button>
+    <button class="qbtn" id="openUsage" data-en="Codex limits">Лимиты Codex</button>
     <!-- @end-full -->
-    <button class="qbtn" id="openIp">Проверить IP</button>
+    <button class="qbtn" id="openIp" data-en="Check IP">Проверить IP</button>
     <!-- @full-only -->
     <button class="qbtn" id="openChat">ChatGPT</button>
     <!-- @end-full -->
   </div>
 </div>
 <div class="section">
-  <h2>Подключение</h2>
-  <p id="connection" role="status">Проверяем связь…</p>
-  <p class="empty">Пароли и 2FA доступны в окне SwarmIt по кнопке с ключом.</p>
+  <h2 data-en="Connection">Подключение</h2>
+  <p id="connection" role="status" data-en="Checking connection…">Проверяем связь…</p>
+  <p class="empty" data-en="In SwarmIt, select the key icon for passwords and 2FA.">Пароли и 2FA доступны в окне SwarmIt по кнопке с ключом.</p>
 </div>
 <div class="section">
-  <button class="qbtn" id="openSidepanel" style="width:100%">📌 Открыть боковую панель</button>
+  <button class="qbtn" id="openSidepanel" style="width:100%" data-en="📌 Open side panel">📌 Открыть боковую панель</button>
 </div>
 <div class="section">
   <label class="toggle">
-    <span>Показывать значок на страницах</span>
+    <span data-en="Show badge on pages">Показывать значок на страницах</span>
     <input type="checkbox" id="pillToggle" checked>
   </label>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="language.js"></script>
 <script src="faces.js"></script>
 <script src="identity.js"></script>
 <script src="panel.js"></script>

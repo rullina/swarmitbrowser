@@ -10,6 +10,7 @@ const fixture='<!doctype html><aside id="app-shell-sidebar"><div inert><nav><but
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.SWARMIT_TEST_BROWSER || chromium.executablePath()});
   try {
+    await require('./extension_language.cjs')(browser);
     // Optional inputs must be sanitized first. Do not run their scripts, load
     // other resources or log the captured percentages.
     const probe='(()=>{\n'+script('parse')+'\nreturn readWebQuota()})()';

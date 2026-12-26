@@ -2,6 +2,8 @@
 
 Use Ctrl+F to find a label, shortcut or error. Each table groups labels by source location. Its link opens the original text at the reviewed revision. Repeated labels may share one entry. Slashes separate alternatives or related labels on one line.
 
+With English as the browser UI language, the extension popup, side panel, new tab and page badge use English. Other browser languages retain Russian. Profile names, notes and saved templates keep their original text.
+
 This companion covers the six HTML templates and runtime controls and diagnostics. It leaves the installed interface, profile data and input formats unchanged. For setup and recovery, see the [Windows guide](../SwarmItBrowser/README.txt).
 
 Use **YYYY-MM-DD** for an unambiguous subscription date. Local month examples below explain the display. The parser accepts local month abbreviations and ISO dates. Preserve the exact name placeholder in the copy editor.

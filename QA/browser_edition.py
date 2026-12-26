@@ -14,7 +14,7 @@ FILES = (
     "ui/*.html", "ui/*.css", "ui/*.js", "ui/*.svg", "ui/*.ico", "ui/*.png", "ui/avatars/*/*.png",
     "desk/board.html", "desk/board.css", "desk/board.js", "desk/board.svg", "desk/logo.svg",
     "extension/manifest.json", "extension/*.html", "extension/ext.css", "extension/badge.js",
-    "extension/panel.js", "extension/worker.js", "extension/newtab.js",
+    "extension/language.js", "extension/panel.js", "extension/worker.js", "extension/newtab.js",
     "extension/site_credentials.js",
     "Windows/*.dll", "Windows/*.txt", "Windows/*.manifest", "Windows/*.config",
     "Windows/SwarmDesk.cs", "Windows/Build.cmd",

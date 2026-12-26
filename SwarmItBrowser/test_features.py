@@ -59,7 +59,7 @@ class AddedFeatures(unittest.TestCase):
         folder=Path(result['path'])
         files={f.name for f in folder.iterdir()}
         self.assertTrue({'manifest.json','local.js','identity.js','worker.js','watch.js','parse.js',
-                         'badge.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
+                         'badge.js','language.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
                          'ext.css','faces.js','prompts.js','observe.js','chat_status.js','site_credentials.js',
                          'icon16.png','icon48.png','icon128.png'}.issubset(files))
         binding=json.loads((folder/'local.js').read_text().split(' = ')[1].strip().rstrip(';'))

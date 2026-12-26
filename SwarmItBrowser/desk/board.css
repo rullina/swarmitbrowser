@@ -145,6 +145,7 @@ body.collapsed{grid-template-columns:68px minmax(0,1fr)}
 .page-count{flex:none;margin-left:auto;font-weight:500;font-variant-numeric:tabular-nums}
 .current-page .page-heading{color:#1259ac}
 #profiles:not(.filtering) .current-page .page-count:before{content:"На доске · "}
+html[lang="en"] #profiles:not(.filtering) .current-page .page-count:before{content:"On board · "}
 .agent-slot{display:flex;align-items:center;position:relative;padding-right:4px;border-radius:12px}
 .agent-slot:hover{background:#17202c0a}
 .agent-slot:has([aria-current=true]){background:white;box-shadow:0 1px 4px #2943761a,0 0 0 1px #045bc81f}

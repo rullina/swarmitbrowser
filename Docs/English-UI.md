@@ -4,7 +4,7 @@ Use Ctrl+F to find a label, shortcut or error. Each table groups labels by sourc
 
 With English as the browser UI language, the extension popup, side panel, new tab, page badge and sign-in panel use English. Other browser languages retain Russian. Profile names, notes and saved templates keep their original text.
 
-[Windows packages built with English labels](../QA/README.md#english-desktop-labels) use English for the manager, board and group controls. The interface translates known manager errors, quota messages and host notices. Native Windows dialogs, unfamiliar messages, stored roles, call signs, dates and imported Atlas data can still appear in Russian. Browser extension pages continue to follow the browser language.
+[Windows packages built with English labels](../QA/README.md#english-desktop-labels) use English for the manager, board and group controls. The interface translates known manager errors, quota messages and host notices. SwarmDesk uses English window titles, prompts and dialog labels. System buttons follow Windows. Unfamiliar messages, stored roles, call signs, dates and imported Atlas data can still appear in Russian. Browser extension pages continue to follow the browser language.
 
 This companion covers the six HTML templates and runtime controls and diagnostics. It leaves the installed interface, profile data and input formats unchanged. For setup and recovery, see the [Windows guide](../SwarmItBrowser/README.txt).
 

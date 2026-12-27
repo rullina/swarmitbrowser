@@ -89,6 +89,12 @@ function message(s) {
 
 // Only known host messages get translated. Never rewrite user text or stored records.
 const managerMessageLabels = new Map([
+  ["Не найден адрес прокси", "Could not resolve the proxy address."],
+  ["Нет соединения", "No connection."],
+  ["Время ожидания истекло", "Connection timed out."],
+  ["Ошибка TLS", "TLS error."],
+  ["Ошибка проверки сертификата", "Certificate check failed."],
+  ["Ошибка подключения SOCKS", "SOCKS connection failed."],
   ["Сначала закройте все окна этого профиля и дождитесь остановки браузера.", "Close all windows for this profile and wait for the browser to exit."],
   ["Проверьте длину и символы в полях формы.", "Check the length and characters in the form fields."],
   ["Заполните обязательные поля.", "Complete all required fields."],
@@ -1115,7 +1121,7 @@ el('form').onsubmit = async e => {
 // Proxy Book
 const momentOf = t => new Date(t * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 function detail(q) {
-  const note = q.status === 'ok' ? (managerTextEnglish ? `Connected · IP ${q.ip} · ${q.ms} ms` : `Работает · IP ${q.ip} · ${q.ms} мс`) : q.reason;
+  const note = q.status === 'ok' ? (managerTextEnglish ? `Connected · IP ${q.ip} · ${q.ms} ms` : `Работает · IP ${q.ip} · ${q.ms} мс`) : managerMessage(q.reason);
   return q.checked ? `${note} · ${momentOf(q.checked)}` : managerText('Not checked yet', 'Ещё не проверен');
 }
 function renderBook() {
@@ -1218,7 +1224,7 @@ async function testProxy(q) {
   render();
   try {
     const res = await request('proxy_test', reference(q));
-    message(`${q.label} · ${res.status === 'ok' ? managerText('Connected · ', 'Работает · ') + res.ip + ' · ' + res.ms + managerText(' ms', ' мс') : res.reason}`);
+    message(`${q.label} · ${res.status === 'ok' ? managerText('Connected · ', 'Работает · ') + res.ip + ' · ' + res.ms + managerText(' ms', ' мс') : managerMessage(res.reason)}`);
   } catch (e) {
     message(e.message);
   } finally {

@@ -42,7 +42,17 @@ const boardMessageLabels = new Map([
   ["Не удалось прочитать страницы. Повторите выбор.", "Could not read pages. Select them again."],
 // @end-full
 ]);
-const boardMessage = text => boardTextEnglish ? boardMessageLabels.get(text) || text : text;
+function boardMessage(text) {
+  if (!boardTextEnglish || typeof text !== 'string') return text;
+  if (boardMessageLabels.has(text)) return boardMessageLabels.get(text);
+  return text
+    .replace(/^Сочетание (.+) занято в Windows\. Выберите другое в настройках доски\.$/, 'Windows already uses $1. Choose another shortcut in board settings.')
+    .replace(/ · Код 2FA скопирован$/, ' · 2FA code copied')
+    .replace(/ · Логин скопирован$/, ' · Login copied')
+    .replace(/ · Пароль скопирован$/, ' · Password copied')
+    .replace(/ · Данные сохранены в сейфе$/, ' · Details saved in vault')
+    .replace(/ · Проверьте страницу\. Формы входа недоступны\.$/, ' · Check the page. Sign-in forms are unavailable.');
+}
 
 // @full-only
 function quotaLabel(text) {
@@ -1773,7 +1783,7 @@ function renderJobs() {
     badge.textContent = states[job.state];
     title.append(badge,(job.label?job.label+' · ':'')+job.task);
     const result = document.createElement('p');
-    result.textContent = job.result || '';
+    result.textContent = (job.state === 'failed' ? displayError(job.result) : job.result) || '';
     row.replaceChildren(title,result);
     if (job.state==='failed'||job.state==='queued') {
       const button = document.createElement('button');
@@ -1793,7 +1803,7 @@ function showJobs(data) {
   $('#enqueue').disabled = false;
   $('#tasks').readOnly = false;
   for (const field of $('#sources').querySelectorAll('textarea')) field.readOnly = false;
-  $('#feedback').textContent = boardMessage(data.text) || '';
+  $('#feedback').textContent = displayError(boardMessage(data.text)) || '';
   if (data.type==='jobsError') {
     if (queue.open && operation!=='jobs') poll = setTimeout(()=>jobsRequest('jobs'),2000);
     return;
@@ -1853,7 +1863,7 @@ modeSwitch.onclick=()=>{
 function applyMode({enabled,error}) {
   modeSwitch.disabled=false;
   $('#relayPanel').inert=false;
-  if (error) notice(error);
+  if (error) notice(boardMessage(error));
   if (agentEnabled===enabled) return;
   agentEnabled=enabled;
   modeSwitch.setAttribute('aria-checked',String(enabled));

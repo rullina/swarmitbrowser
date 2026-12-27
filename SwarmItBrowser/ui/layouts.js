@@ -1,6 +1,14 @@
 "use strict";
 const layoutTextEnglish = globalThis.document?.documentElement?.lang === 'en';
 const layoutText = (english, original) => layoutTextEnglish ? english : original;
+function screenLabel(name) {
+  if (!layoutTextEnglish) return name;
+  return name.replace(/^Основной(?= · \d+×\d+$|$)/, 'Primary')
+    .replace(/^Монитор (?=\d+ · \d+×\d+$)/, 'Monitor ')
+    .replace(/^Текущий стол$/, 'Current desktop')
+    .replace(/^Текущий(?= · [0-9A-F]{5}$|$)/, 'Current')
+    .replace(/^Стол(?= · [0-9A-F]{5}$)/, 'Desktop');
+}
 const layoutEditor = (() => {
   const dialog = el('layoutDialog');
   let info, plan, lastKey, dragged = null, busy = false, dirty = false;
@@ -146,7 +154,7 @@ const layoutEditor = (() => {
     const select=make('select','target-picker');
     select.setAttribute('aria-label',label);
     if (!options.some(o => o.id===target[key])) select.append(new Option(layoutText('Unavailable', 'Недоступен'), target[key]));
-    for (const opt of options) select.append(new Option(opt.name,opt.id));
+    for (const opt of options) select.append(new Option(screenLabel(opt.name),opt.id));
     select.value=target[key];
     select.onchange=() => {target[key]=select.value;edit();};
     return select;

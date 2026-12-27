@@ -211,4 +211,23 @@ const testScript=String.raw`
  assert.deepEqual(applied,['fresh']);
  return 'OK: first board launch, retry, refresh, unread logo, mode, selection,  proxies, usage bars, extension form, new, edit form, pasted proxy parsing, copy dialog, search, archive, restore.'
 })()`;
-vm.runInNewContext(['mascots','faces','refresh','status','ui','vault'].map(f=>fs.readFileSync('ui/'+f+'.js','utf8')).join('\n')+'\n'+testScript,context).then(console.log).catch(e=>{console.error(e);process.exitCode=1});
+vm.runInNewContext(['mascots','faces','refresh','status','ui','vault'].map(f=>fs.readFileSync('ui/'+f+'.js','utf8')).join('\n')+'\n'+testScript,context).then(console.log).then(checkProxyMessages).catch(e=>{console.error(e);process.exitCode=1});
+async function checkProxyMessages() {
+  for (const lang of ['en','ru']) {
+    const reason = "Не найден адрес прокси";
+    const expected = lang === 'en' ? "Could not resolve the proxy address." : reason;
+    const script = ['mascots','faces','refresh','status','ui','vault'].map(f=>fs.readFileSync('ui/'+f+'.js','utf8')).join('\n');
+    const api = vm.runInNewContext(script + '\n({detail, testProxy, managerMessage})', {
+      ...context,document:{...context.document,documentElement:{lang}},
+      fetch:(url,opts)=>JSON.parse(opts.body).action === 'proxy_test'
+        ? Promise.resolve({status:200,ok:true,json:async()=>({status:'error',reason})})
+        : act(url,opts)
+    });
+    const q={...proxies[0], status:'error', reason};
+    assert(api.detail(q).startsWith(expected+' · '));
+    await api.testProxy(q);
+    assert.equal(nodes.toast.textContent,q.label+' · '+expected);
+    assert.equal(q.reason,reason);
+    assert.equal(api.managerMessage('Unknown reason'),'Unknown reason');
+  }
+}

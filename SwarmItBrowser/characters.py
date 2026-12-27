@@ -40,7 +40,7 @@ def first_free(used, prefer=""):
         letter = chr(i)
         if unicodedata.category(letter) == "Lu" and letter not in used:
             return letter + "-бот", "alpaca"
-    raise ValueError("Нет свободных букв.")
+    raise ValueError("No unused initials remain.")
 
 
 def slot(name):

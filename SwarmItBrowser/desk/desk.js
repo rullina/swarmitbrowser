@@ -10,7 +10,10 @@ const groupMessageLabels = new Map([
   ["Панель не запустилась. Проверьте WebView2 и папку данных.", "Panel failed to start. Check WebView2 and the data folder."],
   ["Не удалось открыть настройки.", "Could not open settings."],
 ]);
-const groupMessage = text => groupTextEnglish ? groupMessageLabels.get(text) || text : text;
+function groupMessage(text) {
+  if (!groupTextEnglish || typeof text !== 'string') return text;
+  return groupMessageLabels.get(text) || text.replace(/ · скопировано$/, ' · Copied');
+}
 
 (() => {
   const $=id=>document.getElementById(id);

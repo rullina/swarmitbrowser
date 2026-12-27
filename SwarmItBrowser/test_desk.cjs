@@ -58,6 +58,44 @@ const {fill,isWriting,compact}=globalThis.SwarmPrompts;
 assert.equal(compact([]).length,1);
 assert.equal(fill(compact([' ', null])[0],{name:'Ada'}),'Your name is Ada.');
 assert.deepEqual(compact(['x'.repeat(1501)]),['x'.repeat(1500)]);
+// Exercise the desktop display adapters without loading the DOM or reading user data.
+const messageScripts = [
+  script('relay'),
+  script('board').split('const $ = selector')[0],
+  script('desk').split('(() => {')[0],
+  fs.readFileSync('ui/layouts.js','utf8').split('const layoutEditor')[0],
+].join('\n');
+for (const lang of ['en', 'ru']) {
+  const labels = vm.runInNewContext(messageScripts + '\n({screenLabel, groupMessage, boardMessage, displayError})',
+    {document:{documentElement:{lang}}});
+  for (const [translate, raw, english] of [
+    [labels.screenLabel, "Основной · 1920×1080", "Primary · 1920×1080"],
+    [labels.screenLabel, "Монитор 2 · 2560×1440", "Monitor 2 · 2560×1440"],
+    [labels.screenLabel, "Текущий · 3CAA4", "Current · 3CAA4"],
+    [labels.screenLabel, "Стол · F1BDA", "Desktop · F1BDA"],
+    [labels.screenLabel, "Текущий стол", "Current desktop"],
+    [labels.screenLabel, "Основной #7", "Основной #7"],
+    [labels.groupMessage, "Ava · скопировано", "Ava · Copied"],
+    [labels.boardMessage, "Сочетание Ctrl+F занято в Windows. Выберите другое в настройках доски.", "Windows already uses Ctrl+F. Choose another shortcut in board settings."],
+    [labels.boardMessage, "Ava · Код 2FA скопирован", "Ava · 2FA code copied"],
+    [labels.boardMessage, "Ava · Проверьте страницу. Формы входа недоступны.", "Ava · Check the page. Sign-in forms are unavailable."],
+    [labels.displayError, "Откройте существующий диалог ChatGPT.", "Open an existing ChatGPT conversation."],
+    [labels.displayError, "Ответ длиннее 12 000 знаков. Попросите краткую сводку или ссылку на GitHub.", "Answer exceeds 12,000 characters. Ask for a short summary or a GitHub link."],
+    [labels.displayError, "GitHub HTTP 403. Проверьте адрес, ветку и доступ к содержимому.", "GitHub HTTP 403. Check the address, branch and access to repository contents."],
+    [labels.displayError, "Для этой ветки ожидается поколение 12.", "Expected generation 12 for this branch."],
+    [labels.displayError, "Коммит создан. Не повторяйте запись. Проверьте aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa в GitHub.", "Commit created. Do not write again. Verify aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa on GitHub."],
+    [labels.displayError, "Превышено время ожидания (180 с).", "Timed out after 180 seconds."],
+    [labels.displayError, "Codex · ChatGPT. Sol Low есть в каталоге. Разбор использует общую авторизацию Codex.", "Codex · ChatGPT. Sol Low is available. Parsing uses the existing Codex sign-in."],
+    [labels.displayError, "Codex · другой провайдер. Sol Low не найдена в каталоге. Доступен режим «Только SWARM IT».", "Codex · Other provider. Sol Low is unavailable. Only SWARM IT mode is available."],
+  ]) {
+    assert.equal(translate(raw), lang === 'en' ? english : raw);
+    assert.equal(translate('Unknown · ' + raw + '!'), 'Unknown · ' + raw + '!');
+  }
+  for (const [,error] of script('relay-page').matchAll(/error\('([^']+)'\)/g)) {
+    if (lang === 'en') assert.doesNotMatch(labels.displayError(error), /[\u0400-\u052f]/);
+    else assert.equal(labels.displayError(error), error);
+  }
+}
 const relay=vm.runInNewContext(script('relay')+'\nWater');
 const teamMap=new Map([['id1','Ada']]);
 const instructions=relay.instructions('Lead',teamMap);

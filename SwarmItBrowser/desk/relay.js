@@ -3,6 +3,23 @@ const relayTextEnglish = globalThis.document?.documentElement?.lang === 'en';
 const relayText = (english, original) => relayTextEnglish ? english : original;
 // Keep the original error in the round JSON. Translate it only on screen.
 const relayErrors = new Map([
+  ["Откройте существующий диалог ChatGPT.", "Open an existing ChatGPT conversation."],
+  ["Разберите открытое окно или запрос входа и повторите действие.", "Resolve the open dialog or sign-in request and try again."],
+  ["Дождитесь окончания ответа.", "Wait for the response to finish."],
+  ["Поле ввода недоступно. Проверьте страницу.", "Input unavailable. Check the page."],
+  ["Уберите вложения перед отправкой.", "Remove attachments before sending."],
+  ["Проверьте длину сообщения.", "Check message length."],
+  ["Сохраните или очистите текущий черновик и вложения.", "Save or clear the current draft and attachments."],
+  ["Не найден номер предыдущего вопроса.", "Could not find the previous question number."],
+  ["Поле изменилось. Проверьте черновик.", "Input changed. Check the draft."],
+  ["Проверьте вставленный текст в чате.", "Check the text pasted into the chat."],
+  ["Черновик изменился. Отправка остановлена.", "Draft changed. Sending stopped."],
+  ["Текст вставлен. Проверьте его и отправьте вручную.", "Text pasted. Check it and send it manually."],
+  ["Последовательность вопросов изменилась. Проверьте диалог.", "The question order changed. Check the conversation."],
+  ["Появился другой вопрос. Проверьте диалог.", "Another question appeared. Check the conversation."],
+  ["Неизвестное действие.", "Unknown action."],
+  ["Завершённый ответ не найден.", "No completed answer found."],
+  ["Ответ длиннее 12 000 знаков. Попросите краткую сводку или ссылку на GitHub.", "Answer exceeds 12,000 characters. Ask for a short summary or a GitHub link."],
   ["Проверьте формат swarmit-handoff/1.", "Check the swarmit-handoff/1 format."],
   ["В JSON повторяется поле.", "Duplicate JSON field."],
   ["Максимальный размер записи — 64 КиБ.", "Maximum record size is 64 KiB."],
@@ -59,7 +76,23 @@ const relayErrors = new Map([
   ['Отправленное поручение не найдено. Проверьте чат вручную.', 'Could not find the sent assignment. Check the chat manually.'],
   ['За 10 минут ответ не получен. Проверьте чат.', 'No reply in 10 minutes. Check the chat.'],
 ]);
-const displayError = text => relayTextEnglish ? relayErrors.get(text) || text : text;
+function displayError(text) {
+  if (!relayTextEnglish || typeof text !== 'string') return text;
+  if (relayErrors.has(text)) return relayErrors.get(text);
+  const auth = text.match(/^Codex · (ChatGPT|API|другой провайдер)\. (.+)$/);
+  if (auth) {
+    const provider = relayErrors.get(auth[1]) || auth[1];
+    if (auth[2] === "Sol Low есть в каталоге. Разбор использует общую авторизацию Codex.")
+      return "Codex · " + provider + ". Sol Low is available. Parsing uses the existing Codex sign-in.";
+    if (auth[2] === "Sol Low не найдена в каталоге. Доступен режим «Только SWARM IT».")
+      return "Codex · " + provider + ". Sol Low is unavailable. Only SWARM IT mode is available.";
+  }
+  return text
+    .replace(/^GitHub HTTP (\d{3})\. Проверьте адрес, ветку и доступ к содержимому\.$/, "GitHub HTTP $1. Check the address, branch and access to repository contents.")
+    .replace(/^Для этой ветки ожидается поколение (\d+)\.$/, "Expected generation $1 for this branch.")
+    .replace(/^Коммит создан\. Не повторяйте запись\. Проверьте ([a-f0-9]{40}) в GitHub\.$/, "Commit created. Do not write again. Verify $1 on GitHub.")
+    .replace(/^Превышено время ожидания \((\d+) с\)\.$/, "Timed out after $1 seconds.");
+}
 // Only the board owns routes. Pages return text, never privileged commands.
 const Water = (()=>{
   const protocol = 'swarmit/1';
@@ -598,7 +631,7 @@ function setupRelay({$,main,pages,roster,send,layout}) {
     const messages=isTransfer()?[list[0].text]:list.map(toWorker);
     status(relayText('Checking that every recipient is available…', 'Проверяем доступность всех получателей…'));
     await Promise.all(list.map((job,i)=>rpc(token,job.to,'probe',{text:messages[i]}).catch(e=>{
-      throw Error(name(job.to)+' · '+e.message);
+      throw Error(name(job.to)+' · '+displayError(e.message));
     })));
     await startRound(token,list,messages);
     await collect(token,messages);

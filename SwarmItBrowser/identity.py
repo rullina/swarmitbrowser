@@ -139,15 +139,15 @@ def hex_to_chrome_argb(color_hex: str) -> int:
 
 def _read_json(path: Path) -> dict:
     if path.is_symlink() or path.parent.is_symlink():
-        raise OSError("Проверьте папку профиля.")
+        raise OSError("Check the profile folder.")
     try:
         data = json.loads(path.read_text("utf-8-sig"))
     except FileNotFoundError:
         return {}
     except (ValueError, RecursionError) as exc:
-        raise OSError(f"Не удалось прочитать {path.name}.") from exc
+        raise OSError(f"Could not read {path.name}.") from exc
     if not isinstance(data, dict):
-        raise OSError(f"Некорректный формат {path.name}.")
+        raise OSError(f"Invalid format in {path.name}.")
     return data
 
 
@@ -182,7 +182,7 @@ def apply_chrome_identity(folder: Path, number: int, name: str, color_hex: str, 
     # Check both before modifying either. A failed read is never an empty profile.
     if any((folder / lock).exists() or (folder / lock).is_symlink()
            for lock in ("SingletonLock", "SingletonSocket")):
-        raise OSError("Папка профиля занята.")
+        raise OSError("Profile folder is busy.")
     state = _read_json(state_path)
     prefs = _read_json(prefs_path)
     prof = prefs.setdefault("profile", {})

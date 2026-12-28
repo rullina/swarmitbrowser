@@ -53,14 +53,17 @@ def main():
         raise SystemExit("Build using 64-bit Python on Windows.")
     parser = argparse.ArgumentParser()
     parser.add_argument("--browser-only", action="store_true")
-    browser_only = parser.parse_args().browser_only
+    parser.add_argument("--english-labels", action="store_true", help="Use English desktop labels in this package")
+    args = parser.parse_args()
+    browser_only = args.browser_only
     if browser_only:
         stage()
     source = BROWSER if browser_only else SOURCE
     name = "SwarmItMulti" if browser_only else "SwarmItBrowser"
     native = source / "Windows"
     subprocess.run(
-        [str(Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"), "/d", "/c", r".\Build.cmd"],
+        [str(Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"), "/d", "/c", r".\Build.cmd",
+         *(["--english-labels"] if args.english_labels else [])],
         cwd=native, check=True,
     )
     dist = OUTPUT / "dist"
@@ -78,6 +81,9 @@ def main():
             f'@echo off\n"%~dp0{name}.exe" --{command.lower()}\n', encoding="ascii")
     for folder in ("ui", "desk", "extension"):
         shutil.copytree(source / folder, package / folder)
+    if args.english_labels:
+        from desktop_labels import localize
+        localize(package, browser_only)
     bundle_chromium(package)
     bundle_chatgpt(package)
     windows = package / "Windows"

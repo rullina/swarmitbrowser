@@ -2,59 +2,60 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>SwarmIt Browser · Панель</title>
+<title data-en="SwarmIt Browser · Side panel">SwarmIt Browser · Панель</title>
 <link rel="stylesheet" href="ext.css">
 </head>
 <body class="sidepanel">
 <div class="hero" id="hero">
   <div class="em" id="emoji">🐝</div>
   <div class="meta">
-    <h1 id="name">Профиль</h1>
+    <h1 id="name" data-en="Profile">Профиль</h1>
     <small id="sub">SwarmIt Browser</small>
   </div>
 </div>
 <!-- @full-only -->
 <div class="section">
-  <div class="cliprow"><div id="copybar"></div><button id="editCopies">Настроить</button></div>
-  <div id="templates" hidden><p>До четырёх кнопок. Подставьте {имя}. Пустая строка уберёт кнопку.</p><div id="clipeditor"></div></div>
-  <textarea id="manualCopy" aria-label="Скопируйте с помощью Ctrl+C" hidden readonly></textarea>
+  <div class="cliprow"><div id="copybar"></div><button id="editCopies" data-en="Customize">Настроить</button></div>
+  <div id="templates" hidden><p data-en="Add up to four buttons. Use {имя} for the name. Leave a line blank to remove its button.">До четырёх кнопок. Подставьте {имя}. Пустая строка уберёт кнопку.</p><div id="clipeditor"></div></div>
+  <textarea id="manualCopy" data-en-aria="Copy with Ctrl+C" aria-label="Скопируйте с помощью Ctrl+C" hidden readonly></textarea>
 </div>
 <!-- @end-full -->
 <div class="section">
-  <h2>Быстрый старт</h2>
+  <h2 data-en="Quick start">Быстрый старт</h2>
   <div class="quick">
     <!-- @full-only -->
     <button class="qbtn" id="openChat">ChatGPT</button>
     <!-- @end-full -->
     <button class="qbtn" id="openGithub">GitHub</button>
     <!-- @full-only -->
-    <button class="qbtn" id="openUsage">Лимиты Codex</button>
+    <button class="qbtn" id="openUsage" data-en="Codex limits">Лимиты Codex</button>
     <!-- @end-full -->
-    <button class="qbtn" id="openIp">Мой IP</button>
+    <button class="qbtn" id="openIp" data-en="My IP">Мой IP</button>
   </div>
 </div>
 <!-- @full-only -->
 <div class="section">
-  <h2>Лимиты ChatGPT</h2>
+  <h2 data-en="ChatGPT limits">Лимиты ChatGPT</h2>
   <small id="webState"></small>
   <div class="sp-limits">
-    <div class="sp-meter"><span>Кратк.</span><progress id="fiveBar" aria-label="Краткосрочный остаток" max="100" value="0"></progress><b id="fiveVal">—</b></div>
-    <div class="sp-meter"><span>нед</span><progress id="weekBar" aria-label="Остаток за неделю" max="100" value="0"></progress><b id="weekVal">—</b></div>
+    <div class="sp-meter"><span data-en="Short">Кратк.</span><progress id="fiveBar" data-en-aria="Short-term quota remaining" aria-label="Краткосрочный остаток" max="100" value="0"></progress><b id="fiveVal">—</b></div>
+    <div class="sp-meter"><span data-en="Week">нед</span><progress id="weekBar" data-en-aria="Weekly quota remaining" aria-label="Остаток за неделю" max="100" value="0"></progress><b id="weekVal">—</b></div>
   </div>
 </div>
 <!-- @end-full -->
 <div class="section">
-  <h2>Подключение</h2>
-  <p id="connection" role="status">Проверяем связь…</p>
-  <p class="empty">Пароли и 2FA доступны в окне SwarmIt по кнопке с ключом.</p>
+  <h2 data-en="Connection">Подключение</h2>
+  <p id="connection" role="status" data-en="Checking connection…">Проверяем связь…</p>
+  <p class="empty" data-en="In SwarmIt, select the key icon for passwords and 2FA.">Пароли и 2FA доступны в окне SwarmIt по кнопке с ключом.</p>
 </div>
 <div class="section">
   <label class="toggle">
-    <span>Значок на страницах</span>
+    <span data-en="Show badge on pages">Значок на страницах</span>
     <input type="checkbox" id="pillToggle" checked>
   </label>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="language.js"></script>
 <script src="faces.js"></script>
 <script src="identity.js"></script>
 <!-- @full-only -->

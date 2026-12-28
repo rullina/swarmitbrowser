@@ -433,7 +433,7 @@ textarea:focus { border-color: var(--blue); }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-/* Subscription date tag pill (Dolphin "22 дек" style) */
+/* Subscription expiry badge with a local day and month */
 .sub-pill {
   display: inline-flex; align-items: center; justify-content: center;
   max-width: 100%;

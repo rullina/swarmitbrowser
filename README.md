@@ -4,6 +4,8 @@ Manage isolated Chrome, Edge and Chromium profiles on Windows 10/11 x64. View th
 
 ![Six chats with demo data](Preview/SwarmIt-Workspace.png)
 
+[English controls and messages](Docs/English-UI.md) lists labels, shortcuts and error messages by screen.
+
 ## Choose a build
 
 Open a [SwarmIt desktop run](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml) with the archive you need under **Artifacts**. GitHub keeps archives for seven days. Check the run summary for upload failures. A manual **Run workflow** succeeds only after both archives upload.

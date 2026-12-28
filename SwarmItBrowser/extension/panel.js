@@ -8,6 +8,22 @@ function showToast(msg) {
   setTimeout(() => { t.hidden = true; }, 1700);
 }
 
+// @full-only
+// The manager sends display strings. Pass through unknown messages unchanged.
+const statusLabels = new Map([
+  ["Данные актуальны", "Up to date"],
+  ["Обновление", "Refreshing"],
+  ["Последние известные данные", "Last known data"],
+  ["Требуется авторизация", "Sign in required"],
+  ["Источник недоступен", "Source unavailable"],
+  ["Элемент не найден", "Element not found"],
+  ["Расширение не подключено", "Extension disconnected"],
+  ["Ошибка чтения", "Could not read data"],
+  ["Смена аккаунта", "Account changed"],
+  ["Введено вручную", "Entered manually"],
+]);
+// @end-full
+
 let currentProfile, templates=[];
 function paint(p) {
   currentProfile=p;
@@ -20,12 +36,12 @@ function paint(p) {
   SwarmFaces.show($("emoji"),p,36);
   $("emoji").style.background = bg;
   $("emoji").style.borderColor = color;
-  $("name").textContent = `${p.name || "Профиль"}`;
-  const bits = [p.character && p.character !== p.name ? p.character : p.mascot_name, p.proxy_label, p.sub_date ? "до " + p.sub_date : ""].filter(Boolean);
+  $("name").textContent = `${p.name || extText("Profile", "Профиль")}`;
+  const bits = [p.character && p.character !== p.name ? p.character : p.mascot_name, p.proxy_label, p.sub_date ? extText("until ", "до ") + p.sub_date : ""].filter(Boolean);
   $("sub").textContent = bits.join(" · ") || "SwarmIt Browser";
   // @full-only
   if (!$("fiveVal")) return;
-  $("webState").textContent = p.status || "Источник недоступен";
+  $("webState").textContent = (extensionEnglish && statusLabels.get(p.status)) || p.status || extText("Source unavailable", "Источник недоступен");
   $("fiveVal").textContent = p.five == null ? "—" : p.five + "%";
   $("fiveBar").value = p.five ?? 0;
   $("weekVal").textContent = p.week == null ? "—" : p.week + "%";
@@ -45,7 +61,7 @@ $("openSidepanel")?.addEventListener("click", async () => {
     await chrome.sidePanel.open({ windowId: win.id });
     window.close();
   } catch (_) {
-    showToast("Боковая панель недоступна");
+    showToast(extText("Side panel unavailable", "Боковая панель недоступна"));
   }
 });
 
@@ -66,9 +82,9 @@ async function syncProfile() {
     const reply = await chrome.runtime.sendMessage({type: "polka_profile"});
     if (!reply?.ok) throw Error();
     paint(reply.profile);
-    $("connection").textContent = "На связи · " + reply.profile.character;
+    $("connection").textContent = extText("Connected · ", "На связи · ") + reply.profile.character;
   } catch {
-    $("connection").textContent = "Нет связи. Проверьте менеджер и привязку расширения.";
+    $("connection").textContent = extText("Disconnected. Check the manager and extension link.", "Нет связи. Проверьте менеджер и привязку расширения.");
     if (typeof POLKA_PROFILE !== "undefined") paint(POLKA_PROFILE);
   } finally { checking = false; }
 }
@@ -84,12 +100,12 @@ function paintCopies(){
   SwarmPrompts.compact(templates).forEach((value,i)=>{
     const text=SwarmPrompts.fill(value,currentProfile||{});
     const b=document.createElement('button');
-    b.title='Копировать · '+text.slice(0,110);b.setAttribute('aria-label',b.title);
+    b.title=extText("Copy · ", 'Копировать · ')+text.slice(0,110);b.setAttribute('aria-label',b.title);
     b.textContent=String(i+1);b.disabled=!text;
     b.onclick=async()=>{
       const manual=$('manualCopy');manual.hidden=true;
-      try{await navigator.clipboard.writeText(text);showToast('Скопировано');}
-      catch{manual.hidden=false;manual.value=text;manual.focus();manual.select();showToast('Нажмите Ctrl+C');}
+      try{await navigator.clipboard.writeText(text);showToast(extText("Copied", 'Скопировано'));}
+      catch{manual.hidden=false;manual.value=text;manual.focus();manual.select();showToast(extText("Press Ctrl+C", 'Нажмите Ctrl+C'));}
     };
     target.append(b);
   });
@@ -100,8 +116,8 @@ if($('copybar')){
     const panel=$('templates');panel.hidden=!panel.hidden;
     if(!panel.hidden)SwarmPrompts.editor($('clipeditor'),templates,async values=>{
       try{await chrome.storage.local.set({swarmCopies:values});templates=values;paintCopies();panel.hidden=true;}
-      catch{showToast('Изменения не сохранены');}
-    });
+      catch{showToast(extText("Changes not saved", 'Изменения не сохранены'));}
+    },extText);
   };
 }
 // @end-full

@@ -34,7 +34,7 @@ EXT_ASSETS = (
               # @full-only
               "watch.js", "parse.js", "chat_status.js",
               # @end-full
-              "worker.js", "badge.js", "popup.html", "panel.js", "sidepanel.html",
+              "worker.js", "badge.js", "popup.html", "language.js", "panel.js", "sidepanel.html",
               "newtab.html", "newtab.js", "ext.css", "site_credentials.js")
 
 

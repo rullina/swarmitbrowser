@@ -12,6 +12,7 @@ import sqlite3
 import stat
 import tempfile
 
+from app_paths import native_text
 from browser_runtime import process_exists
 import vault
 
@@ -29,35 +30,49 @@ def exclusive(parent):
             try:
                 msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError:
-                raise OSError("Закройте менеджер, доску и профили. Дождитесь завершения SWARM IT.") from None
+                raise OSError(native_text(
+                    "Close the manager, board and profiles. Wait for SWARM IT to exit.",
+                    "Закройте менеджер, доску и профили. Дождитесь завершения SWARM IT.")) from None
         yield
 
 
 def check_database(root, *, offline=True):
     db = root / "profiles.sqlite3"
     if not db.is_file():
-        raise OSError("В хранилище нет profiles.sqlite3.")
+        raise OSError(native_text(
+            "The profile store is missing profiles.sqlite3.",
+            "В хранилище нет profiles.sqlite3."))
     reject_link(root)
     reject_link(db)
     reject_link(root / "profiles")
     with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro", uri=True)) as c:
         if c.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
-            raise OSError("Нарушена целостность базы профилей.")
+            raise OSError(native_text(
+                "The profile database failed its integrity check.",
+                "Нарушена целостность базы профилей."))
         for uid, pid in c.execute("SELECT id,pid FROM profiles"):
             if not isinstance(uid, str) or len(uid)!=32 or any(ch not in '0123456789abcdef' for ch in uid):
-                raise OSError("Некорректный идентификатор в базе профилей.")
+                raise OSError(native_text(
+                    "Invalid profile ID in the database.",
+                    "Некорректный идентификатор в базе профилей."))
             profile = root / "profiles" / uid
             if not profile.is_dir():
-                raise OSError("Пропущен каталог профиля. Исходное хранилище сохранено.")
+                raise OSError(native_text(
+                    "A profile folder is missing. The original store is intact.",
+                    "Пропущен каталог профиля. Исходное хранилище сохранено."))
             reject_link(profile)
             if offline and process_exists(pid):
-                raise OSError("Сначала закройте окна профилей и дождитесь завершения браузера.")
+                raise OSError(native_text(
+                    "Close the profile windows and wait for the browser to exit first.",
+                    "Сначала закройте окна профилей и дождитесь завершения браузера."))
 
 
 def reject_link(path):
     info = path.lstat()
     if path.is_symlink() or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-        raise OSError("Ссылка или точка повторной обработки в хранилище. Копирование отменено.")
+        raise OSError(native_text(
+            "Copy canceled. The store contains a link or reparse point.",
+            "Ссылка или точка повторной обработки в хранилище. Копирование отменено."))
 
 
 def inventory(root):
@@ -80,7 +95,9 @@ def inventory(root):
                         h.update(chunk)
                 digest.update(h.digest())
             else:
-                raise OSError("Неподдерживаемый тип файла в хранилище.")
+                raise OSError(native_text(
+                    "Unsupported file type in the profile store.",
+                    "Неподдерживаемый тип файла в хранилище."))
     visit(root)
     return digest.hexdigest()
 
@@ -88,10 +105,10 @@ def inventory(root):
 def copy_verified(source, target, expected=None):
     fingerprint = inventory(source)
     if expected is not None and fingerprint != expected:
-        raise OSError("Резервная копия повреждена или изменена.")
+        raise OSError(native_text("The backup is damaged or has changed.", "Резервная копия повреждена или изменена."))
     shutil.copytree(source, target, symlinks=True)
     if inventory(target) != fingerprint or inventory(source) != fingerprint:
-        raise OSError("Содержимое копии отличается от оригинала.")
+        raise OSError(native_text("The copy differs from the original.", "Содержимое копии отличается от оригинала."))
     check_database(target, offline=False)
     return fingerprint
 
@@ -116,12 +133,12 @@ def backup(root):
 def restore(root, snapshot):
     copies = root.parent/"Backups"
     if snapshot.parent != copies or not snapshot.is_dir():
-        raise OSError("Выберите локальную резервную копию.")
+        raise OSError(native_text("Select a local backup.", "Выберите локальную резервную копию."))
     for path in (copies, snapshot, snapshot/"integrity.dpapi"):
         reject_link(path)
     seal = vault.decrypt_secret((snapshot/"integrity.dpapi").read_bytes())
     if not seal.startswith(SEAL_PREFIX):
-        raise OSError("Неизвестный формат резервной копии.")
+        raise OSError(native_text("Unknown backup format.", "Неизвестный формат резервной копии."))
     if root.exists():
         reject_link(root)
         # A broken database or missing profile folder may be the reason to restore.
@@ -132,7 +149,9 @@ def restore(root, snapshot):
             try:
                 with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro", uri=True)) as conn:
                     if any(process_exists(pid) for pid, in conn.execute("SELECT pid FROM profiles")):
-                        raise OSError("Закройте окна профилей перед восстановлением.")
+                        raise OSError(native_text(
+                            "Close the profile windows before restoring.",
+                            "Закройте окна профилей перед восстановлением."))
             except sqlite3.DatabaseError as exc:
                 if getattr(exc, "sqlite_errorname", "") not in {"SQLITE_NOTADB", "SQLITE_CORRUPT"}:
                     raise
@@ -171,5 +190,7 @@ def before_upgrade(root):
             with closing(sqlite3.connect(path)) as dest:
                 c.backup(dest)
                 if dest.execute("PRAGMA quick_check").fetchall()!=[("ok",)]:
-                    raise OSError("Не удалось проверить резервную копию базы.")
+                    raise OSError(native_text(
+                        "Could not verify the database backup.",
+                        "Не удалось проверить резервную копию базы."))
             path.rename(folder/("before-upgrade-"+secrets.token_hex(6)+".sqlite3"))

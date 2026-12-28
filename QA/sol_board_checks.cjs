@@ -10,7 +10,7 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
   });
   await page.reload();
 
-  const prefix = 'Одинаковое начало имени тестового профиля для узкой панели';
+  const prefix = 'Shared test profile name prefix for a narrow panel';
   const names = [prefix.padEnd(63,'а')+'А',prefix.padEnd(63,'а')+'Б'];
   assert.ok(names.every(name=>name.length===64));
   const now = Math.floor(Date.now()/1000);

@@ -1,4 +1,20 @@
 "use strict";
+const groupTextEnglish = globalThis.document?.documentElement?.lang === 'en';
+const groupText = (english, original) => groupTextEnglish ? english : original;
+// Only known host messages get translated. Never rewrite user text or stored records.
+const groupMessageLabels = new Map([
+  ["Не удалось применить действие. Проверьте данные группы.", "Action failed. Check group data."],
+  ["Ссылка не открылась. Используйте обычный браузер.", "Link failed to open. Use a regular browser."],
+  ["Другая группа успела изменить раскладку. Повторите действие.", "Another group changed the layout first. Repeat the action."],
+  ["Не удалось записать группы.", "Could not save groups."],
+  ["Панель не запустилась. Проверьте WebView2 и папку данных.", "Panel failed to start. Check WebView2 and the data folder."],
+  ["Не удалось открыть настройки.", "Could not open settings."],
+]);
+function groupMessage(text) {
+  if (!groupTextEnglish || typeof text !== 'string') return text;
+  return groupMessageLabels.get(text) || text.replace(/ · скопировано$/, ' · Copied');
+}
+
 (() => {
   const $=id=>document.getElementById(id);
   const el=(tag,cls='',text='')=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
@@ -16,17 +32,17 @@
   }
   const face=(p,s=28)=>{const a=el('img','face');a.src=p.photo;a.alt='';a.width=a.height=s;a.draggable=false;return a;};
   const chatSignals={
-    done:['✦','Новый ответ','Чат сообщил о новом ответе'],
-    generating:['↻','Генерация','Чат генерирует ответ'],
-    limit:['⊘','Лимит','Чат сообщил об исчерпанном лимите'],
-    login:['↪','Вход','Требуется вход в сервис'],
-    idle:['·','Чат открыт','Чат ожидает ввода'],
-    open:['?','Нет сигнала','Состояние чата недоступно']
+    done:['✦',groupText('New reply', 'Новый ответ'),groupText('Chat reported a new reply', 'Чат сообщил о новом ответе')],
+    generating:['↻',groupText('Generating', 'Генерация'),groupText('Chat is generating a reply', 'Чат генерирует ответ')],
+    limit:['⊘',groupText('Limit', 'Лимит'),groupText('Chat reported a quota limit', 'Чат сообщил об исчерпанном лимите')],
+    login:['↪',groupText('Sign in', 'Вход'),groupText('Service sign-in required', 'Требуется вход в сервис')],
+    idle:['·',groupText('Chat open', 'Чат открыт'),groupText('Waiting for input', 'Чат ожидает ввода')],
+    open:['?',groupText('No signal', 'Нет сигнала'),groupText('Chat status unavailable', 'Состояние чата недоступно')]
   };
   const atlasSignals={
-    waiting:['!','От вас'], handed:['↗','Передано'], one:['✓','В Атласе'],
-    many:['≋','Несколько'], none:['–','Нет связи'], unknown:['?','Нет данных'],
-    stale:['◷','Устарело'], legacy:['?','Без сверки'], mismatch:['?','Сверьте ID']
+    waiting:['!',groupText('Needs your input', 'От вас')], handed:['↗',groupText('Delivered', 'Передано')], one:['✓',groupText('In Atlas', 'В Атласе')],
+    many:['≋',groupText('Multiple', 'Несколько')], none:['–',groupText('Disconnected', 'Нет связи')], unknown:['?',groupText('No data', 'Нет данных')],
+    stale:['◷',groupText('Stale', 'Устарело')], legacy:['?',groupText('Unchecked', 'Без сверки')], mismatch:['?',groupText('Check ID', 'Сверьте ID')]
   };
   // This is the age of the shell's observation of an Atlas card.
   const hintLifetime=5*60*1000;
@@ -54,27 +70,27 @@
   if(native)document.body.classList.add('native');
   function atlasInfo(p,now=Date.now()){
     const hint=p.atlasHint;
-    if(hint===undefined&&p.job)return {kind:'legacy',detail:'Подпись старого хоста без времени наблюдения · '+p.job};
-    const unknown={kind:'unknown',detail:'Данные о связи с Атласом недоступны'};
+    if(hint===undefined&&p.job)return {kind:'legacy',detail:groupText('Legacy host label without observation time · ', 'Подпись старого хоста без времени наблюдения · ')+p.job};
+    const unknown={kind:'unknown',detail:groupText('Atlas link status unavailable', 'Данные о связи с Атласом недоступны')};
     if(hint?.match==='none'&&hint.seenAt===null){
-      return {kind:'none',detail:'Подходящих карточек нет · время наблюдения не передано'};
+      return {kind:'none',detail:groupText('No matching cards · No observation time reported', 'Подходящих карточек нет · время наблюдения не передано')};
     }
     const seen=utcStamp.test(hint?.seenAt)?Date.parse(hint.seenAt):NaN;
     if(!Number.isFinite(seen)||seen>now||seen<(hintSince.get(p.id)??-Infinity))return unknown;
-    const observed='Наблюдение в Атласе · '+observationTime.format(seen);
+    const observed=groupText('Observed in Atlas · ', 'Наблюдение в Атласе · ')+observationTime.format(seen);
     const expires=seen+hintLifetime;
-    if(now>=expires)return {kind:'stale',detail:'Данные о связи устарели · '+observed};
-    if(hint.match==='many')return {kind:'many',expires,detail:'Найдено несколько карточек · '+observed};
-    if(hint.match==='none')return {kind:'none',expires,detail:'Подходящих карточек нет · '+observed};
+    if(now>=expires)return {kind:'stale',detail:groupText('Stale link data · ', 'Данные о связи устарели · ')+observed};
+    if(hint.match==='many')return {kind:'many',expires,detail:groupText('Multiple matching cards · ', 'Найдено несколько карточек · ')+observed};
+    if(hint.match==='none')return {kind:'none',expires,detail:groupText('No matching cards · ', 'Подходящих карточек нет · ')+observed};
     const node=hint.node;
     if(hint.match!=='one'||typeof node!=='string'||!nodeId.test(node)||typeof hint.waiting!=='boolean')return unknown;
     const configured=normalizeNode(p.node||'');
-    if(configured&&configured!==node)return {kind:'mismatch',expires,detail:'Атлас показывает '+node+' · в карточке чата указан '+configured+' · '+observed};
+    if(configured&&configured!==node)return {kind:'mismatch',expires,detail:groupText('Atlas shows ', 'Атлас показывает ')+node+groupText(' · Chat card shows ', ' · в карточке чата указан ')+configured+' · '+observed};
     const prefix=node+' · ';
     const job=typeof p.job==='string'&&p.job.startsWith(prefix)?p.job.slice(prefix.length):'';
     const handed=job==='Результат передан'||job==='Передано';
     const kind=hint.waiting?'waiting':handed?'handed':'one';
-    const details=[hint.waiting?'Ждёт решения или проверки в «От вас»':'Найдена одна карточка',node,job,observed];
+    const details=[hint.waiting?groupText('Awaiting your decision or review under “Needs your input”', 'Ждёт решения или проверки в «От вас»'):groupText('One matching card', 'Найдена одна карточка'),node,job,observed];
     return {kind,node,expires,handed,detail:details.filter(Boolean).join(' · ')};
   }
   function updateBadge(badge,kind,[glyph,label],detail){
@@ -98,15 +114,15 @@
     });
     const pending=members().filter(p=>info.get(p.id).kind==='waiting').length;
     const badge=$('atlas').querySelector('.owner-count');
-    const count=pending?'От вас · '+pending:'';
+    const count=pending?groupText('Needs your input · ', 'От вас · ')+pending:'';
     if(badge){badge.hidden=!pending;if(badge.textContent!==count)badge.textContent=count;}
-    $('atlas').title=atlas?'Вернуться к чатам · A':'Атлас · A'+(pending?' · '+count+' в этой группе':'');
+    $('atlas').title=atlas?groupText('Back to chats · A', 'Вернуться к чатам · A'):groupText('Atlas · A', 'Атлас · A')+(pending?' · '+count+groupText(' in this group', ' в этой группе'):'');
     document.querySelectorAll('[data-group] b').forEach((b,i)=>{
       const n=at(i).filter(p=>p.state==='done').length;
-      b.hidden=!n;b.textContent=n||'';b.title=n?'Новые ответы · '+n:'';
+      b.hidden=!n;b.textContent=n||'';b.title=n?groupText('New replies · ', 'Новые ответы · ')+n:'';
     });
-    const summary='Группа '+(g+1)+'   ·   открыто '+opened().length+' из '+members().length+
-      '   ·   новых ответов '+members().filter(p=>p.state==='done').length;
+    const summary=groupText('Group ', 'Группа ')+(g+1)+groupText(' · open ', '   ·   открыто ')+opened().length+groupText(' of ', ' из ')+members().length+
+      groupText(' · new replies ', '   ·   новых ответов ')+members().filter(p=>p.state==='done').length;
     if($('summary').textContent!==summary)$('summary').textContent=summary;
     if(modal.open)liveDialog?.(info);
     if(!$('ownerPicker').hidden)updateOwnerPicker(info);
@@ -137,11 +153,11 @@
     return now&&now.group===p.group&&now.place===p.place&&now.open===p.open&&now.started===p.started;
   }
   function staleSelection(){
-    close();toast('Раскладка изменилась в другой группе. Выберите чат ещё раз.');
+    close();toast(groupText('Layout changed in another group. Select the chat again.', 'Раскладка изменилась в другой группе. Выберите чат ещё раз.'));
   }
   function choosePlace(p,next,callback){
-    show('Группа '+(next+1)+' · заняты все места');
-    body.append(el('p','','Кого заменить? Прежний чат останется в списке «＋ Чат» вместе с сессией.'));
+    show(groupText('Group ', 'Группа ')+(next+1)+groupText(' · All slots occupied', ' · заняты все места'));
+    body.append(el('p','',groupText('Which chat should move? The previous chat and its session stay under “＋ Chat”.', 'Кого заменить? Прежний чат останется в списке «＋ Чат» вместе с сессией.')));
     const list=el('div','list');
     for(const other of at(next).filter(q=>q.place).sort((a,b)=>a.place-b.place)){
       const b=btn('',()=>{
@@ -174,7 +190,7 @@
       return choosePlace(p,other,i=>{close();move(byId(p.id),i);});
     }
     if(zoom===p.id)zoom='';
-    commit();toast(titleOf(p)+' → Группа '+(other+1)+' · место '+p.place);
+    commit();toast(titleOf(p)+groupText(' → Group ', ' → Группа ')+(other+1)+groupText(' · Slot ', ' · место ')+p.place);
   }
   function swap(src,position){
     if(!src||src.group!==g||!src.place||src.place===position||position<1||position>6)return;
@@ -202,35 +218,35 @@
   }
   function switchGroup(i){if(native)return;g=i;atlas=false;zoom='';active='';render();}
   function chooseLayout(){
-    show('Расположение чатов');
+    show(groupText('Chat layout', 'Расположение чатов'));
     const list=el('div','list');
     for(const [key,name,hint] of [
-      ['auto','Авто','По занятым местам'],
-      ['column','Столбец','До трёх по вертикали'],
-      ['three','Три в ряд','На широком экране'],
-      ['four','2 × 2','Четыре окна'],
-      ['six','3 × 2 · По высоте','Ширина колонок постоянна'],
-      ['balanced','3 × 2 · По высоте и ширине','Расширять только высокие чаты'],
-      ['focus','Фокус','Первый чат крупнее']
+      ['auto',groupText('Auto', 'Авто'),groupText('Fit occupied slots', 'По занятым местам')],
+      ['column',groupText('Column', 'Столбец'),groupText('Up to three stacked', 'До трёх по вертикали')],
+      ['three',groupText('Three across', 'Три в ряд'),groupText('On a wide screen', 'На широком экране')],
+      ['four','2 × 2',groupText('Four windows', 'Четыре окна')],
+      ['six',groupText('3 × 2 · Fit height', '3 × 2 · По высоте'),groupText('Fixed column width', 'Ширина колонок постоянна')],
+      ['balanced',groupText('3 × 2 · Fit both axes', '3 × 2 · По высоте и ширине'),groupText('Expand tall chats only', 'Расширять только высокие чаты')],
+      ['focus',groupText('Focus', 'Фокус'),groupText('Larger first chat', 'Первый чат крупнее')]
     ]){
       const b=btn((styles[g]===key?'✓  ':'')+name,()=>{styles[g]=key;zoom='';close();commit();});
       b.dataset.layout=key;
       b.append(el('small','',hint));list.append(b);
     }
-    body.append(list,row(btn('Свернуть все',()=>{members().forEach(p=>p.open=false);close();zoom='';commit();})));
+    body.append(list,row(btn(groupText('Collapse all', 'Свернуть все'),()=>{members().forEach(p=>p.open=false);close();zoom='';commit();})));
   }
   function manualCopy(text){
-    show('Выделенный текст · Ctrl+C');
+    show(groupText('Selected text · Ctrl+C', 'Выделенный текст · Ctrl+C'));
     const t=el('textarea');t.rows=4;t.value=text;t.readOnly=true;
-    t.setAttribute('aria-label','Текст для копирования');body.append(t);t.focus();t.select();
+    t.setAttribute('aria-label',groupText('Text to copy', 'Текст для копирования'));body.append(t);t.focus();t.select();
   }
   function copyBar(p){
     const bar=el('div','copybar');
     SwarmPrompts.compact(custom).forEach((template,i)=>{
       const text=SwarmPrompts.fill(template,p);
-      const b=btn('Копировать · '+text.slice(0,110),async()=>{
+      const b=btn(groupText('Copy · ', 'Копировать · ')+text.slice(0,110),async()=>{
         if(native){host({type:'copy',id:p.id,text});return;}
-        try{await navigator.clipboard.writeText(text);toast(titleOf(p)+' · скопировано');}
+        try{await navigator.clipboard.writeText(text);toast(titleOf(p)+groupText(' · copied', ' · скопировано'));}
         catch{manualCopy(text);}
       });
       b.textContent='';if(!i)b.append(icon('prompt'));
@@ -239,19 +255,19 @@
     return bar;
   }
   function editCopies(){
-    show('Кнопки копирования');
+    show(groupText('Copy buttons', 'Кнопки копирования'));
     const form=el('div','editcopies');
     const base=JSON.stringify(custom);
-    body.append(el('p','','До четырёх кнопок для обеих групп. Подстановки — {имя}, {роль}, {группа}, {узел}. Оставьте лишнюю строку пустой. Здесь нельзя хранить секреты.'),form);
+    body.append(el('p','',groupText('Up to four buttons shared by both groups. Placeholders — {имя}, {роль}, {группа}, {узел}. Leave unused lines blank. Never store secrets here.', 'До четырёх кнопок для обеих групп. Подстановки — {имя}, {роль}, {группа}, {узел}. Оставьте лишнюю строку пустой. Здесь нельзя хранить секреты.')),form);
     SwarmPrompts.editor(form,custom,values=>{
-      if(base!==JSON.stringify(custom)){close();toast('Кнопки уже изменены в другой группе. Откройте настройки заново.');return;}
+      if(base!==JSON.stringify(custom)){close();toast(groupText('Buttons changed in another group. Reopen settings.', 'Кнопки уже изменены в другой группе. Откройте настройки заново.'));return;}
       custom=values;close();commit();
-    });
+    },groupText);
   }
   function who(p,launch=false,position=0){
-    show('Кто я?');
+    show(groupText('Who am I?', 'Кто я?'));
     const role=el('input');role.maxLength=48;role.value=p.role;
-    const node=el('input');node.value=p.node||'';node.placeholder='Например, М2 или issue-350';node.spellcheck=false;
+    const node=el('input');node.value=p.node||'';node.placeholder=groupText('For example, M2 or issue-350', 'Например, М2 или issue-350');node.spellcheck=false;
     node.setAttribute('aria-describedby','node-format node-match');
     const format=el('div','node-note');format.id='node-format';format.setAttribute('aria-live','polite');
     const match=el('div','node-note');match.id='node-match';match.setAttribute('aria-live','polite');
@@ -260,11 +276,11 @@
       const invalid=String(value===null);
       if(node.getAttribute('aria-invalid')!==invalid)node.setAttribute('aria-invalid',invalid);
       const rule=value===null
-        ?'Введите М0–М4 или ID до 72 знаков из латиницы, цифр, дефиса и подчёркивания. Сохранённый узел — '+(p.node||'пусто')+'.'
-        :value?value+' · '+(value===p.node?'допустимый формат ID':'будет сохранён как ID'):'Узел вручную не задан';
+        ?groupText('Enter M0–M4 or an ID of up to 72 Latin letters, digits, hyphens or underscores. Saved node — ', 'Введите М0–М4 или ID до 72 знаков из латиницы, цифр, дефиса и подчёркивания. Сохранённый узел — ')+(p.node||groupText('empty', 'пусто'))+'.'
+        :value?value+' · '+(value===p.node?groupText('valid ID format', 'допустимый формат ID'):groupText('will be saved as an ID', 'будет сохранён как ID')):groupText('No manual node assigned', 'Узел вручную не задан');
       if(format.textContent!==rule)format.textContent=rule;
       const detail=value===null||value===saved?info.detail
-        :value&&info.node===value?info.detail:'Сверка новой привязки появится после сохранения и наблюдения в Атласе';
+        :value&&info.node===value?info.detail:groupText('Save the link and wait for Atlas to report it before checking.', 'Сверка новой привязки появится после сохранения и наблюдения в Атласе');
       if(match.textContent!==detail)match.textContent=detail;
     }
     node.oninput=()=>explainNode();
@@ -275,14 +291,14 @@
     const label=(title,f)=>{const l=el('label','',title);l.append(f);return l;};
     let expected=launch?seat(position)?.id:null;
     const places=el('select');
-    const conflict=label('Место изменилось. Выберите, куда открыть чат',places);
+    const conflict=label(groupText('Slot changed. Choose where to open the chat', 'Место изменилось. Выберите, куда открыть чат'),places);
     conflict.hidden=true;
     function pickAgain(){
       position=0;
       const choices=Array.from({length:6},(_,i)=>seat(i+1));
-      places.replaceChildren(new Option('Выберите место',''));
+      places.replaceChildren(new Option(groupText('Choose a slot', 'Выберите место'),''));
       choices.forEach((other,i)=>places.add(new Option(
-        (i+1)+' · '+(other?'Заменить чат «'+titleOf(other)+'»':'Свободно'),String(i+1))));
+        (i+1)+' · '+(other?groupText('Replace chat «', 'Заменить чат «')+titleOf(other)+'»':groupText('Free', 'Свободно')),String(i+1))));
       places.onchange=()=>{
         position=Number(places.value);
         expected=choices[position-1]?.id;
@@ -293,7 +309,7 @@
     function apply(){
       const current=byId(p.id);
       if(!sameSeat(p)||current.role!==p.role||current.node!==p.node||current.service!==p.service){
-        close();toast('Другая группа изменила этот чат. Откройте карточку ещё раз.');return;
+        close();toast(groupText('Another group changed this chat. Reopen its card.', 'Другая группа изменила этот чат. Откройте карточку ещё раз.'));return;
       }
       const value=normalizeNode(node.value);
       if(value===null){node.focus();return;}
@@ -311,10 +327,10 @@
     }
     const intro=row(face(p,58),el('h2','',titleOf(p)),el('span','',p.name!==titleOf(p)?'· '+p.name:''));
     explainNode();
-    body.append(intro,label('Роль в проекте',role),label('Узел Атласа',node),format,match,label('Сервис',service),conflict,
-      el('p','','Кнопка с буфером в заголовке копирует текст. Вставить его в чат можно через Ctrl+V.'),
-      row(primary(launch?'Открыть чат':'Сохранить',apply)));
-    if(!launch)body.append(row(btn('Освободить место',()=>{
+    body.append(intro,label(groupText('Project role', 'Роль в проекте'),role),label(groupText('Atlas node', 'Узел Атласа'),node),format,match,label(groupText('Service', 'Сервис'),service),conflict,
+      el('p','',groupText('The clipboard button in the header copies the text. Press Ctrl+V in chat to paste.', 'Кнопка с буфером в заголовке копирует текст. Вставить его в чат можно через Ctrl+V.')),
+      row(primary(launch?groupText('Open chat', 'Открыть чат'):groupText('Save', 'Сохранить'),apply)));
+    if(!launch)body.append(row(btn(groupText('Free slot', 'Освободить место'),()=>{
       const current=byId(p.id);
       if(!sameSeat(p))return staleSelection();
       if(current?.group===g){current.open=false;current.place=0;zoom='';commit();}
@@ -322,32 +338,32 @@
     })));
   }
   function choosePerson(position=0){
-    show(position?'Добавить чат · место '+position:'Добавить чат');
+    show(position?groupText('Add chat · Slot ', 'Добавить чат · место ')+position:groupText('Add chat', 'Добавить чат'));
     const list=el('div','list');
     for (const p of profiles.filter(p=>p.group!==g||!p.open)){
       const b=btn('',()=>{
         if(!sameSeat(p)||(position&&seat(position)))return staleSelection();
         enter(p,true,position);
       });
-      b.append(face(p),titleOf(p),el('small','',p.group!==g?'Из группы '+(p.group+1):p.place?'Свёрнут · '+p.place:p.started?'Открыть':'Кто я?'));
+      b.append(face(p),titleOf(p),el('small','',p.group!==g?groupText('From group ', 'Из группы ')+(p.group+1):p.place?groupText('Collapsed · ', 'Свёрнут · ')+p.place:p.started?groupText('Open', 'Открыть'):groupText('Who am I?', 'Кто я?')));
       list.append(b);
     }
-    body.append(el('p','','Выберите персонажа. Чат из другой группы переместится сюда. Чтобы освободить место, нажмите на имя в заголовке чата.'),list);
+    body.append(el('p','',groupText('Choose a character. Selecting a chat from another group moves it here. Click a chat name in the header to free its slot.', 'Выберите персонажа. Чат из другой группы переместится сюда. Чтобы освободить место, нажмите на имя в заголовке чата.')),list);
   }
   function command(ids,what){
     if(native)host({type:'command',ids,what});
     else ids.forEach(id=>what==='settings'?settings.add(id):settings.delete(id));
-    close();render();toast((what==='settings'?'Открываем настройки':'Назад к чатам')+' · '+ids.length);
+    close();render();toast((what==='settings'?groupText('Opening settings', 'Открываем настройки'):groupText('Back to chats', 'Назад к чатам'))+' · '+ids.length);
   }
   function batch(){
-    show('Действия · Группа '+(g+1));
+    show(groupText('Actions · Group ', 'Действия · Группа ')+(g+1));
     const all=opened(),ids=all.filter(p=>!atlas&&(!zoom||p.id===zoom)&&p.service==='ChatGPT').map(p=>p.id);
     const list=el('div','list');
-    const b=btn('Открыть настройки ChatGPT · '+ids.length,()=>command(ids,'settings'));b.disabled=!ids.length;
-    const back=btn('Вернуться к чатам',()=>command(ids,'back'));back.disabled=!ids.length;
-    list.append(b,back,btn('Кнопки копирования',editCopies),btn('Свернуть все панели',()=>{all.forEach(p=>p.open=false);zoom='';close();commit();}),
-      btn('Развернуть все на сетке',()=>{members().filter(p=>p.place).forEach(p=>p.open=true);zoom='';atlas=false;close();commit();}));
-    body.append(el('p','','Настройки откроются только в видимых панелях ChatGPT этой группы. Данные аккаунта не меняются.'),list);
+    const b=btn(groupText('Open ChatGPT settings · ', 'Открыть настройки ChatGPT · ')+ids.length,()=>command(ids,'settings'));b.disabled=!ids.length;
+    const back=btn(groupText('Return to chats', 'Вернуться к чатам'),()=>command(ids,'back'));back.disabled=!ids.length;
+    list.append(b,back,btn(groupText('Copy buttons', 'Кнопки копирования'),editCopies),btn(groupText('Collapse all panels', 'Свернуть все панели'),()=>{all.forEach(p=>p.open=false);zoom='';close();commit();}),
+      btn(groupText('Expand all in grid', 'Развернуть все на сетке'),()=>{members().filter(p=>p.place).forEach(p=>p.open=true);zoom='';atlas=false;close();commit();}));
+    body.append(el('p','',groupText('Settings open only in visible ChatGPT panels in this group. Account data stays unchanged.', 'Настройки откроются только в видимых панелях ChatGPT этой группы. Данные аккаунта не меняются.')),list);
   }
   function setAtlas(open){
     atlas=open;render();
@@ -373,11 +389,11 @@
     ownerRowsKey=key;
     const focused=document.activeElement;
     const focus=focused?.dataset.ownerProfile;
-    $('ownerNote').textContent=rows.length?'Сверьте исполнителя и код узла или номер задачи по ссылкам в «От вас».':'Свежих совпадений для «От вас» пока нет. Список вопросов и обновление доступны в Атласе.';
+    $('ownerNote').textContent=rows.length?groupText('Check the worker and node code or task number using the links in “Needs your input”.', 'Сверьте исполнителя и код узла или номер задачи по ссылкам в «От вас».'):groupText('No fresh matches for “Needs your input”. Open Atlas to see questions or refresh.', 'Свежих совпадений для «От вас» пока нет. Список вопросов и обновление доступны в Атласе.');
     list.replaceChildren();
     for(const p of rows){
       const node=info.get(p.id).node;
-      const place=p.place?'Группа '+(p.group+1)+' · место '+p.place:'Группа '+(p.group+1)+' · без места';
+      const place=p.place?groupText('Group ', 'Группа ')+(p.group+1)+groupText(' · Slot ', ' · место ')+p.place:groupText('Group ', 'Группа ')+(p.group+1)+groupText(' · No slot', ' · без места');
       const here=p.group===g&&p.place;
       const entry=here?btn(titleOf(p)+' · '+node+' · '+place,()=>{
         const current=byId(p.id);
@@ -398,12 +414,12 @@
   }
   function mapDemo(){
     const box=el('section','atlas');
-    const go=el('a','','Открыть оригинал');go.href=atlasUrl;go.target='_blank';go.rel='noopener noreferrer';
-    const actions=btn('От вас',()=>{demoActions=!demoActions;demoTask='';render();});
+    const go=el('a','','Open original');go.href=atlasUrl;go.target='_blank';go.rel='noopener noreferrer';
+    const actions=btn('Needs your input',()=>{demoActions=!demoActions;demoTask='';render();});
     actions.setAttribute('aria-pressed',String(demoActions));
-    box.append(row(el('h2','','Квартал 01 · Атлас'),el('div','spacer'),actions,go));
+    box.append(row(el('h2','','Kvartal 01 · Atlas'),el('div','spacer'),actions,go));
     const grid=el('div','map');
-    const tasks=['Первый запуск общего проекта','Сборка демо','Прототип комнаты','Импорт моделей','Поведение NPC','Проверка сцен','Локализация','Сверка с планом'];
+    const tasks=['First shared project launch','Demo build','Room prototype','Model import','NPC behavior','Scene check','Localization','Plan review'];
     members().forEach((p,i)=>{
       const item=atlasInfo(p);
       if(demoActions&&item.kind!=='waiting')return;
@@ -417,22 +433,22 @@
     if(selected?.group===g&&(!demoActions||item.kind==='waiting')){
       box.append(el('p','demo-question',(item.node?item.node+' · ':'')+(selected.hint||selected.question)));
     }
-    if(!grid.childElementCount)grid.append(el('p','','В этой группе нет вопросов к вам.'));
+    if(!grid.childElementCount)grid.append(el('p','','This group has no questions for you.'));
     box.append(grid);return box;
   }
   function sample(p){
     const pane=el('div','pane');
     const thread=el('div','thread');
     if(settings.has(p.id)){
-      thread.append(el('h2','','Настройки ChatGPT'),el('p','','Учётная запись · Персонализация · Уведомления'),el('p','mockStatus','Демонстрация. Настройки не изменены.'),btn('Вернуться в чат',()=>{settings.delete(p.id);render();},'back',true));
+      thread.append(el('h2','','ChatGPT settings'),el('p','','Account · Personalization · Notifications'),el('p','mockStatus','Demo. Settings unchanged.'),btn('Back to chat',()=>{settings.delete(p.id);render();},'back',true));
     }else{
       const speak=el('div','speaker');speak.append(el('i'),p.service);
       thread.append(el('div','question',p.question),speak,el('p','',p.answer),el('p','mockStatus',p.hint||''));
       const compose=el('div','compose'),text=el('textarea');
-      text.rows=1;text.placeholder='Черновик…';text.id=p.id+'-draft';text.value=draft[p.id]||'';text.spellcheck=false;text.setAttribute('aria-label','Черновик · '+titleOf(p));
+      text.rows=1;text.placeholder='Draft…';text.id=p.id+'-draft';text.value=draft[p.id]||'';text.spellcheck=false;text.setAttribute('aria-label','Draft · '+titleOf(p));
       const size=()=>text.rows=Math.min(5,Math.max(1,Math.ceil(text.value.length/47)));
       text.oninput=()=>{draft[p.id]=text.value;size();};size();
-      compose.append(text,el('span','draft','Демо'));
+      compose.append(text,el('span','draft','Demo'));
       pane.append(thread,compose);return pane;
     }
     pane.append(thread);return pane;
@@ -461,23 +477,23 @@
       const glyph=el('span','signal-glyph');glyph.setAttribute('aria-hidden','true');
       badge.append(glyph,el('span'));signals.append(badge);
     }
-    const number=el('kbd','',String(slot(p)));number.title='Место в группе';
-    const transfer=btn('В группу '+(2-g),()=>move(p),'move');transfer.className='transfer';
+    const number=el('kbd','',String(slot(p)));number.title=groupText('Group slot', 'Место в группе');
+    const transfer=btn(groupText('Move to group ', 'В группу ')+(2-g),()=>move(p),'move');transfer.className='transfer';
     if(!p.open){
-      const reopen=identity('Развернуть на месте',()=>enter(p));
+      const reopen=identity(groupText('Expand in place', 'Развернуть на месте'),()=>enter(p));
       reopen.classList.add('reopen');
-      tab.append(number,reopen,signals,transfer,btn('Развернуть на месте',()=>enter(p),'restore'));
+      tab.append(number,reopen,signals,transfer,btn(groupText('Expand in place', 'Развернуть на месте'),()=>enter(p),'restore'));
       tab.onclick=e=>{if(!e.target.closest('button'))enter(p);};
       a.append(tab);return a;
     }
-    const name=identity('Кто я?',()=>who(p));
+    const name=identity(groupText('Who am I?', 'Кто я?'),()=>who(p));
     name.onkeydown=e=>{
       if(!e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
       e.preventDefault();swap(p,p.place+(e.key==='ArrowRight'?1:-1));document.querySelector('article.active .role')?.focus();
     };
-    name.title+=' · Alt + ← или → меняет место';
-    const fold=btn('Свернуть',()=>shrink(p),'min');fold.className='fold-tool';
-    const expand=btn(zoom?'Вернуть сетку':'Развернуть',()=>full(p),zoom?'restore':'expand');expand.className='full-tool';
+    name.title+=groupText(' · Alt + ← or → changes slots', ' · Alt + ← или → меняет место');
+    const fold=btn(groupText('Collapse', 'Свернуть'),()=>shrink(p),'min');fold.className='fold-tool';
+    const expand=btn(zoom?groupText('Restore grid', 'Вернуть сетку'):groupText('Expand', 'Развернуть'),()=>full(p),zoom?'restore':'expand');expand.className='full-tool';
     tab.append(number,name,el('div','spacer'),signals,copyBar(p),transfer,fold,expand);
     a.append(tab);
     const view=native?el('div','pane'):sample(p);a.append(view);
@@ -488,24 +504,24 @@
     if(!ready)return;
     if(!members().some(p=>p.id===zoom&&p.open))zoom='';
     $('compare').hidden=native;$('privacy').hidden=native;
-    $('groups').hidden=native;$('groupName').textContent=native?'Группа '+(g+1):'';
+    $('groups').hidden=native;$('groupName').textContent=native?groupText('Group ', 'Группа ')+(g+1):'';
     if(native){
       const target=$('groupDrop');
-      target.hidden=false;target.textContent='Перетащить в группу '+(2-g);
+      target.hidden=false;target.textContent=groupText('Drag to group ', 'Перетащить в группу ')+(2-g);
       bindGroupDrop(target,1-g);
     }
-    $('principle').textContent=mode==='chrome'?'Отдельные окна · входы и расширения Chrome сохраняются':'Общая рамка · отдельный вход один раз на профиль';
+    $('principle').textContent=mode==='chrome'?'Separate windows · Keep Chrome sign-ins and extensions':'Shared frame · Sign in once per profile';
     document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
     document.querySelectorAll('[data-group]').forEach((b,i)=>{
-      b.textContent='Группа '+(i+1);b.setAttribute('aria-pressed',String(g===i));
+      b.textContent=groupText('Group ', 'Группа ')+(i+1);b.setAttribute('aria-pressed',String(g===i));
       b.append(el('b'));});
     $('atlas').classList.toggle('on',atlas);
-    $('atlas').replaceChildren(icon(atlas?'back':'atlas'),atlas?'К чатам':'Атлас');
+    $('atlas').replaceChildren(icon(atlas?'back':'atlas'),atlas?groupText('Chats', 'К чатам'):groupText('Atlas', 'Атлас'));
     if(!atlas)$('atlas').append(el('span','owner-count'));
     $('ownerChat').hidden=!atlas;
     if(!atlas)setOwnerPicker(false);
-    $('arrange').replaceChildren(icon('grid'),'Сетка');$('arrange').title='Сетка';
-    $('all').replaceChildren(icon('all'),'Группа');$('all').title='Действия со всей группой';
+    $('arrange').replaceChildren(icon('grid'),groupText('Grid', 'Сетка'));$('arrange').title=groupText('Grid', 'Сетка');
+    $('all').replaceChildren(icon('all'),groupText('Group', 'Группа'));$('all').title=groupText('Group actions', 'Действия со всей группой');
     const stage=$('stage'),style=styles[g];
     const slots=SwarmSlots.columns(members(),style);
     const expanded=zoom&&byId(zoom);
@@ -518,17 +534,17 @@
     else if(expanded)stage.replaceChildren(card(expanded));
     else if(!slots.length){
       const empty=el('div','empty');
-      empty.append(el('h2','','Кого открыть в этой группе?'));
+      empty.append(el('h2','',groupText('Who should open in this group?', 'Кого открыть в этой группе?')));
       const choices=el('div','choices');
       members().forEach(p=>{const b=btn('',()=>enter(p));b.append(face(p,36),titleOf(p));choices.append(b);});
-      empty.append(choices,btn('＋ Добавить чат',()=>choosePerson()));stage.replaceChildren(empty);
+      empty.append(choices,btn(groupText('＋ Add chat', '＋ Добавить чат'),()=>choosePerson()));stage.replaceChildren(empty);
     }else stage.replaceChildren(...slots.map(column=>{
       const stack=el('section','stack');
       for(const position of column){
         const p=seat(position);
         if(p)stack.append(card(p));
         else {
-          const vacant=btn('＋  Чат · '+position,()=>choosePerson(position));
+          const vacant=btn(groupText('＋ Chat · ', '＋  Чат · ')+position,()=>choosePerson(position));
           vacant.className='vacant';bindDrop(vacant,position);stack.append(vacant);
         }
       }
@@ -536,7 +552,7 @@
     }));
     for(const t of stage.querySelectorAll('article .thread'))t.scrollTop=scrolls.get(t.closest('article').dataset.id)||0;
     $('windowsBar').hidden=mode!=='chrome';
-    if(mode==='chrome')$('windowsBar').replaceChildren(el('small','','Окна Windows'),...members().filter(p=>p.started).map(p=>{const b=btn('',()=>enter(p));b.append(face(p,20),titleOf(p));return b;}));
+    if(mode==='chrome')$('windowsBar').replaceChildren(el('small','',groupText('Windows', 'Окна Windows')),...members().filter(p=>p.started).map(p=>{const b=btn('',()=>enter(p));b.append(face(p,20),titleOf(p));return b;}));
     liveSignals();
     layout();
   }
@@ -565,19 +581,19 @@
     });
   }
   function compare(){
-    show('Две группы на мониторе 2560 × 1440',true);
+    show('Two groups on a 2560 × 1440 display',true);
     body.innerHTML=`
-    <p>Одинаковые чаты и черновики в двух режимах. Раскрытие на месте доступно в приложении в режиме А. Переключите вариант наверху, сверните панель, перенесите её стрелками и откройте Атлас.</p>
+    <p>Both modes use the same chats and drafts. In the app, mode A lets you expand a chat in place. Switch modes at the top, collapse a panel, move it with the arrows and open Atlas.</p>
     <div class="twocol">
-     <div><h2>А · Одна рамка на группу</h2><p>Два окна WebView2, по одному на рабочий стол. Внутри — до шести видимых панелей.</p>
-     <h3>Удобно</h3><ul><li>Одно сворачивание прячет всю группу. Свёрнутый чат остаётся тонкой строкой на своём месте. Сосед по вертикали получает свободную высоту.</li><li>Можно работать в соседних панелях, перетаскивать их и раскрывать Атлас поверх сетки.</li><li>Полезная площадь больше, общая строка инструментов.</li></ul>
-     <h3>Цена</h3><ul><li>В каждый профиль нужно войти один раз. Перенос между группами сохраняет действующую сессию. Google и другие провайдеры иногда блокируют встроенный вход.</li><li>Расширения и профиль Chrome не переезжают. Нужен Microsoft Edge WebView2 Runtime.</li><li>Шесть тяжёлых страниц расходуют память и в одном окне.</li></ul></div>
-     <div><h2>Б · Отдельные окна Chrome</h2><p>Менеджер расставляет окна на двух столах. Внизу прототип показывает их на панели задач.</p>
-     <h3>Удобно</h3><ul><li>Уже открытые аккаунты, закладки и расширения остаются в Chrome.</li><li>Можно вернуть обычное окно с вкладками и панелью расширений через настройки.</li><li>Каждое окно можно вынести на отдельный монитор.</li></ul>
-     <h3>Цена</h3><ul><li>Windows видит каждое окно. Alt+Tab и ручное сворачивание остаются.</li><li>Компактный режим скрывает строку адреса и вкладки. Остаётся системный заголовок, а для кнопок расширений может потребоваться обычное окно.</li><li>Windows иногда требует вручную перенести окно через Win+Tab.</li></ul></div>
-    </div><p class="callout"><b>Мой выбор для твоего сценария — А с запасным Chrome.</b> Сначала проверить вход на одном аккаунте, набор текста, загрузку файлов и возврат из Атласа. Если авторизация не проходит, эту работу оставить в обычном Chrome.</p>
-    <p class="fine">Это локальная модель интерфейса. Ответы вымышленные. Режим Б иллюстрирует отдельные окна, сам HTML не управляет Windows. Шаблоны и черновики живут до перезагрузки.</p>`;
-    body.append(row(primary('Попробовать А',()=>{mode='desk';close();render();}),btn('Попробовать Б',()=>{mode='chrome';close();render();})));
+     <div><h2>A · One frame per group</h2><p>Two WebView2 windows, one per desktop, with up to six visible panels each.</p>
+     <h3>Benefits</h3><ul><li>Minimize once to hide the whole group. A collapsed chat keeps a slim header in its slot. The panel above or below gains the extra height.</li><li>Work in adjacent panels, drag them and open Atlas over the grid.</li><li>A shared toolbar leaves more room for chats.</li></ul>
+     <h3>Trade-offs</h3><ul><li>Sign in once per profile. Moving between groups keeps the session. Google and other providers sometimes block embedded sign-in.</li><li>Chrome profiles and extensions stay in Chrome. Microsoft Edge WebView2 Runtime is required.</li><li>Six heavy pages still use memory in one window.</li></ul></div>
+     <div><h2>B · Separate Chrome windows</h2><p>The manager arranges windows on two desktops. The prototype shows them on the taskbar below.</p>
+     <h3>Benefits</h3><ul><li>Keep existing Chrome sessions, bookmarks and extensions.</li><li>Restore normal windows with tabs and the extension toolbar in settings.</li><li>Move each window to a separate monitor.</li></ul>
+     <h3>Trade-offs</h3><ul><li>Windows treats each window separately. You still switch with Alt+Tab and minimize manually.</li><li>Compact mode hides the address bar and tabs. The system title remains. Extension buttons may require a normal window.</li><li>Windows sometimes requires moving a window manually with Win+Tab.</li></ul></div>
+    </div><p class="callout"><b>I’d choose A here and keep Chrome as a backup.</b> First test sign-in on one account, typing, uploads and returning from Atlas. If sign-in fails, keep that work in standard Chrome.</p>
+    <p class="fine">This local prototype uses fictional replies. Mode B illustrates separate windows. The HTML cannot control Windows. Templates and drafts last until reload.</p>`;
+    body.append(row(primary('Try A',()=>{mode='desk';close();render();}),btn('Try B',()=>{mode='chrome';close();render();})));
   }
   $('atlas').onclick=switchAtlas;$('ownerChat').onclick=toggleOwnerPicker;$('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});
@@ -617,7 +633,7 @@
           p.state=m.state;p.job=m.job;p.atlasHint=m.atlasHint;
           liveSignals();
         }
-      }else if(m.type==='info')toast(m.text);
+      }else if(m.type==='info')toast(groupMessage(m.text));
       else if(m.type==='atlas')switchAtlas();
       else if(m.type==='atlasOff')setAtlas(false);
       else if(m.type==='copyFailed')manualCopy(m.text);

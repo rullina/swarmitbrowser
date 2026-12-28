@@ -15,7 +15,10 @@ try{
  await openLocal(p,'SwarmIt-Prototype.html');
  const click=s=>p.locator(s).first().click(), n=()=>p.locator('article').count();
  assert.equal(await n(),6);await p.screenshot({path:output('SwarmIt-Workspace.png')});
- await click('#versus');await p.screenshot({path:output('versus.png')});await click('#close');
+ await click('#versus');
+ assert.equal(await p.locator('#topic').textContent(),'Two groups on a 2560 × 1440 display');
+ assert.match(await p.locator('#body .callout').textContent(),/keep Chrome as a backup/);
+ await p.screenshot({path:output('versus.png')});await click('#close');
  await p.locator('textarea').first().fill('123456');assert.equal(await n(),6);
  const geometry=()=>p.locator('article').evaluateAll(nodes=>Object.fromEntries(nodes.map(el=>{const {x,y,width,height}=el.getBoundingClientRect();return [el.dataset.slot,{x,y,width,height}]})));
  const initial=await geometry();
@@ -30,10 +33,10 @@ try{
  assert.equal(await p.locator('textarea').first().inputValue(),'123456');
  await click('#all');await p.getByText('Кнопки копирования',{exact:true}).click();
  await p.getByText('＋ Кнопка',{exact:true}).click();
- await p.locator('.editcopies textarea').last().fill('Моя роль — {роль}');
+ await p.locator('.editcopies textarea').last().fill('My role is {роль}');
  await click('#body .primary');
  await p.locator('[data-slot="3"] .copybar button').last().click();
- assert.equal(await p.evaluate(()=>window.copied),'Моя роль — Интерфейс');
+ assert.equal(await p.evaluate(()=>window.copied),'My role is Interface');
  await click('article [title="В группу 2"]');assert.equal(await n(),5);await click('[data-group="1"]');assert.equal(await n(),4);
  assert.match(await p.locator('[data-id="chat-14"] textarea').inputValue(),/123456/);
  await click('#atlas');assert.equal(await p.locator('.map button').count(),9);await click('#atlas');

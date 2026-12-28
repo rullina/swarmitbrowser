@@ -87,3 +87,9 @@ python QA/launcher_smoke.py --browser-only
 Both Windows builds run `QA/chatgpt_extension.py` during packaging. For source runs execute `python QA/chatgpt_extension.py` once from the root. The unpacked copy lives in ignored `SwarmItBrowser/chatgpt-extension`. Close profiles and move the old folder outside the project before updating.
 
 The script pins version, Chrome Web Store URL and archive SHA-256. Before updating verify publisher, permissions, version and ID `hehggadaopoacecdllhhajmbjkdcmajg`. Packaging checks the archive hash and CRX3 header public key. Chromium uses the same `key` in the unpacked manifest to preserve the ID. On Windows `QA/launcher_smoke.py` checks background startup under this ID and communication with the local SWARM IT extension in a clean profile. Account connection and permission grants remain manual.
+
+## English desktop labels
+
+Add `--english-labels` when packaging Full or Multi for Windows. Omit it to keep Russian. The option translates the packaged manager, board, groups where available, SwarmDesk captions and extension metadata. Native startup, backup, recovery and taskbar messages follow the packaged manager language. Source templates and installed copies stay unchanged.
+
+Run `python QA/check_desktop_labels.py` after staging Multi with `python QA/browser_checks.py`. Keep `QA/desktop_labels.json` in sync with visible template text. A missing translation stops the English build. Keep IDs, form values, call signs, native host messages and saved defaults stable. Use ISO dates for English examples.

@@ -45,7 +45,7 @@ class AddedFeatures(unittest.TestCase):
     def origin(self, uid):
         return usage.extension_origin(self.root/"usage-addon"/uid)
 
-    def create(self,name="Личный"):
+    def create(self,name="Personal"):
         return self.do(dict(action='create',name=name,engine="Chrome",proxy="http://proxy.example:80"))['id']
 
     def get(self,uid):
@@ -59,7 +59,7 @@ class AddedFeatures(unittest.TestCase):
         folder=Path(result['path'])
         files={f.name for f in folder.iterdir()}
         self.assertTrue({'manifest.json','local.js','identity.js','worker.js','watch.js','parse.js',
-                         'badge.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
+                         'badge.js','language.js','panel.js','popup.html','sidepanel.html','newtab.html','newtab.js',
                          'ext.css','faces.js','prompts.js','observe.js','chat_status.js','site_credentials.js',
                          'icon16.png','icon48.png','icon128.png'}.issubset(files))
         binding=json.loads((folder/'local.js').read_text().split(' = ')[1].strip().rstrip(';'))
@@ -91,20 +91,20 @@ class AddedFeatures(unittest.TestCase):
         self.assertEqual(len({characters.slot(p["character"]) for p in profiles}),50)
 
     def test_callsigns_are_assigned_once_and_preserved_in_the_extension(self):
-        uid=self.do(dict(action="create",name="Работа", engine="Chrome",
-                         proxy="http://proxy.example:80", character="Тигр"))["id"]
+        uid=self.do(dict(action="create",name="Work", engine="Chrome",
+                         proxy="http://proxy.example:80", character="Tiger"))["id"]
         self.assertEqual(self.get(uid)["character"],"Серёга")
-        other=self.create("Свой проект")
+        other=self.create("My project")
         self.do(dict(self.get(other), action="archive"))
-        copy=self.do(dict(self.get(uid),action="copy",name="Копия",character="Тигр"))["id"]
+        copy=self.do(dict(self.get(uid),action="copy",name="Copy",character="Tiger"))["id"]
         self.assertEqual(self.get(copy)["character"],"Король Папич")
         with self.manager.tx() as db:
             db.execute("UPDATE profiles SET character=? WHERE id=?", ("Рысь", uid))
         binding=self.setup_usage(uid)
-        self.do(dict(self.get(uid),action="update",character="тигр",mascot="cat"))
+        self.do(dict(self.get(uid),action="update",character="tiger",mascot="cat"))
         target=self.root/"usage-addon"/uid
         tags=json.loads((target/"identity.js").read_text("utf8").split(" = ")[1].strip().rstrip(";"))
-        self.assertEqual((tags["badge"],tags["character"],tags["name"]),("1Р","Рысь","Работа"))
+        self.assertEqual((tags["badge"],tags["character"],tags["name"]),("1Р","Рысь","Work"))
         self.assertEqual(self.setup_usage(uid),binding)
         self.do(dict(self.get(uid),action="randomize"))
         self.assertEqual(self.get(uid)["badge"],"1Р")
@@ -113,7 +113,7 @@ class AddedFeatures(unittest.TestCase):
 
     def test_legacy_import(self):
         first=self.create()
-        self.create('Второй')
+        self.create('Second')
         with self.manager.tx() as db:
             db.execute("DROP TABLE proxy_book")
             db.execute("DROP TABLE readings")
@@ -124,10 +124,10 @@ class AddedFeatures(unittest.TestCase):
 
     def test_change_shared_proxy(self):
         self.create()
-        self.create("Другой")
+        self.create("Other")
         q=self.entry()
-        self.do(dict(q,action='proxy_update',address='socks5://proxy.example:1080',label='Основной'))
-        self.assertEqual(self.entry()['label'],'Основной')
+        self.do(dict(q,action='proxy_update',address='socks5://proxy.example:1080',label='Primary'))
+        self.assertEqual(self.entry()['label'],'Primary')
         self.assertTrue(all(p['proxy']=='socks5://proxy.example:1080' for p in self.manager.listing()['profiles']))
         with self.assertRaises(Problem):
             self.do(dict(self.entry(),action='proxy_remove'))
@@ -135,9 +135,9 @@ class AddedFeatures(unittest.TestCase):
             self.do(dict(q,action='proxy_update'))
 
     def test_new_and_remove(self):
-        self.do(dict(action='proxy_new',label='Другой',address='http://proxy.example:3128'))
+        self.do(dict(action='proxy_new',label='Other',address='http://proxy.example:3128'))
         with self.assertRaises(Problem):
-            self.do(dict(action='proxy_new',label='Другая метка',address='http://proxy.example:3128'))
+            self.do(dict(action='proxy_new',label='Another label',address='http://proxy.example:3128'))
         self.do(dict(self.entry(),action='proxy_remove'))
         self.assertEqual(self.manager.listing()['proxies'],[])
 
@@ -217,7 +217,7 @@ class AddedFeatures(unittest.TestCase):
         obj=dict(binding=binding,five=30,week=70)
         self.assertTrue(usage.accept(self.manager,obj,self.origin(uid))['reload'])
         self.assertEqual(self.get(uid)['usage']['five'],30)
-        other=self.do(dict(self.get(uid),name="Второй",action="copy"))['id']
+        other=self.do(dict(self.get(uid),name="Second",action="copy"))['id']
         self.assertFalse(self.get(other)['usage'])
         self.assertNotEqual(binding,self.setup_usage(other))
         self.do(dict(action="usage_off",id=uid))

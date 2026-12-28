@@ -78,13 +78,13 @@ class BrowserProfiles(unittest.TestCase):
         return saved["credentials"][-1]["id"]
 
     def test_automatic_names_and_existing_numbered_profiles(self):
-        first = self.create(name="Мой проект")
+        first = self.create(name="My project")
         second = self.create(name="ChatGPT 97")
         imported = self.perform({"action": "bulk_import", "engine": "Chrome", "proxies": [self.proxy],
                                  "clone_count": 6})["ids"]
         papich, _, _, tyler, pasha, tate = imported
         before = self.profiles()
-        self.assertEqual(before[first]["name"], "Мой проект")
+        self.assertEqual(before[first]["name"], "My project")
         self.assertEqual((before[papich]["name"], before[papich]["character"]), ("Папич", "Король Папич"))
         self.assertEqual((before[tyler]["name"], before[tyler]["character"]), ("Тайлер", "Тайлер"))
         self.assertEqual(before[tate]["name"], "Тейт")
@@ -97,7 +97,7 @@ class BrowserProfiles(unittest.TestCase):
             db.execute("UPDATE profiles SET name=?, namekey=? WHERE id=?", ("ChatGPT 7", "chatgpt 7", pasha))
         fresh = Profiles(self.root, self.manager.browsers)
         by_id = {row["id"]: row for row in fresh.listing()["profiles"]}
-        self.assertEqual(by_id[first]["name"], "Мой проект")
+        self.assertEqual(by_id[first]["name"], "My project")
         self.assertEqual(by_id[second]["name"], "ChatGPT 97")
         self.assertEqual((by_id[tyler]["name"], by_id[tyler]["character"]), ("Тайлер", "Тайлер"))
         self.assertEqual(by_id[pasha]["name"], "Пашок")
@@ -120,7 +120,7 @@ class BrowserProfiles(unittest.TestCase):
                                proxy_password="fixture-proxy-password")
         by_id = self.profiles()
         self.assertTrue(by_id[template]["archived"])
-        regular_copy = self.perform({**by_id[template], "action": "copy", "name": "Отдельная копия"})["id"]
+        regular_copy = self.perform({**by_id[template], "action": "copy", "name": "Separate copy"})["id"]
         account_copy = self.create(account_template_id=template)
         self.assertFalse(self.profiles()[regular_copy]["archived"])
         self.assertEqual(self.profiles()[account_copy]["proxy"], self.proxy)
@@ -154,8 +154,8 @@ class BrowserProfiles(unittest.TestCase):
             self.assertEqual(route(account_copy), (status, body))
 
     def test_tab_roster_rename_and_route_are_shared_with_manager(self):
-        first = self.create(name="Один", home=self.github)
-        second = self.create(name="Два", proxy="socks5://second-proxy.example:1080")
+        first = self.create(name="One", home=self.github)
+        second = self.create(name="Two", proxy="socks5://second-proxy.example:1080")
         archived = self.create(github_template=True)
         with serving(Panel(self.manager)) as panel:
             def desk(action, **data):
@@ -175,16 +175,16 @@ class BrowserProfiles(unittest.TestCase):
             self.assertEqual(desk("route", profile_id=archived)[0], 400)
 
             revision = profiles[first]["revision"]
-            status, renamed = desk("rename", profile_id=first, revision=revision, name="Из вкладки")
+            status, renamed = desk("rename", profile_id=first, revision=revision, name="From the tab")
             self.assertEqual(status, 200)
             self.assertGreater(renamed["revision"], revision)
-            self.assertEqual(self.profiles()[first]["name"], "Из вкладки")
-            self.assertEqual(desk("rename", profile_id=first, revision=revision, name="Старое окно")[0], 400)
-            self.assertEqual(desk("rename", profile_id=first, revision=renamed["revision"], name="Два")[0], 400)
-            self.assertEqual(manager("update", **{**self.profiles()[first], "name": "Из менеджера"})[0], 200)
+            self.assertEqual(self.profiles()[first]["name"], "From the tab")
+            self.assertEqual(desk("rename", profile_id=first, revision=revision, name="Old window")[0], 400)
+            self.assertEqual(desk("rename", profile_id=first, revision=renamed["revision"], name="Two")[0], 400)
+            self.assertEqual(manager("update", **{**self.profiles()[first], "name": "From the manager"})[0], 200)
             roster = {row["id"]: row for row in desk("roster")[1]["profiles"]}
-            self.assertEqual(roster[first]["name"], "Из менеджера")
-            self.assertEqual(roster[second]["name"], "Два")
+            self.assertEqual(roster[first]["name"], "From the manager")
+            self.assertEqual(roster[second]["name"], "Two")
             self.assertGreater(roster[first]["revision"], renamed["revision"])
 
     def test_tab_limits_update_only_the_current_active_profile(self):

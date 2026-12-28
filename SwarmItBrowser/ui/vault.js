@@ -1,4 +1,6 @@
 "use strict";
+const vaultTextEnglish = globalThis.document?.documentElement?.lang === 'en';
+const vaultText = (english, original) => vaultTextEnglish ? english : original;
 let credsProfile = null, editingCredId = null, totpTimer = null;
 // Credentials Vault Modal
 function credMsg(txt, err = false) {
@@ -10,9 +12,9 @@ function credMsg(txt, err = false) {
 function resetCredForm() {
   editingCredId = null;
   el('credForm').reset();
-  el('credFormTitle').textContent = 'Добавить вход';
+  el('credFormTitle').textContent = vaultText('Add sign-in', 'Добавить вход');
   el('credPassword').placeholder = '••••••••';
-  el('credTotp').placeholder = 'JBSWY3DPEHPK3PXP или otpauth://…';
+  el('credTotp').placeholder = vaultText('JBSWY3DPEHPK3PXP or otpauth://…', 'JBSWY3DPEHPK3PXP или otpauth://…');
   el('credCancelEdit').hidden = true;
 }
 async function openCreds(p) {
@@ -32,7 +34,7 @@ async function openCreds(p) {
       try {
         const t = await request('cred_totp', { id: credsProfile.id, cred_id: Number(span.dataset.totpId) });
         if (active!==credsProfile || !span.isConnected) return;
-        span.textContent = `2FA ${t.code} · ${t.remaining}с`;
+        span.textContent = (vaultTextEnglish ? `2FA ${t.code} · ${t.remaining}s` : `2FA ${t.code} · ${t.remaining}с`);
       } catch (_) {}
     });
   }, 1500);
@@ -52,7 +54,7 @@ function renderCredsList(list) {
   const root = el('credsList');
   root.replaceChildren();
   if (!list.length) {
-    root.append(make('p', 'hint', 'Пока нет сохранённых логинов для этого профиля.'));
+    root.append(make('p', 'hint', vaultText('No saved logins for this profile yet.', 'Пока нет сохранённых логинов для этого профиля.')));
     return;
   }
   for (const c of list) {
@@ -65,24 +67,24 @@ function renderCredsList(list) {
       const tb = make('span', 'totp-badge', '2FA …');
       tb.dataset.totpId = String(c.id);
       request('cred_totp', { id: credsProfile.id, cred_id: c.id }).then(t => {
-        tb.textContent = `2FA ${t.code} · ${t.remaining}с`;
+        tb.textContent = (vaultTextEnglish ? `2FA ${t.code} · ${t.remaining}s` : `2FA ${t.code} · ${t.remaining}с`);
       }).catch(() => {});
       info.append(tb);
     }
     const acts = make('div', 'cred-actions');
 
-    const cLogin = make('button', '', 'Логин');
+    const cLogin = make('button', '', vaultText('Username', 'Логин'));
     cLogin.onclick = async () => {
-      try { await navigator.clipboard.writeText(c.login); credMsg('Логин скопирован'); }
-      catch { credMsg('Буфер обмена недоступен.',true); }
+      try { await navigator.clipboard.writeText(c.login); credMsg(vaultText('Username copied', 'Логин скопирован')); }
+      catch { credMsg(vaultText('Clipboard unavailable.', 'Буфер обмена недоступен.'),true); }
     };
-    const cPass = make('button', '', 'Пароль');
+    const cPass = make('button', '', vaultText('Password', 'Пароль'));
     cPass.onclick = async () => {
       try {
         const s = await request('cred_reveal', { id: owner.id, cred_id: c.id });
         if (owner!==credsProfile || !el('credsDialog').open) return;
         await navigator.clipboard.writeText(s.password);
-        credMsg('Пароль скопирован для ' + c.site);
+        credMsg(vaultText('Password copied for ', 'Пароль скопирован для ') + c.site);
       } catch (e) { credMsg(e.message, true); }
     };
     acts.append(cLogin, cPass);
@@ -93,28 +95,28 @@ function renderCredsList(list) {
           const t = await request('cred_totp', { id: owner.id, cred_id: c.id });
           if (owner!==credsProfile || !el('credsDialog').open) return;
           await navigator.clipboard.writeText(t.code);
-          credMsg(`2FA скопирован · ${t.remaining} с`);
+          credMsg((vaultTextEnglish ? `2FA copied · ${t.remaining} s` : `2FA скопирован · ${t.remaining} с`));
         } catch (e) { credMsg(e.message, true); }
       };
       acts.append(cTotp);
     }
-    const editBtn = make('button', '', 'Изм.');
+    const editBtn = make('button', '', vaultText('Edit', 'Изм.'));
     editBtn.onclick = () => {
       editingCredId = c.id;
-      el('credFormTitle').textContent = 'Редактировать вход';
+      el('credFormTitle').textContent = vaultText('Edit sign-in', 'Редактировать вход');
       el('credSite').value = c.site;
       el('credLogin').value = c.login;
       el('credNote').value = c.note || '';
       el('credPassword').value = '';
-      el('credPassword').placeholder = 'Оставьте пустым, чтобы не менять';
+      el('credPassword').placeholder = vaultText('Leave blank to keep unchanged', 'Оставьте пустым, чтобы не менять');
       el('credTotp').value = '';
-      el('credTotp').placeholder = c.has_totp ? '2FA сохранён (оставьте пустым, чтобы не менять)' : 'JBSWY3DPEHPK3PXP или otpauth://…';
+      el('credTotp').placeholder = c.has_totp ? vaultText('2FA saved (leave blank to keep it)', '2FA сохранён (оставьте пустым, чтобы не менять)') : vaultText('JBSWY3DPEHPK3PXP or otpauth://…', 'JBSWY3DPEHPK3PXP или otpauth://…');
       el('credCancelEdit').hidden = false;
     };
     const delBtn = make('button', '', '×');
-    delBtn.title = 'Удалить';
+    delBtn.title = vaultText('Delete', 'Удалить');
     delBtn.onclick = async () => {
-      if (!confirm(`Удалить вход ${c.site} (${c.login})?`)) return;
+      if (!confirm((vaultTextEnglish ? `Delete the sign-in for ${c.site} (${c.login})?` : `Удалить вход ${c.site} (${c.login})?`))) return;
       try {
         const res = await request('cred_delete', { id: owner.id, cred_id: c.id });
         if (owner!==credsProfile) return;
@@ -147,7 +149,7 @@ el('credForm').onsubmit = async e => {
     if (owner!==credsProfile) return;
     resetCredForm();
     renderCredsList(res.credentials || []);
-    credMsg('Сохранено в сейфе.');
+    credMsg(vaultText('Saved to vault.', 'Сохранено в сейфе.'));
     await refresh(true);
   } catch (err) {
     if (owner===credsProfile) credMsg(err.message, true);
@@ -173,7 +175,7 @@ async function refreshQuickTotp() {
     totpQuickRawCode = r.code;
     el('totpQuickCode').textContent = `${r.code.slice(0, 3)} ${r.code.slice(3)}`;
     el('totpQuickBar').value = r.remaining;
-    el('totpQuickSec').textContent = `${r.remaining}с`;
+    el('totpQuickSec').textContent = (vaultTextEnglish ? `${r.remaining}s` : `${r.remaining}с`);
     el('totpQuickBox').hidden = false;
     el('totpQuickErr').hidden = true;
   } catch (e) {
@@ -199,8 +201,8 @@ el('totpQuickInput').oninput = () => {
 el('totpQuickCopy').onclick = async () => {
   if (!totpQuickRawCode) return;
   await navigator.clipboard.writeText(totpQuickRawCode);
-  el('totpQuickCopy').textContent = 'Скопировано!';
-  setTimeout(() => { el('totpQuickCopy').textContent = 'Копировать код'; }, 1400);
+  el('totpQuickCopy').textContent = vaultText('Copied!', 'Скопировано!');
+  setTimeout(() => { el('totpQuickCopy').textContent = vaultText('Copy code', 'Копировать код'); }, 1400);
 };
 
 
@@ -228,7 +230,7 @@ el('backupVault').onclick = async () => {
     link.href=URL.createObjectURL(new Blob([r.archive],{type:'application/octet-stream'}));
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),2000);
-    credMsg('Копия сейфа защищена DPAPI. Храните её отдельно от профиля.');
+    credMsg(vaultText('DPAPI protects the vault backup. Store it separately from the profile.', 'Копия сейфа защищена DPAPI. Храните её отдельно от профиля.'));
   } catch(e) { if (owner===credsProfile) credMsg(e.message,true); }
 };
 el('restoreVault').onclick=()=>el('vaultFile').click();
@@ -236,14 +238,14 @@ el('vaultFile').onchange=async e=>{
   const owner=credsProfile;
   const file=e.target.files[0];
   e.target.value='';
-  if (!file || !confirm('Восстановить пустой сейф профиля '+owner.name+'?')) return;
+  if (!file || !confirm(vaultText('Restore the empty vault for profile ', 'Восстановить пустой сейф профиля ')+owner.name+'?')) return;
   try {
-    if (file.size>240000) throw Error('Копия слишком большая.');
+    if (file.size>240000) throw Error(vaultText('Backup too large.', 'Копия слишком большая.'));
     const archive=await file.text();
     if (owner!==credsProfile) return;
     const r=await request('cred_restore',{id:owner.id,archive});
     if (owner!==credsProfile) return;
-    await loadCreds(); credMsg('Восстановлено записей — '+r.count);
+    await loadCreds(); credMsg(vaultText('Entries restored — ', 'Восстановлено записей — ')+r.count);
     await refresh(true);
   } catch(err) { if (owner===credsProfile) credMsg(err.message,true); }
 };

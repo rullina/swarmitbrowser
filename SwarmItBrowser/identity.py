@@ -53,39 +53,39 @@ PALETTE_BY_HEX = {c["hex"].lower(): c for c in PALETTE}
 # A profile's callsign initial is unique, including archived profiles.
 # Use it to keep the character's color through portrait edits and group moves.
 _CHARACTER_HEX = {
-    "С": "#8153c6",  # Серёга · фиолетовый
-    "Л": "#d0579b",  # Лизок · розовый
-    "К": "#bd8a25",  # Король Папич · золотой
-    "Ш": "#53687e",  # Шваб · стальной
-    "А": "#40816b",  # Арс · эвкалиптовый
-    "Ф": "#bb4652",  # Тайлер · карминовый
-    "П": "#327fc1",  # Пашок · синий
-    "Т": "#9a723e",  # Тейт · бронзовый
-    "Б": "#6364b4",  # Босс · индиго
-    "О": "#4a918e",  # Окси · дымчато-бирюзовый
-    "В": "#858e39",  # Вячеслав · оливковый
-    "Я": "#d86b3e",  # Ярик · мандариновый
-    "И": "#647484",  # Инкогнито · шиферный
-    "Н": "#369a78",  # Никс · изумрудный
-    "Э": "#c14430",  # Тони · алый
-    "Д": "#259dad",  # Джарвис · голубая бирюза
-    "Г": "#c6a32c",  # Гузлик
-    "Ж": "#689e47",  # Жабка
-    "М": "#aa7794",  # Мурчелло
-    "Е": "#806952",  # Енотыч
-    "З": "#a586cd",  # Залипыч
-    "Х": "#b77b52",  # Хрустик
-    "У": "#81593c",  # Усач
-    "Р": "#ce8346",  # Рофлик
-    "Й": "#7294ad",  # Йети
-    "Ц": "#a39563",  # Цукат
-    "Ч": "#bc645c",  # Чипс
-    "Щ": "#c86e86",  # Щербет
-    "Ю": "#24778c",  # Юнга
-    "Ё": "#826b9f",  # Ёжик
-    "Ы": "#49679e",  # Ыч
-    "Ъ": "#a78878",  # Ъед
-    "Ь": "#537d3d",  # Ьон
+    "С": "#8153c6",  # Seryoga · violet
+    "Л": "#d0579b",  # Lizok · pink
+    "К": "#bd8a25",  # King Papich · gold
+    "Ш": "#53687e",  # Schwab · steel
+    "А": "#40816b",  # Ars · eucalyptus
+    "Ф": "#bb4652",  # Tyler · carmine
+    "П": "#327fc1",  # Pashok · blue
+    "Т": "#9a723e",  # Tate · bronze
+    "Б": "#6364b4",  # Boss · indigo
+    "О": "#4a918e",  # Oxy · smoky turquoise
+    "В": "#858e39",  # Vyacheslav · olive
+    "Я": "#d86b3e",  # Yarik · tangerine
+    "И": "#647484",  # Incognito · slate
+    "Н": "#369a78",  # Nix · emerald
+    "Э": "#c14430",  # Tony · scarlet
+    "Д": "#259dad",  # Jarvis · light turquoise
+    "Г": "#c6a32c",  # Guzlik
+    "Ж": "#689e47",  # Zhabka
+    "М": "#aa7794",  # Murchello
+    "Е": "#806952",  # Yenotych
+    "З": "#a586cd",  # Zalipych
+    "Х": "#b77b52",  # Khrustik
+    "У": "#81593c",  # Usach
+    "Р": "#ce8346",  # Roflik
+    "Й": "#7294ad",  # Yeti
+    "Ц": "#a39563",  # Tsukat
+    "Ч": "#bc645c",  # Chips
+    "Щ": "#c86e86",  # Shcherbet
+    "Ю": "#24778c",  # Yunga
+    "Ё": "#826b9f",  # Yozhik
+    "Ы": "#49679e",  # Ych
+    "Ъ": "#a78878",  # Hard Sign + ed
+    "Ь": "#537d3d",  # Soft Sign + on
 }
 
 
@@ -139,15 +139,15 @@ def hex_to_chrome_argb(color_hex: str) -> int:
 
 def _read_json(path: Path) -> dict:
     if path.is_symlink() or path.parent.is_symlink():
-        raise OSError("Проверьте папку профиля.")
+        raise OSError("Check the profile folder.")
     try:
         data = json.loads(path.read_text("utf-8-sig"))
     except FileNotFoundError:
         return {}
     except (ValueError, RecursionError) as exc:
-        raise OSError(f"Не удалось прочитать {path.name}.") from exc
+        raise OSError(f"Could not read {path.name}.") from exc
     if not isinstance(data, dict):
-        raise OSError(f"Некорректный формат {path.name}.")
+        raise OSError(f"Invalid format in {path.name}.")
     return data
 
 
@@ -182,7 +182,7 @@ def apply_chrome_identity(folder: Path, number: int, name: str, color_hex: str, 
     # Check both before modifying either. A failed read is never an empty profile.
     if any((folder / lock).exists() or (folder / lock).is_symlink()
            for lock in ("SingletonLock", "SingletonSocket")):
-        raise OSError("Папка профиля занята.")
+        raise OSError("Profile folder is busy.")
     state = _read_json(state_path)
     prefs = _read_json(prefs_path)
     prof = prefs.setdefault("profile", {})

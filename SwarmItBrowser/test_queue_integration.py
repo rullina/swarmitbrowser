@@ -23,10 +23,10 @@ args = sys.argv[1:]
 if args[0] != "exec" or args[-1] != "-" or args[args.index("--sandbox") + 1] != "read-only":
     sys.exit(2)
 prompt = sys.stdin.buffer.read().decode("utf-8")
-if any(marker in " ".join(args) for marker in ("вопрос-", "фрагмент-", "профиль-")):
+if any(marker in " ".join(args) for marker in ("question-", "excerpt-", "profile-")):
     sys.exit(3)
 # Return only marker numbers, never the excerpt or the instruction itself.
-result = [re.findall(prefix + r"-(\d+)", prompt) for prefix in ("вопрос", "фрагмент", "профиль")]
+result = [re.findall(prefix + r"-(\d+)", prompt) for prefix in ("question", "excerpt", "profile")]
 output = Path(args[args.index("--output-last-message") + 1])
 output.write_text(json.dumps(result), encoding="utf-8")
 '''
@@ -67,13 +67,13 @@ class BoardQueueIntegration(unittest.TestCase):
                 kwargs["timeout"] = 10
                 return run_process([sys.executable, "-I", str(script), *args[1:]], **kwargs)
 
-            sources = [dict(label=f"профиль-{i}", text=f"Страница\nфрагмент-{i}") for i in (1, 2)]
+            sources = [dict(label=f"profile-{i}", text=f"Page ✓\nexcerpt-{i}") for i in (1, 2)]
 
             def desk(action, **data):
                 status, body = post(panel, "/desk", dict(action=action, **data),
                                     **{"X-SwarmIt-Desk": panel.desk_key})
                 self.assertEqual(status, 200)
-                self.assertNotIn("фрагмент-", json.dumps(body, ensure_ascii=False))
+                self.assertNotIn("excerpt-", json.dumps(body, ensure_ascii=False))
                 for job in body.get("jobs", []):
                     self.assertNotIn("context", job)
                 return body
@@ -83,7 +83,7 @@ class BoardQueueIntegration(unittest.TestCase):
                     patch("orchestrator.subprocess.run", side_effect=run_fixture) as runs:
                 try:
                     self.assertTrue(desk("agent_mode", enabled=True)["enabled"])
-                    jobs = desk("enqueue", tasks=["вопрос-1", "вопрос-2"], sources=sources, limit=2)["jobs"]
+                    jobs = desk("enqueue", tasks=["question-1", "question-2"], sources=sources, limit=2)["jobs"]
                     self.assertEqual([j["state"] for j in jobs], ["running", "running", "queued", "queued"])
                     with self.assertRaisesRegex(Problem, "завершения"):
                         manager.browser_request(dict(action="agent_mode", enabled=False))

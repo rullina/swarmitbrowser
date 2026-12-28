@@ -2,6 +2,8 @@
 (() => {
   if (window !== window.top || location.protocol !== "https:" || location.port || !document.body) return;
 
+  const english = /^en(?:-|$)/i.test(globalThis.chrome?.i18n?.getUILanguage?.() || "");
+  const label = (en, original) => english ? en : original;
   const host = document.createElement("div");
   const shadow = host.attachShadow({mode: "closed"});
   const sheet = new CSSStyleSheet();
@@ -33,21 +35,21 @@
     return node;
   };
   const widget = make("div", "widget");
-  const toggle = make("button", "toggle", "Вход · SWARM IT");
+  const toggle = make("button", "toggle", label("Sign in · SWARM IT", "Вход · SWARM IT"));
   const panel = make("div", "panel");
   panel.id = "swarm-it-site-credentials";
   toggle.setAttribute("aria-controls", panel.id);
   const accounts = document.createElement("select");
-  accounts.setAttribute("aria-label", "Аккаунт");
+  accounts.setAttribute("aria-label", label("Account", "Аккаунт"));
   const actions = make("div", "actions");
-  const login = make("button", "", "Копировать логин");
-  const password = make("button", "", "Копировать пароль");
+  const login = make("button", "", label("Copy login", "Копировать логин"));
+  const password = make("button", "", label("Copy password", "Копировать пароль"));
   const status = document.createElement("div");
   status.setAttribute("role", "status");
   status.hidden = true;
-  const fill = make("button", "", "Заполнить вход GitHub");
+  const fill = make("button", "", label("Fill GitHub sign-in fields", "Заполнить вход GitHub"));
   const totp = make("button", "", "2FA");
-  totp.title = "Скопировать текущий код";
+  totp.title = label("Copy current code", "Скопировать текущий код");
   let liveCode = null, nextRead = 0, reading = 0;
   actions.append(fill, login, password, totp);
   panel.append(accounts, actions, status);
@@ -155,10 +157,10 @@
     const now = Date.now();
     const seconds = Math.ceil(((liveCode?.expires || 0) * 1000 - now) / 1000);
     if (seconds > 0) {
-      totp.textContent = liveCode.value + " · " + seconds + " с";
+      totp.textContent = liveCode.value + " · " + seconds + label(" s", " с");
       return;
     }
-    totp.textContent = "2FA · обновление…";
+    totp.textContent = label("2FA · Refreshing…", "2FA · обновление…");
     if (now < nextRead) return;
     nextRead = now + 5000;
     const ticket = ++reading;
@@ -169,7 +171,7 @@
       liveCode = reply;
       nextRead = 0;
       refreshCode();
-    } catch { if (ticket === reading) totp.textContent = "2FA · повторить"; }
+    } catch { if (ticket === reading) totp.textContent = label("2FA · Retry", "2FA · повторить"); }
   }
 
   fill.onclick = async event => {
@@ -188,8 +190,8 @@
         input.dispatchEvent(new Event("input", {bubbles: true}));
         input.dispatchEvent(new Event("change", {bubbles: true}));
       }
-      status.textContent = "Поля заполнены. Подтвердите вход на GitHub.";
-    } catch { status.textContent = "Не удалось заполнить поля. Используйте кнопки копирования."; }
+      status.textContent = label("Fields filled. Confirm sign-in on GitHub.", "Поля заполнены. Подтвердите вход на GitHub.");
+    } catch { status.textContent = label("Could not fill the fields. Use the copy buttons.", "Не удалось заполнить поля. Используйте кнопки копирования."); }
     finally { copying = false; selectAccount(); status.hidden = false; }
   };
 
@@ -208,9 +210,9 @@
       if (reply?.status !== "ready" || typeof reply.value !== "string") throw Error();
       if (field === "totp" && !(reply.expires * 1000 > Date.now())) throw Error();
       await navigator.clipboard.writeText(reply.value);
-      status.textContent = field === "totp" ? "Код скопирован" : field === "password" ? "Пароль скопирован" : "Логин скопирован";
+      status.textContent = field === "totp" ? label("Code copied", "Код скопирован") : field === "password" ? label("Password copied", "Пароль скопирован") : label("Login copied", "Логин скопирован");
     } catch {
-      status.textContent = "Не удалось скопировать. Повторите попытку.";
+      status.textContent = label("Could not copy. Try again.", "Не удалось скопировать. Повторите попытку.");
     } finally {
       copying = false;
       selectAccount();

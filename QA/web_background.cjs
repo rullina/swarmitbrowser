@@ -42,7 +42,8 @@ function controller(binding) {
         'Invalid poll signature');
       const poll = JSON.parse(message);
       assert.equal(poll.length, 5);
-      const [ext, nonce, job, status] = poll;
+      const [ext, nonce, job, status, blob] = poll;
+      assert.equal(blob, '', 'A read-disabled poll carried a result payload');
       assert.match(ext, /^[a-p]{32}$/);
       extensionId ??= ext;
       assert.equal(ext, extensionId);
@@ -78,7 +79,7 @@ function controller(binding) {
       while (Date.now() < deadline) {
         if (failure) throw failure;
         if (pending.status === 'done') return;
-        assert.ok(!['empty', 'failed', 'unexpected', 'redirect', 'blocked'].includes(pending.status),
+        assert.ok(['', 'opening', 'opened'].includes(pending.status),
           `${job.id} reported ${pending.status}`);
         await delay(100);
       }
@@ -115,7 +116,9 @@ async function check(context, control) {
     documents.push({url: frame.url(), text});
   });
   await context.route('**/*', async route => {
-    const fixture = fixtures.get(route.request().url());
+    const url = route.request().url();
+    if (url === endpoint) return route.continue();
+    const fixture = fixtures.get(url);
     if (!fixture || !route.request().isNavigationRequest()) return route.abort();
     navigations.push(fixture.url);
     await route.fulfill({
@@ -142,10 +145,14 @@ async function check(context, control) {
     await control.run(job);
     assert.ok(documents.some(document => document.url === job.url && document.text === job.text),
       `Missing DOM evidence for ${job.id}`);
-    const {tabs, events} = await worker.evaluate(async () => ({
-      tabs: await chrome.tabs.query({}),
-      events: globalThis.qaEvents
-    }));
+    const {tabs, events} = await worker.evaluate(async count => {
+      const events = globalThis.qaEvents;
+      const deadline = Date.now() + 3000;
+      while (events.removed.length < count && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return {tabs: await chrome.tabs.query({}), events};
+    }, index + 1);
     assert.deepEqual(tabs.map(tab => [tab.id, tab.active]), [[initial[0].id, true]]);
     assert.ok(events.activated.every(id => id === initial[0].id), 'A background tab became active');
     assert.equal(events.created.length, index + 1);

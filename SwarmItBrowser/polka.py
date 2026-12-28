@@ -613,6 +613,17 @@ class Profiles:
         synced = action != "update" or usage.sync_extension_if_exists(self, uid)
         return dict(id=uid, copied=copied, synced=synced)
 
+    # @full-only
+    def open_number(self, number):
+        with self.tx(write=False) as c:
+            matches = c.execute("""SELECT id, revision FROM profiles
+                WHERE archived=0 AND github_template=0 AND number=?""",
+                (int(number) if re.fullmatch("[1-9][0-9]{0,8}",number) else -1,)).fetchall()
+        if len(matches)!=1:
+            raise Problem(native_text("Check the profile number.", "Проверьте номер профиля."))
+        self.run(dict(matches[0]), False, standalone=True)
+    # @end-full
+
     def run(self, payload, check, link=None, *, standalone=False, shared=False):
         with self.tx() as c:
             p = self.resolve(c, payload, allow_running=bool(link))
@@ -1442,6 +1453,10 @@ def main():
             panel.store.receiver = True
             threading.Thread(target=receiver.serve_forever, daemon=True).start()
             stack.callback(receiver.shutdown)
+        # @full-only
+        if len(sys.argv)==3 and sys.argv[1]=="--open-profile":
+            panel.store.open_number(sys.argv[2])
+        # @end-full
         url = panel.origin + "/#" + panel.key
         # This separate window is for managing profiles only. It opens no remote site.
         engine, executable = next(iter(browsers.items()))

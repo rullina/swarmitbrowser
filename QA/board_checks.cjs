@@ -2,13 +2,14 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const {chromium} = require('playwright');
+const checkBoardHistory = require('./board_history_checks.cjs');
 
 const multi = process.argv.includes('--browser-only');
+const app = path.resolve(__dirname, multi ? 'output/browser-source' : '../SwarmItBrowser');
 async function run(browser) {
   const page = await browser.newPage({viewport:{width:1920,height:1080}});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const app = path.resolve(__dirname, multi ? 'output/browser-source' : '../SwarmItBrowser');
   const output = path.join(__dirname, 'output');
   fs.mkdirSync(output, {recursive:true});
   let atlasLoads=0, releaseAtlas;
@@ -697,5 +698,8 @@ async function run(browser) {
 }
 (async()=>{
   const browser = await chromium.launch({executablePath:process.env.SWARMIT_TEST_BROWSER || chromium.executablePath()});
-  try {await run(browser);} finally {await browser.close();}
+  try {
+    await checkBoardHistory(browser,app);
+    await run(browser);
+  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,0 +1,11 @@
+const assert = require("node:assert/strict");
+const ready = require("./navigation.js");
+const url = "https://en.wikipedia.org/wiki/Physics";
+global.location = new URL(url);
+global.document = {title:"Physics",readyState:"complete",querySelector:()=>null};
+assert.equal(ready(url),false);
+document.querySelector=()=>({innerText:"article ".repeat(50)});
+assert.equal(ready(url),true);
+assert.equal(ready(url+"/other"),false);
+document.title="Just a moment...";
+assert.equal(ready(url),false);

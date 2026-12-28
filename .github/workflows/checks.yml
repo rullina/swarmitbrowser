@@ -27,6 +27,7 @@ jobs:
         working-directory: SwarmItBrowser
         run: |
           python -m unittest discover -v
+          node test_ready.cjs
           node test_ui.cjs
           node test_extension.cjs
           node test_percent.cjs

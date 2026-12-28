@@ -1067,8 +1067,14 @@ function updateCard(id) {
   find('.view').textContent = boardMessage(page.error) || (page.loading?boardText('Opening profile…', 'Открываем профиль…'):'');
   if (document.activeElement!==address) address.value=page.url||'';
   address.title = page.url || boardText('Address', 'Адрес');
-  button('back').disabled = !page.back;
-  button('forward').disabled = !page.forward;
+  const back = button('back'), forward = button('forward');
+  const focused = document.hasFocus() ? document.activeElement : null;
+  back.disabled = !page.back;
+  forward.disabled = !page.forward;
+  if ((focused===back || focused===forward) && focused.disabled) {
+    const next = [back,forward].find(button=>!button.disabled) || find('.panel-toggle');
+    next.focus({preventScroll:true});
+  }
   button('close').hidden = !page.popup;
   button('detach').disabled = !page.url || page.loading;
   const extensions = find('.addons');
@@ -1357,6 +1363,11 @@ function stepProfile(offset) {
   if (rows[index]) select(rows[index]);
 }
 const clickCard = selector=>cards.get(active)?.querySelector(selector)?.click();
+function stepHistory(action) {
+  const focused = document.hasFocus() ? document.activeElement?.closest('main article') : null;
+  const card = focused || cards.get(active);
+  if (card?.isConnected) card.querySelector('[data-action="'+action+'"]').click();
+}
 const keyActions = {
   atlas:['Atlas Live',openAtlas,'F8',true],
   sidebar:[boardText('Profile sidebar', 'Панель профилей'),()=>$('#sidebar').click(),'F9',true],
@@ -1375,8 +1386,8 @@ const keyActions = {
   enlarge:[boardText('Expand or restore panel', 'Развернуть или вернуть панель'),()=>clickCard('.expand')],
   stack:[boardText('Three stacked panels', 'Три панели столбиком'),()=>document.querySelector('[data-size="3"]').click()],
   downloads:[boardText('Downloads', 'Загрузки'),()=>downloadButton.click()],
-  back:[boardText('Go back', 'Назад по истории'),()=>clickCard('[data-action=back]')],
-  forward:[boardText('Go forward', 'Вперёд по истории'),()=>clickCard('[data-action=forward]')],
+  back:[boardText('Go back', 'Назад по истории'),()=>stepHistory('back')],
+  forward:[boardText('Go forward', 'Вперёд по истории'),()=>stepHistory('forward')],
   reload:[boardText('Reload page', 'Обновить страницу'),()=>clickCard('[data-action=reload]')],
   home:[boardText('Home page', 'Домашняя страница'),()=>clickCard('[data-action=home]')]
 };

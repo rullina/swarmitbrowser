@@ -447,7 +447,7 @@ class DeskBroker {
 class DeskSurface {
     public WebView2 View;
     public ulong Navigation;
-    public bool Loading, Ready;
+    public bool Loading, Ready, BrowserExited;
     public string Notice;
 }
 class DeskTab {
@@ -464,7 +464,7 @@ class DeskTab {
     public DateTime NextLookup=DateTime.MinValue;
     public CoreWebView2Environment Environment;
     public DeskSurface Main, Popup;
-    public bool Opening, OpeningPopup, DetachWhenReady;
+    public bool Opening, OpeningPopup, DetachWhenReady, BrowserRestarted;
     public Form Floating;
     public string Lifecycle {
         get {
@@ -829,6 +829,7 @@ class BrowserWindow:Form {
             if(tab.Floating!=null){
                 if(tab.Floating.WindowState==FormWindowState.Minimized)tab.Floating.WindowState=FormWindowState.Normal;
                 tab.Floating.Activate();
+                if(tab.Main==null)OpenTab(tab);
             }else if(command.type=="detach")Detach(tab);
             else if(tab.Profile.running)OpenExternal(tab,command.epoch);
             return;
@@ -1090,7 +1091,7 @@ class BrowserWindow:Form {
     }
     static bool ValidPage(string value){Uri uri;return PageUri(value,out uri);}
     static bool Present(DeskSurface surface){
-        return surface!=null&&!surface.View.IsDisposed&&surface.View.CoreWebView2!=null;
+        return surface!=null&&!surface.BrowserExited&&!surface.View.IsDisposed&&surface.View.CoreWebView2!=null;
     }
     bool IsLive(DeskTab tab){
         DeskTab found;
@@ -1176,9 +1177,10 @@ class BrowserWindow:Form {
         surface.Notice="У профиля указан недоступный домашний адрес.";
         Publish(tab);
     }
-    async void OpenTab(DeskTab tab){
+    async void OpenTab(DeskTab tab,bool restarting=false){
         if(!IsLive(tab)||tab.Opening||tab.Main!=null)return;
         tab.Opening=true;
+        tab.BrowserRestarted=restarting;
         tab.Error=null;
         Publish(tab);
         WebView2 web=null;
@@ -1213,6 +1215,8 @@ class BrowserWindow:Form {
             else tab.Extensions=new[]{"Расширения недоступны · проверьте WebView2 Runtime"};
             if(!IsLive(tab))return;
             tab.Main=Watch(tab,web);
+            var environment=tab.Environment;
+            environment.BrowserProcessExited+=(s,e)=>BrowserExited(tab,environment);
             web=null;
             tab.Main.View.Visible=true;
 #if !BROWSER_ONLY
@@ -1234,6 +1238,26 @@ class BrowserWindow:Form {
                 else Notice(tab.Error);
             }
         }
+    }
+    void BrowserExited(DeskTab tab,CoreWebView2Environment environment){
+        if(!IsLive(tab)||tab.Environment!=environment||tab.Main==null)return;
+        // The environment reports exit after the process releases its data folder.
+        // Keep the frame in its current window and recreate its dead controllers.
+        BeginInvoke((Action)(()=>{
+            if(!IsLive(tab)||tab.Environment!=environment||tab.Main==null)return;
+            var main=tab.Main;
+            var popup=tab.Popup;
+            tab.Main=null;
+            tab.Popup=null;
+            tab.Environment=null;
+            tab.Extensions=new string[0];
+            tab.Error="Ошибка WebView2. Обновите страницу.";
+            if(popup!=null)popup.View.Dispose();
+            main.View.Dispose();
+            InvalidateCredentials(tab);
+            // A persistently failing runtime should wait for a reload or mascot click.
+            if(tab.Visible&&!tab.BrowserRestarted)OpenTab(tab,restarting:true);
+        }));
     }
     async Task LoadExtensions(DeskTab tab,CoreWebView2Profile profile){
         var names=new List<string>();
@@ -1258,6 +1282,8 @@ class BrowserWindow:Form {
                 }
             }
             foreach(var old in await profile.GetBrowserExtensionsAsync()){
+                // Встроенные компоненты WebView2 для буфера обмена и PDF не поддерживают RemoveAsync.
+                if(old.Id=="dgiklkfkllikcanfonkcabmbdfmgleag"||old.Id=="mhjfbmdgcfjbbpaeojofohoefgiehjai")continue;
                 if(!retained.Contains(old.Id))await old.RemoveAsync();
             }
         }catch(Exception ex){
@@ -1347,6 +1373,10 @@ class BrowserWindow:Form {
         core.ProcessFailed+=(s,e)=>{
             page.Ready=false;
             page.Notice="Ошибка WebView2. Обновите страницу.";
+            if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited){
+                page.BrowserExited=true;
+                return;
+            }
             if(IsCurrent(tab,page))InvalidateCredentials(tab);
         };
         core.NewWindowRequested+=(s,e)=>OpenPopup(tab,page,e);
@@ -1361,12 +1391,13 @@ class BrowserWindow:Form {
         if(!IsCurrent(tab,owner)||!args.IsUserInitiated||tab.OpeningPopup||tab.Popup!=null||
            (args.Uri!="about:blank"&&!ValidPage(args.Uri)))return;
         tab.OpeningPopup=true;
+        var environment=tab.Environment;
         using(var deferral=args.GetDeferral()){
             WebView2 web=null;
             try{
                 web=AddView(tab.Frame);
-                await web.EnsureCoreWebView2Async(tab.Environment);
-                if(!IsLive(tab))return;
+                await web.EnsureCoreWebView2Async(environment);
+                if(!IsLive(tab)||tab.Environment!=environment||tab.Current!=owner)return;
                 var page=Watch(tab,web);
                 args.NewWindow=web.CoreWebView2;
                 tab.Popup=page;

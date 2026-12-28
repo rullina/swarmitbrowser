@@ -328,7 +328,7 @@ public class DeskLimits {
 #endif
 public class DeskProfile {
     public string id, name, home, character, mascot, state;
-    public bool running;
+    public bool running,web;
     public int revision, unread;
 #if !BROWSER_ONLY
     public DeskLimits limits;
@@ -1131,7 +1131,7 @@ class BrowserWindow:Form {
                 if(tab.Profile==null||tab.Profile.mascot!=profile.mascot)
                     tab.Photo=Desk.Photo(new Entry{portrait=profile.mascot});
                 tab.Profile=profile;
-                roster.Add(new{profile.id,profile.name,profile.character,profile.revision,running=profile.running||tab.Floating!=null,
+                roster.Add(new{profile.id,profile.web,profile.name,profile.character,profile.revision,running=profile.running||tab.Floating!=null,
                     profile.state,profile.unread,lifecycle=tab.Lifecycle,photo=tab.Photo
 #if !BROWSER_ONLY
                     ,profile.limits,profile.answers,generation=tab.Generating&&!profile.running&&
@@ -1189,9 +1189,13 @@ class BrowserWindow:Form {
             if(!IsLive(tab))return;
             var proxy=Regex.Match(route.proxy??"",@"\A(https?|socks5)://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9.:]+\]):([0-9]{1,5})\z");
             int port;
-            if(!proxy.Success||!Int32.TryParse(proxy.Groups[2].Value,out port)||port<1||port>65535)
+            bool direct=tab.Profile.web&&route.proxy=="direct";
+            if(!direct&&(!proxy.Success||!Int32.TryParse(proxy.Groups[2].Value,out port)||port<1||port>65535))
                 throw new DeskBrokerException("Проверьте прокси профиля.");
-            var options=Desk.ProfileOptions(route.proxy);
+            var options=direct ? new CoreWebView2EnvironmentOptions{
+                AdditionalBrowserArguments="--no-proxy-server --disable-quic",AreBrowserExtensionsEnabled=true
+            }:Desk.ProfileOptions(route.proxy);
+            if(tab.Profile.web&&!direct)options.AdditionalBrowserArguments+=" --proxy-bypass-list=<-loopback> --disable-quic --force-webrtc-ip-handling-policy=disable_non_proxied_udp";
             var folder=Path.Combine(sessionRoot,tab.Profile.id);
             try{
                 tab.Environment=await CoreWebView2Environment.CreateAsync(null,folder,options);

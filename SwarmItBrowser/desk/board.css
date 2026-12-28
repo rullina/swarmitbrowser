@@ -533,3 +533,7 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
   .downloadRow,.file i,header>button{transition:background-color .12s,opacity .12s}
   @keyframes appear{from{opacity:0}to{opacity:1}}
 }
+
+#webTabs:not([hidden]){display:flex;gap:6px;padding:4px 10px;overflow-x:auto}
+#webTabs button{white-space:nowrap;border-radius:8px;padding:5px 10px}
+#webTabs button[aria-pressed=true]{background:#235daa;color:white}

@@ -153,6 +153,12 @@ async function connectSocks(proxy, address, port, sockets) {
 function connector(proxy, sockets) {
   return (address, port) => {
     if (!publicAddress(address)) throw new ResearchError("blocked");
+    if (proxy.protocol === "direct:") return new Promise((resolve,reject)=>{
+      const socket=track(net.connect(port,address),sockets);
+      socket.setTimeout(8000,()=>socket.destroy(new ResearchError("timeout")));
+      socket.once("error",reject);
+      socket.once("connect",()=>{socket.setTimeout(0);resolve(socket);});
+    });
     if (proxy.protocol === "socks5:") return connectSocks(proxy, address, port, sockets);
 
     const authority = `${net.isIPv6(address) ? `[${address}]` : address}:${port}`;
@@ -196,7 +202,7 @@ function dohQuery(connect, sockets, host, type) {
       headers: {accept: "application/dns-json"}}, response => {
       if (response.statusCode !== 200) {
         response.destroy();
-        reject(new ResearchError("dns"));
+        reject(new ResearchError("blocked"));
         return;
       }
       let data = "";
@@ -234,7 +240,15 @@ async function startGateway(proxy, query) {
   const dns = new Map();
   const failures = new Map();
   const connect = connector(proxy, sockets);
-  const lookup = query || ((host, type) => dohQuery(connect, sockets, host, type));
+  const lookup = query || (proxy.protocol==="direct:" ? async (host,type)=>{
+    try {
+      const ips=await require("node:dns").promises.resolve(host,type===1?"A":"AAAA");
+      return {Status:0,Answer:ips.map(data=>({type,data}))};
+    } catch (e) {
+      if (["ENODATA","ENOTFOUND"].includes(e.code)) return {Status:3};
+      throw new ResearchError("dns");
+    }
+  } : (host,type)=>dohQuery(connect,sockets,host,type));
   const server = net.createServer(socket => {
     if (sockets.size >= 256) { socket.destroy(); return; }
     track(socket, sockets);
@@ -293,6 +307,8 @@ async function startGateway(proxy, query) {
 function errorCode(error) {
   if (error instanceof ResearchError) return error.message;
   const detail = `${error?.code || ""} ${error?.message || ""}`;
+  if (/^(ECONNREFUSED|ENETUNREACH|EHOSTUNREACH) /.test(detail)) return "network";
+  if (/ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|PROXY_CONNECTION_FAILED|SOCKS_CONNECTION_FAILED|NETWORK_CHANGED)/i.test(detail)) return "network";
   if (/TOO_MANY_REDIRECTS|UNSAFE_REDIRECT/i.test(detail)) return "redirect";
   if (/INVALID_AUTH_CREDENTIALS|MISSING_AUTH_CREDENTIALS/i.test(detail)) return "login";
   if (/NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN/i.test(detail)) return "dns";
@@ -319,9 +335,9 @@ function normalize(text) {
   return text.normalize("NFC").replace(/\s+/gu, " ").trim();
 }
 
-async function inspect({chromium, exe, proxy, url, expected}) {
+async function inspect({chromium, exe, proxy, url, expected, publicRead=false, trace={}}) {
   const initial = publicUrl(url);
-  const gateway = await startGateway(proxyEndpoint(proxy));
+  const gateway = await startGateway(publicRead && proxy==="direct" ? {protocol:"direct:"} : proxyEndpoint(proxy));
   let browser;
   let target = initial;
   let unsafeRedirect = false;
@@ -384,7 +400,10 @@ async function inspect({chromium, exe, proxy, url, expected}) {
     page.on("response", candidate => {
       const request = candidate.request();
       if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
-      if (candidate.status() < 300 || candidate.status() >= 400) response = candidate;
+      if (candidate.status() < 300 || candidate.status() >= 400) {
+        response = candidate;
+        if(publicRead)trace.status=candidate.status();
+      }
     });
     const loaded = await page.goto(initial.href, {timeout: 30000, waitUntil: "domcontentloaded"});
     response ||= loaded;
@@ -398,6 +417,12 @@ async function inspect({chromium, exe, proxy, url, expected}) {
       const current = response;
       if (!current) throw new ResearchError("failed");
       const status = current.status();
+      trace.status=status;
+      if (status===429) {
+        const value=current.headers()["retry-after"] || "";
+        const delay=/^[0-9]+$/.test(value)?Number(value):Math.ceil((Date.parse(value)-Date.now())/1000);
+        if (Number.isFinite(delay)) trace.retryAfterSeconds=Math.max(0,Math.min(86400,delay));
+      }
       if (!/^(text\/[^;]+|application\/(?:[^;]+\+)?(?:json|xml)|image\/svg\+xml)(?:;|$)/i.test(current.headers()["content-type"] || ""))
         throw new ResearchError(pageError(status, "", "") || "empty");
       const content = await page.evaluate(() => {
@@ -410,9 +435,22 @@ async function inspect({chromium, exe, proxy, url, expected}) {
       });
       const failure = pageError(status, content.title, content.text, content.password, content.challenge);
       if (failure) throw new ResearchError(failure);
+      if (publicRead && (content.password || /^(sign in|log in|вход|авторизация)(?:$|\s[-–|])/iu.test(content.title))) throw new ResearchError("login");
       const final = publicUrl(content.url);
       redirectUrl(final.href, initial);
       if (final.origin !== new URL(current.url()).origin) throw new ResearchError("redirect");
+      trace.finalUrl=final.href;
+      if (publicRead) {
+        const body=normalize(content.text);
+        const idx=body.toLowerCase().indexOf(wanted.toLowerCase());
+        if (!content.loading && body.length>=32 && idx>=0) {
+          const offset=Math.max(0,idx-500);
+          return {info:{http:status,text:body.slice(offset,offset+4000),url:final.href}};
+        }
+        info={text:body};
+        await new Promise(resolve=>setTimeout(resolve,300));
+        continue;
+      }
       info = {http: status, title: content.title.slice(0, 180), text: content.text.slice(0, 2500), url: final.href};
       if (!content.loading && content.text && (!wanted || normalize(content.title+" "+content.text).toLowerCase().includes(wanted.toLowerCase()))) {
         const png = await page.screenshot({timeout: 8000});
@@ -420,6 +458,7 @@ async function inspect({chromium, exe, proxy, url, expected}) {
       }
       await new Promise(resolve => setTimeout(resolve, 200));
     } while (Date.now() < deadline);
+    if(publicRead)throw new ResearchError(info?.text && wanted ? "missing" : "empty");
     throw new ResearchError(info?.text ? (wanted ? "missing" : "timeout") : "empty");
   } catch (error) {
     if (unsafeRedirect) throw new ResearchError("redirect");
@@ -450,5 +489,17 @@ async function main([exe, proxy, url, out, expected]) {
   }
 }
 
-if (require.main === module) main(process.argv.slice(2));
+async function readPublic() {
+  const trace={};
+  try {
+    const {exe,proxy,url,expected}=JSON.parse(fs.readFileSync(0,"utf8"));
+    const {chromium}=require(require.resolve("playwright-core",{paths:[path.join(__dirname,"vendor/research"),__dirname]}));
+    const {info}=await inspect({chromium,exe,proxy,url,expected,publicRead:true,trace});
+    process.stdout.write(JSON.stringify({...trace,reason:"ok",text:info.text}));
+  } catch (e) { process.stdout.write(JSON.stringify({...trace,reason:errorCode(e)})); }
+}
+if (require.main===module) {
+  if(process.argv[2]==="--public-read")readPublic();
+  else main(process.argv.slice(2));
+}
 module.exports = {publicUrl, redirectUrl, proxyEndpoint, resolveHost, startGateway, errorCode, pageError, inspect};

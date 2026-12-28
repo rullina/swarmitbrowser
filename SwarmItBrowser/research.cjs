@@ -414,7 +414,7 @@ async function inspect({chromium, exe, proxy, url, expected}) {
       redirectUrl(final.href, initial);
       if (final.origin !== new URL(current.url()).origin) throw new ResearchError("redirect");
       info = {http: status, title: content.title.slice(0, 180), text: content.text.slice(0, 2500), url: final.href};
-      if (!content.loading && content.text && (!wanted || normalize(content.text).includes(wanted))) {
+      if (!content.loading && content.text && (!wanted || normalize(content.title+" "+content.text).toLowerCase().includes(wanted.toLowerCase()))) {
         const png = await page.screenshot({timeout: 8000});
         if (!unsafeRedirect && version === documentVersion && response === current && page.url() === info.url) return {info, png};
       }

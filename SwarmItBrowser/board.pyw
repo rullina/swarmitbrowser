@@ -131,6 +131,9 @@ class Board:
         mode = MODES[self.mode.get()]
         args = [mode, target, "--limit", self.limit.get(), "--url", url]
         expected = self.expect.get().strip()
+        if len(expected)>200 or any(ord(ch)<32 for ch in expected):
+            self.notice.set("Введите фразу длиной до 200 символов в одну строку.")
+            return
         if expected:
             args.append(f"--expect={expected}")
         if mode != "research" and self.read_page.get():

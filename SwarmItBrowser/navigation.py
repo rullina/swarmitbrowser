@@ -1,6 +1,6 @@
 """Local-only signed background navigation for SwarmIt Chromium."""
 import argparse, base64, concurrent.futures, hashlib, hmac, json, os, re, secrets
-import shutil, sqlite3, subprocess, sys, tempfile, threading, time
+import socket, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -10,7 +10,8 @@ try:
     import psutil
 except ModuleNotFoundError:
     psutil = None
-from urllib.parse import quote, unquote
+from web_target import approved, validate_expect
+from read_result import decrypt_result
 from usage import extension_origin
 from proxy_book import ProxyBook
 from polka import proxy_address
@@ -21,32 +22,30 @@ ROOT = Path(os.environ.get("LOCALAPPDATA",str(HERE))) / "SwarmItBrowser/profiles
 STATE = ROOT.parent / "navigation"
 URL = "https://phet.colorado.edu/sims/html/projectile-data-lab/latest/projectile-data-lab_all.html?locale=ru"
 DEFAULT = URL
-RULES = json.loads((HERE/"research-rules.json").read_text("utf8"))
-SCRIPT = (HERE/"navigation.js").read_text("utf8").replace("/*RULES*/[]",json.dumps(RULES))
+EXPECT = ""
+READ = KEEP = False
+SCRIPT = (HERE/"navigation.js").read_text("utf8")
 LEGACY_SHA = "7fc0756616e9a92032e44a3a4d4ea0d9387f7a6325e4b5301d1a07a5cfbc5a78"
 
 
-def approved(value):
-    decoded = unquote(value,errors="strict")
-    if not any(re.fullmatch(rule,decoded) for rule in RULES):
-        raise ValueError()
-    canonical = quote(decoded,safe=":/?=(),-_.")
-    if value not in (decoded,canonical): raise ValueError()
-    return canonical
-
-
 def channel(addon):
-    worker = (addon/"worker.js").read_text("utf8")
+    entry = json.loads((addon/"manifest.json").read_text("utf8"))["background"]["service_worker"]
+    if entry not in ("worker.js","worker-research-v1.js","worker-web-v2.js"): return "inactive"
+    worker = (addon/entry).read_text("utf8")
     if SCRIPT in worker: return "current"
     if hashlib.sha256(worker.encode()).hexdigest()==LEGACY_SHA: return "legacy"
     return "inactive"
 
 LOCK = threading.RLock()
 TASKS = {}
-HOSTS = ["https://"+host+"/*" for host in ("phet.colorado.edu","en.wikipedia.org","ru.wikipedia.org","science.nasa.gov")]
-PERMISSIONS = ["alarms","webNavigation","scripting"]
-END = {"empty","done","failed","unexpected","redirect"}
-LABEL = dict(empty="нет подтверждения содержимого",closed="профиль закрыт",current="новый канал на диске",legacy="прежний канал, только PhET",research="проверка страницы в отдельном сеансе",verified="получены текст и снимок",live="рабочий профиль",probe="временный сеанс через прокси профиля",inactive="нужен запуск с новым расширением",sent="уже отправлено, наблюдение прекращено",done="содержимое подтверждено",failed="ошибка загрузки",unexpected="вкладка активна",
+HOSTS = ["http://*/*","https://*/*"]
+PERMISSIONS = ["alarms","webNavigation","scripting","webRequest","declarativeNetRequestWithHostAccess"]
+FAILURES = dict(dns="не удалось определить адрес сайта", tls="ошибка защищённого соединения",
+                limited="сайт ограничил частоту запросов", login="требуется вход", captcha="нужна проверка на сайте",
+                sensitive="защищённая форма, чтение отменено", missing="ожидаемая фраза не найдена",
+                blocked="доступ ограничен", http="сайт вернул ошибку HTTP")
+END = set(FAILURES) | {"timeout","stopped","empty","done","failed","unexpected","redirect"}
+LABEL = dict(**FAILURES,empty="нет подтверждения содержимого",closed="профиль закрыт",current="новый канал на диске",legacy="прежний канал, только PhET",research="проверка страницы в отдельном сеансе",verified="получены текст и снимок",live="рабочий профиль",probe="временный сеанс через прокси профиля",inactive="нужен запуск с новым расширением",sent="уже отправлено, наблюдение прекращено",done="содержимое подтверждено",failed="ошибка загрузки",unexpected="вкладка активна",
              redirect="переадресация",waiting="ожидание расширения",opened="открыто в фоне",
              timeout="нет подтверждения",stopped="остановлено",error="ошибка профиля",
              route="маршрут не подтверждён",opening="открытие",paused="пауза",queued="в очереди")
@@ -84,6 +83,9 @@ def install(enable):
             previous = json.loads(raw)
             previous["permissions"] += ["alarms","webNavigation"]
             legacy = existing == json.dumps(previous,ensure_ascii=False,indent=2).encode()
+        legacy = legacy or hashlib.sha256(existing).hexdigest() in {
+            "f345d4e6063adb0717088b2435c6cbea974233774828edae28841b9e794146d7",
+            "219a1fe17930e9409864796d9279e60af7b0f143f75a0b95d47d75d19c76e2ef"}
         if existing not in (raw,new) and not legacy:
             raise ValueError()
         changes.append((path,new if enable else raw))
@@ -98,6 +100,15 @@ def mac(key, message):
     return base64.b64encode(hmac.digest(key,message.encode(),"sha256")).decode()
 
 
+class NavigationServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if os.name=="nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
 
@@ -105,11 +116,11 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(3)
         try:
             n = int(self.headers["Content-Length"])
-            if not (0<n<1024 and self.path=="/navigation" and self.headers["Host"]=="127.0.0.1:38749"
+            if not (0<n<110000 and self.path=="/navigation" and self.headers["Host"]=="127.0.0.1:38749"
                     and self.headers["Content-Type"]=="application/json"):
                 raise ValueError()
             msg,tag = json.loads(self.rfile.read(n))
-            ext,nonce,job,state = json.loads(msg)
+            ext,nonce,job,state,blob = json.loads(msg)
             if self.headers["Origin"]!="chrome-extension://"+ext or not re.fullmatch("[0-9a-f-]{36}",nonce):
                 raise ValueError()
             with LOCK:
@@ -118,10 +129,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not hmac.compare_digest(mac(key,msg),tag):
                     raise ValueError()
                 reply = [nonce,"",""]
-                if task["state"]=="waiting" and control(task["number"])=="run":
+                cmd = control(task["number"])
+                if cmd=="stop" and job==task["job"]:
+                    reply = [nonce,job,"stop"]
+                    task["state"]="stopped"
+                elif task["state"]=="waiting" and cmd=="run":
                     task["state"]="opening"
-                    reply = [nonce,task["job"],URL]
+                    reply = [nonce,task["job"],URL,EXPECT,READ,KEEP,task["timeout"]]
                 elif job==task["job"] and state in END|{"opened"} and task["state"] in ("opening","opened"):
+                    if blob and (state!="done" or not READ): raise ValueError()
+                    if state=="done" and READ:
+                        if not isinstance(blob,str) or not blob: raise ValueError()
+                        task["blob"]=blob
                     task["state"]=state
                 payload = json.dumps(reply)
                 body = json.dumps([payload,mac(key,"reply:"+payload)]).encode()
@@ -188,7 +207,7 @@ def run_one(row,mode,timeout):
     number = row["number"]
     proc = folder = ext = book = None
     try:
-        if row["engine"]!="Chromium" or not re.fullmatch("[a-f0-9]{32}",row["id"]):
+        if not re.fullmatch("[a-f0-9]{32}",row["id"]):
             return "error"
         if "disabled" in row.keys() and row["disabled"]: return "stopped"
         if mode=="live" and not (row["pid"] and psutil.pid_exists(row["pid"])): return "closed"
@@ -197,6 +216,7 @@ def run_one(row,mode,timeout):
             report(number,mode)
         if mode=="live":
             try:
+                if row["engine"]!="Chromium": return "inactive"
                 addon,binding = live(row)
                 version = channel(addon)
                 if version!="current":
@@ -216,7 +236,7 @@ def run_one(row,mode,timeout):
                 cmd = control(number)
                 if cmd!="run": return "paused" if cmd=="pause" else "stopped"
                 node = shutil.which("node.exe")
-                proc = subprocess.Popen([node,str(HERE/"research.cjs"),str(CHROME),route,URL,str(folder)],
+                proc = subprocess.Popen([node,str(HERE/"research.cjs"),str(CHROME),route,URL,str(folder),EXPECT],
                     cwd=HERE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                     env={**os.environ,"TEMP":str(folder),"TMP":str(folder),"NODE_OPTIONS":"","DEBUG":""},
                     creationflags=subprocess.CREATE_NO_WINDOW)
@@ -225,9 +245,12 @@ def run_one(row,mode,timeout):
                     if control(number)=="stop": return "stopped"
                     if time.monotonic()>deadline: return "timeout"
                     time.sleep(.2)
-                if proc.returncode: return "failed"
+                if proc.returncode:
+                    err = folder/"error.txt"
+                    code = err.read_text("utf8").strip() if err.is_file() else "failed"
+                    return code if code in END-{"done"} else "failed"
                 data = json.loads((folder/"page.json").read_text("utf8"))
-                if data["url"]!=URL or not data["text"].strip() or not 200<=data["http"]<300: return "failed"
+                if not approved(data["url"]) or not data["text"].strip() or not 200<=data["http"]<300: return "failed"
                 output = HERE/"results"/(str(number)+"-"+secrets.token_hex(5))
                 output.mkdir(parents=True)
                 for name in ("page.json","page.png"):
@@ -236,25 +259,38 @@ def run_one(row,mode,timeout):
                 return "verified"
             addon,binding,proc = sandbox(folder,route)
         ext = extension_origin(addon).split("//")[1]
-        task = dict(number=number,state="waiting",job=secrets.token_hex(16),
+        task = dict(number=number,timeout=timeout,state="waiting",job=secrets.token_hex(16),
                     key=hmac.digest(binding.encode(),b"SwarmIt navigation v1","sha256"))
         with LOCK: TASKS[ext] = task
         last = ""
+        stopping = None
         deadline = time.monotonic()+timeout
         while time.monotonic()<deadline:
             with LOCK:
                 state = task["state"]
                 cmd = control(number)
-                if state in END: return state
                 if cmd=="stop":
-                    return "sent" if mode=="live" and state!="waiting" else "stopped"
+                    if mode!="live" or state in END or state=="waiting": return "stopped"
+                    if stopping is None: stopping=time.monotonic()
+                    if time.monotonic()-stopping>4: return "sent"
+                if state in END:
+                    if state!="done" or not READ: return state
+                    break
                 if state=="waiting" and cmd=="pause": return "paused"
             if proc and proc.poll() is not None: return "error"
             if state!=last:
                 report(number,state)
                 last=state
             time.sleep(.2)
-        return "timeout"
+        else:
+            return "timeout"
+        result = decrypt_result(task["key"],task["job"],task["blob"])
+        if control(number)=="stop": return "stopped"
+        output = HERE/"results"/(str(number)+"-"+secrets.token_hex(8))
+        output.mkdir(mode=0o700,parents=True)
+        (output/"page.json").write_text(json.dumps(result,ensure_ascii=False),encoding="utf8")
+        print(f"№ {number}  TEXT  {output}",flush=True)
+        return "done"
     except Exception:
         return "error"
     finally:
@@ -301,7 +337,7 @@ def board(rows,args):
 
 
 def main():
-    global URL
+    global URL, EXPECT, READ, KEEP
     cli = argparse.ArgumentParser(description="Фоновая навигация SwarmIt",add_help=False)
     cli.add_argument("mode",choices=["enable","disable","research","live","auto","probe","test","pause","resume","stop","check"])
     cli.add_argument("target",nargs="?",default="")
@@ -310,7 +346,11 @@ def main():
     choice = cli.add_mutually_exclusive_group()
     choice.add_argument("--sim",default="projectile-data-lab")
     choice.add_argument("--url")
+    cli.add_argument("--expect",default="")
+    cli.add_argument("--read",action="store_true")
+    cli.add_argument("--keep",action="store_true")
     args = cli.parse_args()
+    EXPECT,READ,KEEP=validate_expect(args.expect),args.read,args.keep
     if not re.fullmatch("[a-z0-9-]{1,80}",args.sim): raise ValueError()
     URL = approved(args.url if args.url is not None else DEFAULT.replace("projectile-data-lab",args.sim))
     if os.name!="nt" or not os.environ.get("LOCALAPPDATA") or not psutil:
@@ -343,7 +383,7 @@ def main():
                 print(row["number"],"Прокси SwarmIt подтверждён.",LABEL[channel(addon)])
             except Exception: report(row["number"],"route")
         return
-    with ThreadingHTTPServer(("127.0.0.1",38749),Handler) as server:
+    with NavigationServer(("127.0.0.1",38749),Handler) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         try: results = board(rows,args)
         finally: server.shutdown()

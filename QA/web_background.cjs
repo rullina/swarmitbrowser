@@ -15,7 +15,8 @@ const defaultEndpoint = `http://${host}:38749/navigation`;
 const activeFixture = {url: 'https://example.net/qa-active', text: 'qa-original-tab-private'};
 const jobs = [
   {id: 'first', url: 'https://example.com/qa-first', text: 'qa-first-page-private'},
-  {id: 'second', url: 'http://example.org/qa-second', text: 'qa-second-page-private'}
+  {id: 'second', url: 'http://example.org/qa-second', upgradedUrl: 'https://example.org/qa-second',
+    text: 'qa-second-page-private'}
 ];
 
 function controller(binding) {
@@ -109,7 +110,11 @@ async function prepareExtension(workspace, source, binding) {
 }
 
 async function check(context, control) {
-  const fixtures = new Map([activeFixture, ...jobs].map(fixture => [fixture.url, fixture]));
+  const fixtures = new Map();
+  for (const fixture of [activeFixture, ...jobs]) {
+    fixtures.set(fixture.url, fixture);
+    if (fixture.upgradedUrl) fixtures.set(fixture.upgradedUrl, fixture);
+  }
   const navigations = [];
   const documents = [];
   await context.exposeBinding('reportFixtureDom', ({frame}, text) => {
@@ -120,7 +125,7 @@ async function check(context, control) {
     if (url === endpoint) return route.continue();
     const fixture = fixtures.get(url);
     if (!fixture || !route.request().isNavigationRequest()) return route.abort();
-    navigations.push(fixture.url);
+    navigations.push({url, fixture});
     await route.fulfill({
       contentType: 'text/html',
       body: `<title>SwarmIt QA</title><main><h1>${fixture.text}</h1></main>` +
@@ -143,7 +148,9 @@ async function check(context, control) {
 
   for (const [index, job] of jobs.entries()) {
     await control.run(job);
-    assert.ok(documents.some(document => document.url === job.url && document.text === job.text),
+    const navigation = navigations[index + 1];
+    assert.equal(navigation?.fixture, job);
+    assert.ok(documents.some(document => document.url === navigation.url && document.text === job.text),
       `Missing DOM evidence for ${job.id}`);
     const {tabs, events} = await worker.evaluate(async count => {
       const events = globalThis.qaEvents;
@@ -164,7 +171,7 @@ async function check(context, control) {
 
   assert.equal(original.url(), activeFixture.url);
   assert.equal(await original.locator('main > h1').textContent({timeout: 5000}), activeFixture.text);
-  assert.deepEqual(navigations, [activeFixture.url, ...jobs.map(job => job.url)]);
+  assert.deepEqual(navigations.map(navigation => navigation.fixture), [activeFixture, ...jobs]);
 }
 
 async function main() {

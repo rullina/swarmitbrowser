@@ -34,7 +34,7 @@ class Plan:
                 url=approved(t["url"])
                 key=secrets.token_hex(16)
                 result[key]=dict(route=route,profile=ref if route!="direct" else None,url=url,
-                    label=f'{i+1} · {ROUTES[route]}'+(f' №{rows[ref]["number"]}' if route!="direct" else ""))
+                    label=('Контент-завоз · ' if t.get('editor') is True else '')+f'{i+1} · {ROUTES[route]}'+(f' №{rows[ref]["number"]}' if route!="direct" else ""))
             if save:
                 c.execute("DELETE FROM board_tiles")
                 c.executemany("INSERT INTO board_tiles(id) VALUES(?)",[(i,) for i in ids])
@@ -103,7 +103,7 @@ class Plan:
             if not job:raise ValueError()
             if stop:job["cancel"].set()
             else:
-                if job["state"] not in ("blocked","failed","cancelled") or job.get("until",0)>time.time():raise ValueError()
+                if job["state"] not in ("blocked","failed","cancelled","partial") or job.get("until",0)>time.time():raise ValueError()
                 job.update(state="queued",cancel=threading.Event())
                 self.pool.submit(self.execute,key)
         return self.summary()

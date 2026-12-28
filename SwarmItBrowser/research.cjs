@@ -335,6 +335,47 @@ function normalize(text) {
   return text.normalize("NFC").replace(/\s+/gu, " ").trim();
 }
 
+function renderedDocument() {
+  const visible=el=>!!el && el.getClientRects().length &&
+    el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+    !el.closest('[hidden],[aria-hidden="true"],textarea,select,[contenteditable]');
+  const any=selector=>Array.from(document.querySelectorAll(selector)).some(visible);
+  const lines=[];
+  let articleChars=0;
+  if(document.body){
+    const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+    for(let n=walker.nextNode();n;n=walker.nextNode()){
+      const el=n.parentElement;
+      if(!n.data.trim()||!visible(el))continue;
+      const range=new Range();
+      range.selectNodeContents(n);
+      if(!Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0))continue;
+      lines.push(n.data.trim());
+      if(el.closest('article,main,[role=main]'))articleChars+=n.data.trim().length;
+    }
+  }
+  return {title:document.title.trim(),text:lines.join(" "),url:location.href,
+    password:any('input[type="password"]'),publicArticle:articleChars>=100,
+    challenge:any("#challenge-form, #cf-challenge-running"),
+    loading:any("#splash-container") && location.hostname==="phet.colorado.edu"};
+}
+
+function publicGoal(content, wanted) {
+  const body=normalize(content.text.replace(/[\p{Cf}\u2800\u034f\ufe00-\ufe0f]/gu,""));
+  const idx=body.toLowerCase().indexOf(wanted.toLowerCase());
+  if (/^(?:\/[a-z]{2})?\/(?:login|sign[-_]?in|auth|account\/login)(?:\/|$)/i.test(new URL(content.url).pathname) ||
+      /^(?:log in|sign in|авторизация|вход)(?:$| [|–-] | в аккаунт)/iu.test(content.title) ||
+      /^(?:войдите в аккаунт|вход в личный кабинет|sign in to continue)/iu.test(body))return {reason:"login"};
+  if (/ошибка настройки видеопроигрывателя|video player configuration error|видео недоступно|video unavailable|playback error/iu.test(body))
+    return {reason:"player"};
+  if (content.loading || body.length<32 || /^(?:загружается|загрузка|loading|подождите|please wait)[.…\s]*$/iu.test(body) ||
+      (body.length<300 && /(?:загружается|loading)[.…]{1,3}/iu.test(body)))return {reason:"empty"};
+  if(idx<0)return {reason:"missing"};
+  if(content.password && (!wanted || !content.publicArticle))return {reason:"login"};
+  const offset=Math.max(0,idx-500);
+  return {reason:"ok",text:body.slice(offset,offset+4000)};
+}
+
 async function inspect({chromium, exe, proxy, url, expected, publicRead=false, trace={}}) {
   const initial = publicUrl(url);
   const gateway = await startGateway(publicRead && proxy==="direct" ? {protocol:"direct:"} : proxyEndpoint(proxy));
@@ -425,29 +466,24 @@ async function inspect({chromium, exe, proxy, url, expected, publicRead=false, t
       }
       if (!/^(text\/[^;]+|application\/(?:[^;]+\+)?(?:json|xml)|image\/svg\+xml)(?:;|$)/i.test(current.headers()["content-type"] || ""))
         throw new ResearchError(pageError(status, "", "") || "empty");
-      const content = await page.evaluate(() => {
-        const body = document.body?.innerText.trim() || "";
-        return {title: document.title.trim(), text: body || Array.from(document.querySelectorAll("svg text,button,h1,h2"),
-          item => item.textContent.trim()).filter(Boolean).join(" · "), url: location.href,
-        password: Boolean(document.querySelector('input[type="password"]')),
-        challenge: Boolean(document.querySelector("#challenge-form, #cf-challenge-running")),
-        loading: Boolean(document.querySelector("#splash-container")) && location.hostname === "phet.colorado.edu"};
-      });
+      const content = await page.evaluate(renderedDocument);
+      if(publicRead && (version!==documentVersion || current!==response))continue;
+      if(publicRead){
+        const candidate=publicUrl(content.url);
+        redirectUrl(candidate.href,initial);
+        if(candidate.origin!==new URL(current.url()).origin)throw new ResearchError("redirect");
+        trace.finalUrl=candidate.href;
+      }
       const failure = pageError(status, content.title, content.text, content.password, content.challenge);
       if (failure) throw new ResearchError(failure);
-      if (publicRead && (content.password || /^(sign in|log in|вход|авторизация)(?:$|\s[-–|])/iu.test(content.title))) throw new ResearchError("login");
       const final = publicUrl(content.url);
       redirectUrl(final.href, initial);
       if (final.origin !== new URL(current.url()).origin) throw new ResearchError("redirect");
       trace.finalUrl=final.href;
       if (publicRead) {
-        const body=normalize(content.text);
-        const idx=body.toLowerCase().indexOf(wanted.toLowerCase());
-        if (!content.loading && body.length>=32 && idx>=0) {
-          const offset=Math.max(0,idx-500);
-          return {info:{http:status,text:body.slice(offset,offset+4000),url:final.href}};
-        }
-        info={text:body};
+        info=publicGoal(content,wanted);
+        if(info.reason==="login"||info.reason==="player")throw new ResearchError(info.reason);
+        if(info.reason==="ok")return {info:{http:status,text:info.text,url:final.href}};
         await new Promise(resolve=>setTimeout(resolve,300));
         continue;
       }
@@ -458,7 +494,7 @@ async function inspect({chromium, exe, proxy, url, expected, publicRead=false, t
       }
       await new Promise(resolve => setTimeout(resolve, 200));
     } while (Date.now() < deadline);
-    if(publicRead)throw new ResearchError(info?.text && wanted ? "missing" : "empty");
+    if(publicRead)throw new ResearchError(info?.reason||"empty");
     throw new ResearchError(info?.text ? (wanted ? "missing" : "timeout") : "empty");
   } catch (error) {
     if (unsafeRedirect) throw new ResearchError("redirect");
@@ -502,4 +538,4 @@ if (require.main===module) {
   if(process.argv[2]==="--public-read")readPublic();
   else main(process.argv.slice(2));
 }
-module.exports = {publicUrl, redirectUrl, proxyEndpoint, resolveHost, startGateway, errorCode, pageError, inspect};
+module.exports = {publicUrl, redirectUrl, proxyEndpoint, resolveHost, startGateway, errorCode, pageError, inspect, publicGoal, renderedDocument};

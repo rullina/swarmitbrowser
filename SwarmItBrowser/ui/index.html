@@ -244,12 +244,14 @@
 <dialog id="boardPlan" aria-labelledby="planTitle">
   <div class="plan-body">
     <div class="plan-line"><h2 id="planTitle">Доска</h2><button id="planClose">Закрыть</button></div>
+    <section class="launchSection"><h3>Маскоты</h3>
     <div class="plan-line"><b id="planCount"></b><button id="planAll">Все чаты</button><button id="planNone">Снять все</button></div>
     <p>Выберите плитки до запуска. Чаты используют сеансы доски и прокси профиля. Открытые окна останутся на месте.</p>
-    <div id="planTiles"></div>
+    <div id="planTiles"></div></section>
+    <section class="launchSection"><div class="plan-line"><h3>Браузеры</h3><button id="planEditor">＋ Контент-завоз</button></div>
     <div class="plan-line"><b>Веб-вкладки</b><button id="planAdd">＋ Добавить вкладку</button></div>
     <p>Каждая вкладка начинает отдельный сеанс без входа. Маршрут фиксируется при открытии. «Авто» использует прокси. Прямой резерв доступен только для фонового чтения.</p>
-    <div id="planTabs"></div>
+    <div id="planTabs"></div></section>
     <div class="plan-line"><button class="primary" id="planLaunch">Запустить выбранные</button><button id="planAppend">Добавить веб-вкладки к открытой доске</button><span id="planStatus" role="status"></span></div>
     <!-- @full-only -->
     <hr>

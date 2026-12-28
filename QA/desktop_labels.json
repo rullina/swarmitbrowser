@@ -382,5 +382,14 @@
   "По умолчанию выключена. Укажите один сайт и отдельную почту. Согласия, отправка формы и подтверждение по почте остаются за вами. Программа ведёт локальный журнал без паролей и кодов. Отзыв удаляет адрес из журнала, учётная запись сайта сохраняется.": "Off by default. Specify one site and a dedicated mailbox. You handle consent, submission and email confirmation. The local journal excludes passwords and codes. Revocation removes the email from the journal and keeps the site account.",
   "Проверить статус": "Check status",
   "Выделенная почта": "Dedicated email",
-  "Разрешить для этого сайта": "Allow for this site"
+  "Разрешить для этого сайта": "Allow for this site",
+  "Маскоты": "Mascots",
+  "Браузеры": "Browsers",
+  "＋ Контент-завоз": "＋ Editorial browser",
+  "На второй монитор": "Move to second monitor",
+  "Локальный агент получит доступ к тексту, прокрутке и переходам внутри сайта только в этой видимой плитке": "Allow the local agent to read text, scroll and follow links within this site in the visible tile only",
+  "Передать активную плитку": "Share active tile",
+  "Передать видимые": "Share visible tiles",
+  "Агент отключён": "Agent off",
+  "Стоп · забрать управление": "Stop and take control"
 }

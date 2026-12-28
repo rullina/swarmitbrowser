@@ -1593,6 +1593,15 @@ document.addEventListener('keydown',event=>{
 let previousRoster;
 bridge.addEventListener('message',({data})=>{
   // @full-only
+  if(data.type==='visibleAgent'){
+    sharedTabs=new Set(data.ids);
+    const ids=data.ids||[];
+    $('#visibleStop').hidden=!ids.length;
+    $('#visibleControls').classList.toggle('sharing',!!ids.length);
+    $('#visibleState').textContent=ids.map(id=>(roster.get(id)?.name||'')+' · '+data.actions[id]).join(' / ')||'Агент отключён';
+    $('#visibleState').title=$('#visibleState').textContent;
+    return;
+  }
   if (data.type==='agentMode') return applyMode(data);
   if (!agentEnabled && ['relay','summary','jobs','jobsError'].includes(data.type)) return;
   if (data.type==='relay') return relay.receive(data);
@@ -1874,6 +1883,19 @@ $('#enqueue').onclick = ()=>{
   if (!$('#limit').reportValidity()) return;
   jobsRequest('enqueue',{tasks:lines,limit:Number($('#limit').value),sources:sources.length?sources:null});
 };
+let sharedTabs=new Set();
+$('#secondScreen').onclick=()=>send({type:'secondScreen'});
+$('#visibleGrant').onclick=()=>{
+  if(!active)return;
+  if(sharedTabs.has(active)||confirm('Открыть локальному агенту видимый текст и ссылки плитки «'+roster.get(active).name+'»? Разрешены прокрутка и переходы внутри сайта. Повторное нажатие отключит плитку.'))
+    send({type:'visibleGrant',id:active});
+};
+$('#visibleBatch').onclick=()=>{
+  const ids=[...main.children].map(c=>c.dataset.id).filter(id=>roster.has(id)&&!sharedTabs.has(id));
+  if(ids.length&&confirm('Разрешить чтение текста, прокрутку и переходы внутри сайта для видимых плиток?\n'+ids.map(id=>roster.get(id).name).join('\n')))
+    for(const id of ids)send({type:'visibleGrant',id});
+};
+$('#visibleStop').onclick=()=>send({type:'visibleStop'});
 const modeSwitch=$('#agentMode');
 let agentEnabled=false, relay;
 modeSwitch.onclick=()=>{

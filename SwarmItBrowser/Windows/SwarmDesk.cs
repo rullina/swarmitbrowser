@@ -327,7 +327,7 @@ public class DeskLimits {
 }
 #endif
 public class DeskProfile {
-    public string id, name, home, character, mascot, state;
+    public string id, name, home, character, mascot, state, route;
     public bool running,web;
     public int revision, unread;
 #if !BROWSER_ONLY
@@ -671,6 +671,10 @@ class BrowserWindow:Form {
         Activated+=(s,e)=>BindKeys();
         Deactivate+=(s,e)=>ReleaseKeys();
         FormClosing+=(s,e)=>ReleaseKeys();
+#if !BROWSER_ONLY
+        FormClosing+=(s,e)=>Revoke(null);
+        SizeChanged+=(s,e)=>{if(WindowState==FormWindowState.Minimized)Revoke(null);};
+#endif
         Shown+=async (s,e)=>{
             try{
                 var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(sessionRoot,"board"));
@@ -736,6 +740,155 @@ class BrowserWindow:Form {
         Shell.CoreWebView2.PostWebMessageAsJson(Desk.Encode(message));
     }
     void Notice(string text){Send(new{type="notice",text});}
+#if !BROWSER_ONLY
+    #pragma warning disable 0649
+    public class VisibleRequest {
+        public string op,tab,route,version,grant;
+        public int index=-1,start,amount;
+    }
+    public class VisibleLink {public string href,version,error;}
+    #pragma warning restore 0649
+    readonly Dictionary<string,string> grants=new Dictionary<string,string>();
+    readonly Dictionary<string,Dictionary<string,object>> summaries=new Dictionary<string,Dictionary<string,object>>();
+    readonly Dictionary<string,string> operations=new Dictionary<string,string>();
+    System.IO.Pipes.NamedPipeServerStream listener;
+    bool listening;
+    internal string PipeName="SwarmIt.Visible.1";
+
+    bool OnScreen(DeskTab tab){
+        return !stopping && ready && Visible && WindowState!=FormWindowState.Minimized &&
+            tab.Visible && tab.Frame.Visible && tab.Floating==null && !tab.Profile.running &&
+            tab.Popup==null && tab.Main!=null && tab.Main.Ready && !tab.Main.Loading;
+    }
+    string Effective(DeskTab tab){return tab.Profile.web && tab.Profile.route=="direct"?"direct":"proxy";}
+    void PublishAgent(){
+        Send(new{type="visibleAgent",ids=grants.Keys.ToArray(),actions=operations});
+    }
+    void Revoke(string id){
+        if(id==null){grants.Clear();operations.Clear();summaries.Clear();}
+        else if(grants.Remove(id)){operations.Remove(id);summaries.Remove(id);}
+        else return;
+        if(grants.Count==0 && listener!=null)listener.Dispose();
+        PublishAgent();
+    }
+    void DelegateVisible(string id){
+        DeskTab tab;
+        if(grants.ContainsKey(id)){Revoke(id);return;}
+        if(!Profiles.TryGetValue(id,out tab)||!OnScreen(tab)){Notice("Дождитесь загрузки видимой страницы.");return;}
+        grants[id]=Guid.NewGuid().ToString("N");
+        operations[id]="Ждёт команду";
+        PublishAgent();
+        if(!listening)ListenVisible();
+    }
+    async void ListenVisible(){
+        listening=true;
+        try{
+            var acl=new System.IO.Pipes.PipeSecurity();
+            acl.SetAccessRuleProtection(true,false);
+            acl.AddAccessRule(new System.IO.Pipes.PipeAccessRule(
+                new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.NetworkSid,null),
+                System.IO.Pipes.PipeAccessRights.FullControl,System.Security.AccessControl.AccessControlType.Deny));
+            acl.AddAccessRule(new System.IO.Pipes.PipeAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User,
+                System.IO.Pipes.PipeAccessRights.FullControl,System.Security.AccessControl.AccessControlType.Allow));
+            while(grants.Count>0&&!stopping){
+                using(var pipe=new System.IO.Pipes.NamedPipeServerStream(PipeName,System.IO.Pipes.PipeDirection.InOut,1,
+                    System.IO.Pipes.PipeTransmissionMode.Byte,System.IO.Pipes.PipeOptions.Asynchronous,4096,65536,acl)){
+                    listener=pipe;
+                    try{
+                        await Task.Factory.FromAsync(pipe.BeginWaitForConnection,pipe.EndWaitForConnection,null);
+                        var bytes=new byte[2049];
+                        int size=0;
+                        var timeout=Task.Delay(4000);
+                        while(size<bytes.Length){
+                            var pending=pipe.ReadAsync(bytes,size,bytes.Length-size);
+                            if(await Task.WhenAny(pending,timeout)!=pending)break;
+                            var n=await pending;
+                            if(n==0)break;
+                            size+=n;
+                            if(bytes[size-1]!=10)continue;
+                            object result;
+                            try{result=await ExecuteVisible(Desk.Decode<VisibleRequest>(Encoding.UTF8.GetString(bytes,0,size)));}
+                            catch(Exception){result=new{error="unavailable"};}
+                            var output=Encoding.UTF8.GetBytes(Desk.Encode(result)+"\n");
+                            await pipe.WriteAsync(output,0,output.Length);
+                            // Let the client consume the message before the pipe is closed.
+                            await Task.WhenAny(pipe.ReadAsync(bytes,0,1),Task.Delay(1200));
+                            break;
+                        }
+                    }catch(ObjectDisposedException){}catch(IOException){}
+                    finally{listener=null;}
+                }
+            }
+        }catch(Exception){Revoke(null);if(!stopping)Notice("Канал агента недоступен. Проверьте другую доску.");}
+        finally{listening=false;}
+    }
+    async Task<object> ExecuteVisible(VisibleRequest q){
+        if(q.op=="list")return new{tabs=Profiles.Values.Where(t=>grants.ContainsKey(t.Profile.id)&&OnScreen(t))
+            .Select(t=>new{tab=t.Profile.id,grant=grants[t.Profile.id],route=Effective(t),
+                kind=t.Profile.web?"browser":"mascot",label=t.Profile.name}).ToArray()};
+        DeskTab tab;
+        string grant;
+        if(q.tab==null||!Profiles.TryGetValue(q.tab,out tab)||!grants.TryGetValue(q.tab,out grant)||
+            grant!=q.grant||!OnScreen(tab)||Effective(tab)!=q.route)return new{error="not_shared"};
+        if(q.op=="scroll"&&q.version==null)return new{error="stale"};
+        if(!new[]{"snapshot","fragment","links","follow","scroll"}.Contains(q.op))return new{error="command"};
+        var surface=tab.Main;
+        var core=surface.View.CoreWebView2;
+        var source=core.Source;
+        Uri origin;
+        if(!PageUri(source,out origin)||!String.IsNullOrEmpty(origin.UserInfo))return new{error="page"};
+        var page=surface.Navigation.ToString()+"-"+tab.Epoch.ToString();
+        var script=File.ReadAllText(Path.Combine(Desk.UI,"visible.js"),Encoding.UTF8);
+        var json=await core.ExecuteScriptAsync("("+script+")("+Desk.Encode(new{
+            q.op,page,q.version,q.start,q.amount,q.index})+")");
+        if(!grants.ContainsKey(q.tab)||grants[q.tab]!=grant||!OnScreen(tab)||surface!=tab.Main||
+            source!=core.Source||page!=surface.Navigation.ToString()+"-"+tab.Epoch.ToString())return new{error="stale"};
+        if(json==null||json=="null"||json.Length>16000)return new{error="unavailable"};
+        var target=Desk.Decode<VisibleLink>(json);
+        if(target.error!=null){
+            if(target.error=="owner_required"){
+                Revoke(q.tab);
+                Notice("Доступ агента отключён. Проверьте вход или ограничение сайта.");
+            }
+            return new{error=target.error};
+        }
+        if(q.op=="follow"){
+            Uri next;
+            if(q.version==null||target.version!=q.version||target.href==null||!PageUri(target.href,out next)||
+                next.GetLeftPart(UriPartial.Authority)!=origin.GetLeftPart(UriPartial.Authority)||
+                next.UserInfo!=""||next.Query!=""||next.Fragment!=""||next.AbsoluteUri==source||
+                Regex.IsMatch(Uri.UnescapeDataString(next.AbsolutePath),
+                    "logout|signout|unsubscribe|delete|remove|activate|approve|checkout|payment|confirm|reset|token|verify|login|oauth",RegexOptions.IgnoreCase))
+                return new{error="owner_required"};
+            // Rotate the capability before dispatch. A replay cannot navigate again.
+            grants[q.tab]=Guid.NewGuid().ToString("N");
+            operations[q.tab]="Переход по ссылке";
+            PublishAgent();
+            core.Navigate(next.AbsoluteUri);
+            return new{state="pending",next="list"};
+        }
+        operations[q.tab]=q.op=="scroll"?"Прокрутка":q.op=="links"?"Чтение ссылок":q.op=="fragment"?"Чтение фрагмента":"Проверка страницы";
+        PublishAgent();
+        var data=Desk.Decode<Dictionary<string,object>>(json);
+        if(q.op=="scroll"){
+            grants[q.tab]=Guid.NewGuid().ToString("N");
+            data["next"]="list";
+        }
+        if(q.op=="snapshot"&&!data.ContainsKey("unchanged")){
+            Dictionary<string,object> old;
+            summaries.TryGetValue(q.tab,out old);
+            summaries[q.tab]=data;
+            if(old!=null&&q.version!=null&&old.ContainsKey("version")&&Equals(old["version"],q.version)){
+                var delta=data.Where(k=>!old.ContainsKey(k.Key)||!Equals(old[k.Key],k.Value))
+                    .ToDictionary(k=>k.Key,k=>k.Value);
+                delta["delta"]=true;
+                if(Desk.Encode(delta).Length<json.Length)return delta;
+            }
+        }
+        return data;
+    }
+#endif
+
     void PublishWindow(){
         if(WindowState!=FormWindowState.Minimized)
             Send(new{type="window",maximized=WindowState==FormWindowState.Maximized});
@@ -784,6 +937,16 @@ class BrowserWindow:Form {
             return;
         }
 #if !BROWSER_ONLY
+        if(command.type=="visibleGrant"&&command.id!=null){DelegateVisible(command.id);return;}
+        if(command.type=="visibleStop"){Revoke(null);return;}
+        if(command.type=="secondScreen"){
+            var monitor=Screen.AllScreens.FirstOrDefault(x=>!x.Primary);
+            if(monitor==null){Notice("Второй монитор недоступен.");return;}
+            WindowState=FormWindowState.Normal;
+            Bounds=monitor.WorkingArea;
+            WindowState=FormWindowState.Maximized;
+            return;
+        }
         if(command.type=="quotaChime"||command.type=="answerChime"){
             (command.type=="answerChime"?BoardChime.Answer:BoardChime.Quota).Play();
             return;
@@ -815,6 +978,9 @@ class BrowserWindow:Form {
                     area.Intersect(ClientRectangle);
                 }
                 SetBounds(item,area);
+#if !BROWSER_ONLY
+                if(!item.Visible||item.Profile.running)Revoke(item.Profile.id);
+#endif
                 item.Badge=OverlayBounds(box==null?null:box.badge,ratio);
                 item.BadgeUnderCursor=item.Badge.Contains(pointer);
                 item.BoardOverlays=new[]{command.overlay,command.dock,box==null?null:box.toggle,box==null?null:box.tools}
@@ -826,6 +992,9 @@ class BrowserWindow:Form {
         DeskTab tab;
         if(command.id==null||!Profiles.TryGetValue(command.id,out tab))return;
         if(command.type=="detach"||command.type=="external"){
+#if !BROWSER_ONLY
+            Revoke(command.id);
+#endif
             if(tab.Floating!=null){
                 if(tab.Floating.WindowState==FormWindowState.Minimized)tab.Floating.WindowState=FormWindowState.Normal;
                 tab.Floating.Activate();
@@ -1352,6 +1521,13 @@ class BrowserWindow:Form {
         web.Enter+=(s,e)=>{if(IsCurrent(tab,page))Send(new{type="focus",tab.Profile.id});};
         core.NavigationStarting+=(s,e)=>{
             if(e.Cancel)return;
+#if !BROWSER_ONLY
+            if(grants.ContainsKey(tab.Profile.id)){
+                Uri before,after;
+                if(!PageUri(core.Source,out before)||!PageUri(e.Uri,out after)||
+                   before.GetLeftPart(UriPartial.Authority)!=after.GetLeftPart(UriPartial.Authority))Revoke(tab.Profile.id);
+            }
+#endif
             page.Navigation=e.NavigationId;
             page.Loading=true;
             page.Ready=false;
@@ -1370,6 +1546,12 @@ class BrowserWindow:Form {
             page.Notice=e.IsSuccess?null:"Страница не загрузилась. Проверьте адрес и прокси.";
 #if !BROWSER_ONLY
             if(tab.Main==page){tab.NextLimitCheck=DateTime.UtcNow;ReadLimits(tab);}
+#endif
+#if !BROWSER_ONLY
+            if(grants.ContainsKey(tab.Profile.id)){
+                operations[tab.Profile.id]=e.IsSuccess?"Страница загружена · проверьте текст":"Ошибка загрузки";
+                PublishAgent();
+            }
 #endif
             if(IsCurrent(tab,page)){Publish(tab);RefreshCredentials(tab);}
         };

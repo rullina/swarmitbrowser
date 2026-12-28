@@ -52,6 +52,20 @@ static class WindowSmoke {
             await Click(window,"#webTabs button:nth-child(2)");
             await Click(window,"#webTabs button:nth-child(3)");
             await Click(window,"#webTabs button:first-child");
+#if !BROWSER_ONLY
+            window.PipeName=Environment.GetEnvironmentVariable("FIXTURE_PIPE");
+            var sample=window.Profiles[list[2]].Main.View;
+            await sample.ExecuteScriptAsync("document.body.innerHTML='<h1>Fixture</h1><div role=status>ready</div><div hidden>PRIVATE</div><div style=opacity:0>PRIVATE</div><a href=/next>Read</a>'");
+            await window.Shell.ExecuteScriptAsync("window.chrome.webview.postMessage({type:'visibleGrant',id:"+Desk.Encode(list[2])+"})");
+            File.WriteAllText("started","1");
+            await WaitFor(()=>File.Exists("tested"),"Agent did not complete");
+            await WaitFor(()=>window.Profiles[list[2]].Main.Ready,"Follow did not load");
+            if(await sample.ExecuteScriptAsync("document.body.innerText")!=Desk.Encode("direct"))
+                throw new Exception("Missing direct content after follow");
+            await Click(window,"#visibleStop");
+            File.WriteAllText("stopped","1");
+            await WaitFor(()=>File.Exists("revoked"),"Could not revoke agent");
+#endif
             var failed=new TaskCompletionSource<bool>();
             var isolated=window.Profiles[list[3]].Main.View;
             isolated.NavigationCompleted+=(s,e)=>failed.TrySetResult(!e.IsSuccess);

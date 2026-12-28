@@ -537,3 +537,11 @@ dialog textarea{display:block;font:inherit;width:100%;margin:7px 0 14px;padding:
 #webTabs:not([hidden]){display:flex;gap:6px;padding:4px 10px;overflow-x:auto}
 #webTabs button{white-space:nowrap;border-radius:8px;padding:5px 10px}
 #webTabs button[aria-pressed=true]{background:#235daa;color:white}
+
+/* @full-only */
+#visibleControls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 12px;font-size:12px;background:#edf2fa;color:#253553}
+#visibleControls button{white-space:nowrap;padding:4px 10px;border-radius:6px;color:#173556;background:white}
+#visibleControls.sharing{background:#fff1d8}
+#visibleState{flex:1;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#visibleControls #visibleStop{background:#a71d2c;color:white;font-weight:700}
+/* @end-full */

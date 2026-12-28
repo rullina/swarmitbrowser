@@ -1637,7 +1637,7 @@ function planCount(){
 }
 function planData(){
   return {tiles:planChecks.filter(c=>c.checked).map(c=>c.value),
-          tabs:planTabs.map(t=>({url:t.url.value.trim(),route:t.route.value,profile:t.profile.value}))};
+          tabs:planTabs.map(t=>({editor:t.editor,url:t.url.value.trim(),route:t.route.value,profile:t.profile.value}))};
 }
 function planChoose(value){for(const c of planChecks)c.checked=value;planCount();}
 el('planAll').onclick=()=>planChoose(true);
@@ -1651,7 +1651,9 @@ el('planAppend').onclick=async()=>{
   }catch(err){el('planStatus').textContent=err.message;}
 };
 el('planClose').onclick=()=>el('boardPlan').close();
-el('planAdd').onclick=()=>{
+el('planAdd').onclick=()=>addWeb(false);
+el('planEditor').onclick=()=>addWeb(true);
+function addWeb(editor){
   if(planTabs.length>=24)return;
   const row=make('div','plan-line'),url=make('input'),profile=make('select'),route=make('select'),remove=make('button','','Убрать');
   url.placeholder='https://…';url.setAttribute('aria-label','Адрес вкладки');
@@ -1659,13 +1661,17 @@ el('planAdd').onclick=()=>{
   for(const [name,value] of [['Прокси профиля','proxy'],['Напрямую','direct'],['Авто','auto']])route.append(new Option(name,value));
   for(const p of planProfiles())profile.append(new Option('№ '+p.number+' · '+p.name,p.id));
   route.onchange=()=>{profile.disabled=route.value==='direct';};
-  const tab={url,profile,route};
+  if(editor){
+    row.append(make('b','','Контент-завоз'));
+    route.value='direct';route.onchange();
+  }
+  const tab={url,profile,route,editor};
   remove.onclick=()=>{planTabs=planTabs.filter(t=>t!==tab);row.remove();planCount();};
   const copy=make('button','','Открыть копию');
   copy.title='В новой вкладке открытой доски с выбранным маршрутом. Текущая вкладка останется без изменений.';
   copy.onclick=async()=>{
     try{
-      await request('web_append',{tabs:[{url:url.value.trim(),route:route.value,profile:profile.value}]});
+      await request('web_append',{tabs:[{editor,url:url.value.trim(),route:route.value,profile:profile.value}]});
       el('planStatus').textContent='Добавлена отдельная вкладка без входа.';
     }catch(e){el('planStatus').textContent=e.message;}
   };
@@ -1713,8 +1719,8 @@ async function enrollment(op){
 el('regSite').oninput=()=>el('regActions').replaceChildren();
 el('regAllow').onclick=()=>enrollment('allow');
 el('regStatus').onclick=()=>enrollment('status');
-const reasons={ok:'текст найден',route:'маршрут недоступен',login:'нужен вход',captcha:'проверка сайта',limited:'лимит запросов',blocked:'отказ сайта',missing:'нет фразы',empty:'нет содержимого',tls:'ошибка сертификата',redirect:'небезопасный переход',cancelled:'отмена',timeout:'истекло время',network:'сбой сети',dns:'ошибка DNS',failed:'сбой чтения'};
-const planStates={queued:'В очереди',running:'В работе',verified:'Проверено',failed:'Ошибка',blocked:'Требуется действие',cancelled:'Остановлено'};
+const reasons={player:'ошибка проигрывателя',ok:'текст найден',route:'маршрут недоступен',login:'нужен вход',captcha:'проверка сайта',limited:'лимит запросов',blocked:'отказ сайта',missing:'нет фразы',empty:'нет содержимого',tls:'ошибка сертификата',redirect:'небезопасный переход',cancelled:'отмена',timeout:'истекло время',network:'сбой сети',dns:'ошибка DNS',failed:'сбой чтения'};
+const planStates={partial:'Страница открылась частично',queued:'В очереди',running:'В работе',verified:'Проверено',failed:'Ошибка',blocked:'Требуется действие',cancelled:'Остановлено'};
 const planRoutes={direct:'Напрямую',proxy:'Прокси профиля'};
 async function loadJobs(action='web_jobs',fields={}){
   clearTimeout(jobTimer);

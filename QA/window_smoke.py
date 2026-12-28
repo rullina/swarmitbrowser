@@ -38,6 +38,8 @@ class Fixture(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if hasattr(self.server,"marker"):
+            if self.path.endswith("/next"):
+                return self.reply(200,self.server.marker,"text/html")
             if self.path.endswith("/fail"):
                 self.server.failures+=1
                 if self.server.marker==b"proxy":
@@ -147,6 +149,52 @@ def run_on_private_desktop(app, phase, env, work):
             print(log.read_text(encoding="utf-8"), end="")
 
 
+def check_visible(work,name,uid):
+    import time
+    from visible import send
+    def wait(marker):
+        for _ in range(400):
+            if (work/marker).exists():return
+            time.sleep(.05)
+        raise TimeoutError(marker)
+    wait("started")
+    def call(**q):
+        for _ in range(100):
+            try:return send(q,name)
+            except OSError:time.sleep(.025)
+        raise TimeoutError(q["op"])
+    tabs=call(op="list")["tabs"]
+    assert len(tabs)==1 and tabs[0]["tab"]==uid
+    key={k:tabs[0][k] for k in ("tab","route","grant")}
+    assert call(op="snapshot",**dict(key,route="proxy"))["error"]=="not_shared"
+    snap=call(op="snapshot",**key)
+    assert snap["status"]=="ready" and snap["links"]==1,snap
+    key["version"]=snap["version"]
+    assert call(op="snapshot",**key)["unchanged"]
+    assert call(op="fragment",**dict(key,version="invalid"))["error"]=="stale"
+    assert "PRIVATE" not in call(op="fragment",**key)["text"]
+    assert call(op="links",**key)["links"][0]["label"]=="Read"
+    assert call(op="follow",index=0,**key)["state"]=="pending"
+    assert call(op="follow",index=0,**key)["error"]=="not_shared"
+    for _ in range(80):
+        tabs=call(op="list")["tabs"]
+        if tabs:break
+        time.sleep(.05)
+    key["grant"]=tabs[0]["grant"]
+    next_page=call(op="snapshot",**key)
+    assert next_page["links"]==0
+    key["version"]=next_page["version"]
+    assert call(op="fragment",**key)["text"]=="direct"
+    (work/"tested").touch()
+    wait("stopped")
+    time.sleep(.15)
+    try:send({"op":"list"},name)
+    except OSError:pass
+    else:raise AssertionError("Agent still available")
+    (work/"revoked").touch()
+    print("PASS: grant, delta, fragment, links, stale route/version, follow, replay, stop")
+
+
 def selected(app,env,work):
     sys.path.insert(0,str(SOURCE))
     from polka import Profiles
@@ -171,7 +219,14 @@ def selected(app,env,work):
             env["FIXTURE_IDS"]=",".join([*picked,*plan.tabs])
             direct.failures=proxy.failures=0
             direct.visits=proxy.visits=0
+            for marker in ("started","tested","stopped","revoked"):
+                (work/marker).unlink(missing_ok=True)
+            env["FIXTURE_PIPE"]="SwarmIt.Test."+secrets.token_hex(16)
+            worker=threading.Thread(target=check_visible,args=(work,env["FIXTURE_PIPE"],next(iter(plan.tabs))),daemon=True)
+            worker.start()
             run_on_private_desktop(app,phase,env,work)
+            worker.join(2)
+            assert (work/"revoked").exists()
             assert proxy.failures and not direct.failures
             assert (direct.visits,proxy.visits)==(1,3),(direct.visits,proxy.visits)
         assert store.open_workspace(browser_channel=("",""),plan={"tiles":[]})=={"empty":True}

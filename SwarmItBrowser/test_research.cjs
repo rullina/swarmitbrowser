@@ -199,3 +199,16 @@ test("CLI failure writes only the allowed code", () => {
     fs.rmdirSync(out);
   }
 });
+
+test("public reads distinguish incomplete pages, sign-in and the requested article",()=>{
+  const {publicGoal}=require("./research.cjs");
+  const goal=(text,extra={},query="")=>publicGoal({url:"https://example.org/",title:"Fixture",text,...extra},query);
+  const target="Цель проверки. ".repeat(15);
+  assert.equal(goal("Загружается…"+"\u200b".repeat(100)).reason,"empty");
+  assert.equal(goal("Ошибка настройки видеопроигрывателя 153 "+target).reason,"player");
+  assert.equal(goal(target,{url:"https://example.org/login"}).reason,"login");
+  assert.equal(goal(target,{password:true}).reason,"login");
+  assert.equal(goal(target,{password:true,publicArticle:true},"Цель проверки").reason,"ok");
+  assert.equal(goal(target,{},"нет фразы").reason,"missing");
+  assert.ok(goal("x".repeat(6000)+target,{},"Цель проверки").text.includes("Цель проверки"));
+});

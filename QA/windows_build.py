@@ -101,7 +101,7 @@ def main():
 
     reader = package / "Research"
     reader.mkdir()
-    for asset in ("research.cjs", "package.json", "package-lock.json"):
+    for asset in ("research.cjs", "visible.py", "package.json", "package-lock.json"):
         shutil.copy2(source / asset, reader / asset)
     subprocess.run([shutil.which("npm.cmd") or "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
                    cwd=reader, check=True)

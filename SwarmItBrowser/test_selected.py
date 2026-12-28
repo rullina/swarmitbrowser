@@ -85,7 +85,7 @@ class Reader(unittest.TestCase):
                      dict(self.ok,status=429,retryAfterSeconds=100),dict(self.ok,status=403),
                      dict(self.ok,finalUrl=self.q["url"]+"?token=private")):
             result=web_task.run(self.q,reader=lambda *a:data)
-            self.assertEqual(result["state"],"blocked")
+            self.assertEqual(result["state"],"partial" if data.get("text")!=self.ok["text"] else "blocked")
             self.assertFalse(result["verifiedText"])
             self.assertNotIn("private",str(result))
             if data["status"]==429:self.assertEqual(result["attempts"][0]["retryAfterSeconds"],100)

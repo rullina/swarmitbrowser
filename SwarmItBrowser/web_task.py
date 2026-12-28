@@ -9,7 +9,8 @@ APP=Path(sys.executable).resolve().parent if FROZEN else Path("D:/SwarmItBrowser
 HERE=APP/"Research" if FROZEN else Path(__file__).resolve().parent
 KEYS={"id","url","purpose","profileRef","route","expectedText"}
 TRANSPORT={"dns","timeout","network"}
-ACTIONS={"login":"Войдите вручную на сайте. Для закрытой страницы используйте рабочий профиль.",
+ACTIONS={"player":"Откройте страницу видео и проверьте доступность проигрывателя.",
+         "login":"Войдите вручную на сайте. Для закрытой страницы используйте рабочий профиль.",
          "captcha":"Пройдите проверку сайта вручную в нужном профиле.",
          "limited":"Дождитесь разрешённого срока повтора.",
          "blocked":"Проверьте разрешение сайта на доступ.",
@@ -117,6 +118,8 @@ def run(request,cancel=lambda:False,reader=attempt):
         if reason not in TRANSPORT or status is not None or result["finalUrl"]:break
     if reason!="ok":
         result["state"]="cancelled" if reason=="cancelled" else "blocked" if reason in ACTIONS else "failed"
+        if reason in ("player","empty","missing") and status and 200<=status<300:
+            result["state"]="partial"
         result["nextAction"]=ACTIONS.get(reason,"Проверьте доступность страницы и повторите эту задачу.")
     return result
 
@@ -126,6 +129,11 @@ if __name__=="__main__":
         raw=sys.stdin.buffer.read(32769)
         if len(raw)>32768:raise ValueError()
         req=json.loads(raw.decode("utf-8-sig"))
-        print(json.dumps(run(req)))
+        result=run(req)
+        if result["state"]=="partial" and "--partial" not in sys.argv:
+            result["state"]="blocked"
+            if result["attempts"][-1]["reason"]=="player":
+                result["attempts"][-1]["reason"]="missing"
+        print(json.dumps(result))
     except Exception:
         sys.exit(2)

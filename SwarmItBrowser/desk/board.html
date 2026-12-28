@@ -64,6 +64,15 @@
     <div id="downloadHint" hidden>Перетащите файл или нажмите для копирования</div>
   </section>
 </header>
+<!-- @full-only -->
+<div id="visibleControls">
+ <button id="secondScreen">На второй монитор</button>
+ <button id="visibleGrant" title="Локальный агент получит доступ к тексту, прокрутке и переходам внутри сайта только в этой видимой плитке">Передать активную плитку</button>
+ <button id="visibleBatch">Передать видимые</button>
+ <span id="visibleState" role="status">Агент отключён</span>
+ <button id="visibleStop" hidden>Стоп · забрать управление</button>
+</div>
+<!-- @end-full -->
 <nav id="webTabs" hidden aria-label="Веб-вкладки"></nav>
 <!-- @full-only -->
 <section id="handoffAlert" aria-label="Заканчивается пятичасовой лимит" hidden>

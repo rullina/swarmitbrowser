@@ -864,7 +864,11 @@ class BrowserWindow:Form {
             grants[q.tab]=Guid.NewGuid().ToString("N");
             operations[q.tab]="Переход по ссылке";
             PublishAgent();
-            core.Navigate(next.AbsoluteUri);
+            // WebView2 dispatches NavigationStarting asynchronously. Do not expose
+            // a fresh grant for the previous document in that interval.
+            surface.Loading=true;
+            try{core.Navigate(next.AbsoluteUri);}
+            catch{surface.Loading=false;Revoke(q.tab);throw;}
             return new{state="pending",next="list"};
         }
         operations[q.tab]=q.op=="scroll"?"Прокрутка":q.op=="links"?"Чтение ссылок":q.op=="fragment"?"Чтение фрагмента":"Проверка страницы";

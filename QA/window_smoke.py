@@ -39,6 +39,8 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         if hasattr(self.server,"marker"):
             if self.path.endswith("/next"):
+                import time
+                time.sleep(.35)
                 return self.reply(200,self.server.marker,"text/html")
             if self.path.endswith("/fail"):
                 self.server.failures+=1
@@ -178,11 +180,15 @@ def check_visible(work,name,uid):
     assert call(op="follow",index=0,**key)["error"]=="not_shared"
     for _ in range(80):
         tabs=call(op="list")["tabs"]
-        if tabs:break
+        if tabs:
+            key["grant"]=tabs[0]["grant"]
+            next_page=call(op="snapshot",**key)
+            assert not next_page.get("unchanged"),"Old document exposed after navigation"
+            if next_page.get("error") not in ("loading","stale"):
+                break
         time.sleep(.05)
-    key["grant"]=tabs[0]["grant"]
-    next_page=call(op="snapshot",**key)
-    assert next_page["links"]==0
+    else:raise TimeoutError("New document not ready")
+    assert next_page.get("links")==0,next_page
     key["version"]=next_page["version"]
     assert call(op="fragment",**key)["text"]=="direct"
     (work/"tested").touch()

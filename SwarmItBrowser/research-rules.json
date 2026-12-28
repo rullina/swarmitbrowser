@@ -1,5 +1,0 @@
-[
-  "https://phet[.]colorado[.]edu/sims/html/([a-z0-9-]{1,80})/latest/\\1_all[.]html[?]locale=(ru|en)",
-  "https://(ru|en)[.]wikipedia[.]org/wiki/[A-Za-zА-Яа-яЁё0-9_(),-]{1,160}",
-  "https://science[.]nasa[.]gov/(universe|solar-system|earth|sun|moon|exoplanets)/([a-z0-9-]{1,80}/){0,5}"
-]

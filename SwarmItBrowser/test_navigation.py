@@ -57,7 +57,7 @@ class Navigation(unittest.TestCase):
             usage.write_extension_files(self.root/"addon",row,"disposable")
         addon = self.root/"addon"
         manifest = json.loads((addon/"manifest.json").read_text("utf8"))
-        self.assertEqual(manifest["version"], "2.3.0")
+        self.assertEqual(manifest["version"], "2.4.0")
         entry = manifest["background"]["service_worker"]
         self.assertNotEqual(entry, "worker.js")
         self.assertIn(n.SCRIPT,(addon/entry).read_text("utf8"))
@@ -68,13 +68,39 @@ class Navigation(unittest.TestCase):
         (target/"worker.js").write_text("other")
         with self.assertRaises(ValueError): n.install(True)
 
+    def test_job_scope_and_cancel(self):
+        import http.client
+        from contextlib import closing
+        with n.ThreadingHTTPServer(("127.0.0.1",0),n.Handler) as srv:
+            threading.Thread(target=srv.serve_forever,daemon=True).start()
+            task=dict(key=b"fixture",number=1,state="waiting",job="test-job",timeout=60)
+            def poll(job="", state="",blob=""):
+                msg=json.dumps(["test","0"*36,job,state,blob])
+                with closing(http.client.HTTPConnection(*srv.server_address)) as conn:
+                    conn.request("POST","/navigation",json.dumps([msg,n.mac(task["key"],msg)]),{
+                        "Host":"127.0.0.1:38749","Origin":"chrome-extension://test","Content-Type":"application/json"})
+                    res=conn.getresponse()
+                    if res.status!=200:return res.status
+                    reply,tag=json.loads(res.read())
+                    self.assertEqual(tag,n.mac(task["key"],"reply:"+reply))
+                    return json.loads(reply)
+            with patch.dict(n.TASKS,{"test":task}), patch.multiple(n,READ=False,EXPECT="fixture"):
+                self.assertEqual(poll()[1:5],["test-job",n.URL,"fixture",False])
+                poll("stale","done")
+                self.assertEqual(task["state"],"opening")
+                self.assertEqual(poll("test-job","done","unexpected payload"),403)
+                (self.root/"1.stop").touch()
+                self.assertEqual(poll("test-job","opened")[2],"stop")
+                self.assertEqual(task["state"],"stopped")
+            srv.shutdown()
+
     def test_bad_signature(self):
         import http.client
         with n.ThreadingHTTPServer(("127.0.0.1",0),n.Handler) as srv:
             threading.Thread(target=srv.serve_forever,daemon=True).start()
             with patch.dict(n.TASKS,{"test":dict(key=b"fixture",number=1,state="waiting",job="a")}):
                 conn = http.client.HTTPConnection(*srv.server_address)
-                msg = json.dumps(["test","0"*36,"",""])
+                msg = json.dumps(["test","0"*36,"","",""])
                 conn.request("POST","/navigation",json.dumps([msg,"bad"]),{
                     "Host":"127.0.0.1:38749","Origin":"chrome-extension://test","Content-Type":"application/json"})
                 self.assertEqual(conn.getresponse().status,403)
@@ -99,15 +125,13 @@ class Navigation(unittest.TestCase):
         with patch.object(n,"sandbox",lambda folder,route: launch(folder,route,prepare)),              patch.object(n,"profiles",lambda:[dict(number=2,id="a"*32,engine="Chromium")]),              patch.object(sys,"argv",["navigation.py","test","2","--timeout","15"]):
             self.assertEqual(n.main(),0)
 
-    def test_research_allowlist(self):
-        for url in (n.DEFAULT, "https://ru.wikipedia.org/wiki/Физика", "https://en.wikipedia.org/wiki/Physics",
+    def test_web_urls(self):
+        for url in ("https://chatgpt.com/","https://example.org/?q=test#section",n.DEFAULT, "https://ru.wikipedia.org/wiki/Физика", "https://en.wikipedia.org/wiki/Physics",
                     "https://science.nasa.gov/solar-system/mars/"):
             self.assertEqual(n.approved(n.approved(url)),n.approved(url))
-        for url in ("http://127.0.0.1/", "file:///C:/", "https://chatgpt.com/",
-                    "https://ru.wikipedia.org/wiki/Special:Login", "https://ru.wikipedia.org/wiki/%2e%2e",
-                    "https://ru.wikipedia.org.evil.example/wiki/Physics", "https://user@ru.wikipedia.org/wiki/Test",
-                    "https://ru.wikipedia.org/wiki/Test?token=123",n.DEFAULT+"#x",n.DEFAULT+"\n",
-                    n.DEFAULT.replace("projectile-data-lab","fish",1), "https://science.nasa.gov/login/"):
+        for url in ("http://127.0.0.1/", "file:///C:/", "javascript:alert(1)",
+                    "https://ru.wikipedia.org/wiki/%2e%2e", "https://user@ru.wikipedia.org/wiki/Test",
+                    n.DEFAULT+"\n","http://localhost/"):
             with self.subTest(url=url), self.assertRaises(ValueError): n.approved(url)
 
     def test_closed_and_disabled(self):

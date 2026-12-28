@@ -181,8 +181,8 @@ def write_extension_files(target: Path, row, code: str) -> None:
     # @full-only
     # Chromium сохраняет старый обработчик при обновлении распакованного расширения на месте.
     if "webNavigation" in manifest.get("permissions",[]) and not row["github_template"]:
-        manifest["version"] = "2.3.0"
-        entry = "worker-research-v1.js"
+        manifest["version"] = "2.4.0"
+        entry = "worker-web-v2.js"
         files[entry] = files["worker.js"]
         manifest["background"]["service_worker"] = entry
     # @end-full

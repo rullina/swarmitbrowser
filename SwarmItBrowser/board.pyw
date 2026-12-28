@@ -4,8 +4,8 @@ import tkinter as tk
 from tkinter import ttk
 import navigation as nav
 
-MODES = {"Вся доска с временными сеансами":"auto","Только открытые профили":"live",
-         "Текст и снимок в отдельном сеансе":"research","Только проверка прокси":"probe"}
+MODES = {"Открытые и временные сеансы":"auto","Только открытые профили":"live",
+         "Текст и снимок в отдельном сеансе":"research","Временные сеансы через прокси":"probe"}
 COMMANDS = (("Пауза","pause"),("Продолжить","resume"),("Стоп","stop"))
 class Board:
     def __init__(self, root):
@@ -31,13 +31,22 @@ class Board:
         body=ttk.Frame(root,padding=20)
         body.pack(expand=True,fill="both")
         ttk.Label(body,text="Исследования  /  SwarmIt",font=("Segoe UI Semibold",20)).pack(anchor="w")
-        ttk.Label(body,text="Разрешены симуляции PhET, статьи Википедии на русском и английском и разделы науки NASA.").pack(anchor="w",pady=(3,8))
+        ttk.Label(body,text="Введите адрес общедоступной страницы HTTP или HTTPS для фоновой проверки.").pack(anchor="w",pady=(3,8))
         self.url=tk.StringVar(value=nav.DEFAULT)
         ttk.Entry(body,textvariable=self.url,font=("Segoe UI",11)).pack(fill="x",ipady=4)
+        content = ttk.Frame(body)
+        content.pack(fill="x", pady=(8, 0))
+        ttk.Label(content, text="Ожидаемый текст (необязательно)").pack(side="left", padx=(0, 8))
+        self.expect = tk.StringVar()
+        ttk.Entry(content, textvariable=self.expect).pack(side="left", fill="x", expand=True)
+        self.read_page = tk.BooleanVar(value=False)
+        self.read_check = ttk.Checkbutton(content, text="Сохранить текст на этом компьютере", variable=self.read_page)
+        self.read_check.pack(side="left", padx=(12, 0))
         options=ttk.Frame(body)
         options.pack(fill="x",pady=10)
         self.mode=ttk.Combobox(options,state="readonly",values=list(MODES),width=38)
         self.mode.current(0)
+        self.mode.bind("<<ComboboxSelected>>", self.update_read_option)
         self.mode.pack(side="left")
         ttk.Label(options,text="Одновременно").pack(side="left",padx=(16,5))
         self.limit=ttk.Combobox(options,width=3,state="readonly",values=[1,2,3,4])
@@ -45,7 +54,7 @@ class Board:
         self.limit.pack(side="left")
         for text,target in (("Запустить всю доску","all"),("Запустить выбранный","selected")):
             ttk.Button(options,text=text,style="Go.TButton",command=lambda t=target:self.start(t)).pack(side="right",padx=4)
-        self.notice=tk.StringVar(value="Для закрытого профиля используется только его прокси. Сеансы с учётными записями не запускаются.")
+        self.notice=tk.StringVar(value="Временный сеанс использует прокси профиля и открывает страницу без входа в аккаунт.")
         ttk.Label(body,textvariable=self.notice,foreground="#005c57").pack(anchor="w",pady=(0,8))
         self.table=ttk.Treeview(body,show="headings",columns=("num","session","lock","last"),selectmode="browse")
         for key,text,width in (("num","Профиль",95),("session","Сеанс",255),("lock","Выдача заданий",165),("last","Ход проверки",420)):
@@ -64,6 +73,10 @@ class Board:
         self.table.pack(expand=True,fill="both")
         self.refresh()
         self.tick()
+
+    def update_read_option(self, _event):
+        research = MODES[self.mode.get()] == "research"
+        self.read_check.state(["disabled"] if research else ["!disabled"])
 
     def refresh(self):
         for row in nav.profiles():
@@ -91,9 +104,13 @@ class Board:
             try:
                 proc=subprocess.Popen([str(nav.Path(sys.executable).with_name("python.exe")),"-X","utf8",
                     str(nav.HERE/"navigation.py"),*args],cwd=nav.HERE,stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,encoding="utf8",creationflags=subprocess.CREATE_NO_WINDOW)
-                for line in proc.stdout: self.events.put(("line",line.strip()))
+                    stderr=subprocess.STDOUT,encoding="utf8",errors="replace",creationflags=subprocess.CREATE_NO_WINDOW)
+                with proc.stdout:
+                    for line in proc.stdout:
+                        self.events.put(("line", line.rstrip("\r\n")))
                 code=proc.wait()
+            except OSError:
+                pass
             finally: self.events.put(("end" if job else "flags",code))
         threading.Thread(target=run,daemon=True).start()
 
@@ -109,8 +126,18 @@ class Board:
         if not target: return
         try: url=nav.approved(self.url.get())
         except ValueError:
-            self.notice.set("Адрес вне разрешённого списка. Проверьте домен, путь и параметры.")
+            self.notice.set("Введите корректный HTTP- или HTTPS-адрес общедоступной страницы.")
             return
+        mode = MODES[self.mode.get()]
+        args = [mode, target, "--limit", self.limit.get(), "--url", url]
+        expected = self.expect.get().strip()
+        if len(expected)>200 or any(ord(ch)<32 for ch in expected):
+            self.notice.set("Введите фразу длиной до 200 символов в одну строку.")
+            return
+        if expected:
+            args.append(f"--expect={expected}")
+        if mode != "research" and self.read_page.get():
+            args.append("--read")
         self.refresh()
         for n in self.rows:
             if target in ("all",n):
@@ -118,21 +145,13 @@ class Board:
                 self.table.set(n,"last","В очереди")
         self.running=True
         self.notice.set("Выполняется проверка. Пауза действует до выдачи следующего задания.")
-        self.launch([MODES[self.mode.get()],target,"--limit",self.limit.get(),"--url",url],True)
+        self.launch(args, True)
 
     def tick(self):
         while not self.events.empty():
             kind,value=self.events.get()
             if kind=="line":
-                match=re.fullmatch(r"№ (\d+)  (.*)",value)
-                if match and match[1] in self.rows:
-                    n,status=match.groups()
-                    if status.startswith("HTTP "):
-                        self.paths[n]=nav.Path(status.split("  ",1)[1])
-                    elif status in (nav.LABEL["live"],nav.LABEL["probe"],nav.LABEL["research"]):
-                        self.table.set(n,"session",status)
-                    else: self.table.set(n,"last",status)
-                else: self.notice.set(value)
+                self.show_line(value)
             elif kind=="end":
                 self.running=False
                 if value and not self.notice.get().startswith("Проверка пройдена"):
@@ -140,15 +159,56 @@ class Board:
             self.flags()
         self.root.after(250,self.tick)
 
+    def show_line(self, line):
+        if re.fullmatch(r"Проверка пройдена для [0-9]+ из [0-9]+\.", line):
+            self.notice.set(line)
+            return
+        match = re.fullmatch(r"№ ([0-9]+)  (.*)", line)
+        if not match or match[1] not in self.rows:
+            return
+        number, status = match.groups()
+        result = re.fullmatch(r"(?:TEXT|HTTP [0-9]{3})  (.+)", status)
+        if result:
+            path = nav.Path(result[1])
+            if result_folder(path):
+                self.paths[number] = path
+        elif status in (nav.LABEL["live"], nav.LABEL["probe"], nav.LABEL["research"]):
+            self.table.set(number, "session", status)
+        elif status in nav.LABEL.values():
+            self.table.set(number, "last", status)
+
     def open_result(self):
-        folder=self.paths.get(self.target("selected"))
-        if folder and folder.is_dir() and folder.resolve().parent==nav.HERE/"results":
+        target = self.target("selected")
+        if not target:
+            return
+        folder = result_folder(self.paths.get(target))
+        if folder is None:
+            self.notice.set("Для выбранного профиля нет сохранённого результата.")
+            return
+        try:
             os.startfile(str(folder))
-        else: self.notice.set("Для выбранной строки нет снимка. Запустите режим «Текст и снимок в отдельном сеансе».")
+        except OSError:
+            self.notice.set("Не удалось открыть папку результата.")
 
     def close(self):
         if self.running: self.notice.set("Сначала остановите доску или дождитесь завершения.")
         else: self.root.destroy()
+
+
+def result_folder(path):
+    root = nav.HERE / "results"
+    if path is None or not path.is_relative_to(root) or ".." in path.parts:
+        return None
+    try:
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(root) or resolved == root:
+            return None
+        if resolved.is_dir():
+            return resolved
+        if resolved.is_file():
+            return resolved.parent
+    except (OSError, RuntimeError, ValueError):
+        return None
 
 
 if __name__=="__main__":

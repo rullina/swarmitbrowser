@@ -55,7 +55,12 @@ class Navigation(unittest.TestCase):
             for folder in ("ui","desk"):
                 shutil.copytree(n.HERE/folder,self.root/folder)
             usage.write_extension_files(self.root/"addon",row,"disposable")
-        self.assertIn(n.SCRIPT,(self.root/"addon/worker.js").read_text("utf8"))
+        addon = self.root/"addon"
+        manifest = json.loads((addon/"manifest.json").read_text("utf8"))
+        self.assertEqual(manifest["version"], "2.3.0")
+        entry = manifest["background"]["service_worker"]
+        self.assertNotEqual(entry, "worker.js")
+        self.assertIn(n.SCRIPT,(addon/entry).read_text("utf8"))
         self.assertIn("alarms",json.loads((self.root/"addon/manifest.json").read_text("utf8"))["permissions"])
         n.install(False)
         for name in ("worker.js","manifest.json"):
@@ -88,7 +93,7 @@ class Navigation(unittest.TestCase):
                        proxy_label="",github_template=0)
             with patch.object(usage,"TEMPLATE",target):
                 usage.write_extension_files(addon,row,binding)
-            worker = addon/"worker.js"
+            worker = addon/json.loads((addon/"manifest.json").read_text("utf8"))["background"]["service_worker"]
             worker.write_text(worker.read_text("utf8").replace(":38746",":1"),encoding="utf8")
         launch = n.sandbox
         with patch.object(n,"sandbox",lambda folder,route: launch(folder,route,prepare)),              patch.object(n,"profiles",lambda:[dict(number=2,id="a"*32,engine="Chromium")]),              patch.object(sys,"argv",["navigation.py","test","2","--timeout","15"]):

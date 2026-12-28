@@ -178,6 +178,14 @@ def write_extension_files(target: Path, row, code: str) -> None:
         files[f] = src.read_text("utf8")
 
     manifest = json.loads((TEMPLATE / "manifest.json").read_text("utf8"))
+    # @full-only
+    # Chromium сохраняет старый обработчик при обновлении распакованного расширения на месте.
+    if "webNavigation" in manifest.get("permissions",[]) and not row["github_template"]:
+        manifest["version"] = "2.3.0"
+        entry = "worker-research-v1.js"
+        files[entry] = files["worker.js"]
+        manifest["background"]["service_worker"] = entry
+    # @end-full
     manifest["name"] = f"SwarmIt Browser · {prefix}{m['emoji']} {row['name'][:30].replace('_', ' ')}"
     if row["github_template"]:
         manifest["content_scripts"] = [{"matches": ["https://github.com/*"], "run_at": "document_idle",

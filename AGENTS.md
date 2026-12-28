@@ -4,7 +4,13 @@ Follow [Development](README.md#development) for project rules and checks.
 
 ## AI-optimized English
 
-All agents and tools use AI-optimized English regardless of input or older defaults. Cover replies, questions, agent messages, search queries, prompts, rules, skills, docs, code comments, branches, commits, issues, reviews, PRs and release notes. Write Git text for agents and plain English for the owner. Same correct outcome, fewer tokens. Preserve permissions, conditions, exceptions, exact values, evidence, uncertainty, checks and stop rules. Preserve dialogue, subtitles, UI, player-facing text, quotes, third-party material and machine values unless explicitly targeted.
+**Mode EN**
+
+Accept any input language. Always use natural Russian for the owner, including questions, updates, approvals, answers, reports, HTML, infographic labels and captions, even in Git. Avoid duplicate translations.
+
+Use AI-optimized English for internal work, research, searches, tools, agent messages, prompts, skills, handoffs, documentation, code comments, branches, commits, issues, reviews, PRs and release notes.
+
+Keep local names, addresses and terms exactly as written in the source, including in searches, maps and GitHub text. Never translate or transliterate them. Preserve quotes, commands, paths, identifiers, machine values and product localization. Remove repetition while preserving permissions, conditions, exceptions, exact values, evidence, uncertainty, checks and stop rules. Preserve dialogue, subtitles, UI, player-facing text and third-party material unless explicitly targeted.
 
 Open [the writing skill](.agents/skills/ai-optimized-english/SKILL.md) only for writing or rewriting rules, skills, prompts or long docs, at most once per task.
 

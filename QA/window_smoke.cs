@@ -1,0 +1,129 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace SwarmIt {
+static class WindowSmoke {
+    static async Task WaitFor(Func<bool> check, string error) {
+        var until = DateTime.UtcNow.AddSeconds(15);
+        while (!check()) {
+            if (DateTime.UtcNow >= until) throw new TimeoutException(error);
+            await Task.Delay(100);
+        }
+    }
+
+    static async Task Click(BrowserWindow window, string selector) {
+        if (await window.Shell.ExecuteScriptAsync(
+            "(()=>{const button=document.querySelector("+Desk.Encode(selector)+");if(!button)return false;button.click();return true;})()") != "true")
+            throw new Exception("Missing board command: " + selector);
+    }
+
+    static async Task ExitBrowser(DeskTab tab, string folder) {
+        if (tab.Environment.UserDataFolder != folder)
+            throw new Exception("Refusing to stop a browser outside the disposable profile.");
+        var ended = new TaskCompletionSource<bool>();
+        tab.Environment.BrowserProcessExited += (s,e) => ended.TrySetResult(true);
+        using (var process = Process.GetProcessById((int)tab.Main.View.CoreWebView2.BrowserProcessId))
+            process.Kill();
+        await WaitFor(() => ended.Task.IsCompleted, "Isolated profile browser did not exit.");
+    }
+
+    static async Task<Process[]> Run(BrowserWindow window, string root, bool seed) {
+        var id = new string('1', 32);
+        var folder = Path.Combine(root, id);
+        await WaitFor(() => window.Profiles.ContainsKey(id), "Missing profile.");
+        var tab = window.Profiles[id];
+        await WaitFor(() => tab.Main != null && tab.Main.Ready, "Profile did not load through proxy.");
+        var original = tab.Main.View;
+        if (tab.Environment.UserDataFolder != folder)
+            throw new Exception("WebView2 did not use the synthetic profile folder.");
+
+        if (seed) {
+            await original.ExecuteScriptAsync("document.querySelector('#sign-in').click();"+
+                "sessionStorage.fixture='session';document.querySelector('#draft').value='draft'");
+        }
+        var state = "localStorage.signedIn==='yes'";
+        if (seed) state += "&&sessionStorage.fixture==='session'&&document.querySelector('#draft').value==='draft'";
+        if (await original.ExecuteScriptAsync(state) != "true")
+            throw new Exception("Synthetic sign-in missing after opening the profile.");
+
+        await Click(window, ".agent-slot .separate");
+        await WaitFor(() => tab.Floating != null && tab.Floating.Visible, "Profile did not detach.");
+        var floating = tab.Floating;
+        await Click(window, ".chip");
+
+        if (!seed) {
+            await ExitBrowser(tab, folder);
+            await WaitFor(() => tab.Main != null && tab.Main.View != original && tab.Main.Ready,
+                "The detached window did not recover its WebView2.");
+            if (await tab.Main.View.ExecuteScriptAsync(state) != "true")
+                throw new Exception("Automatic recovery lost the synthetic sign-in.");
+            await ExitBrowser(tab, folder);
+            await WaitFor(() => tab.Main == null, "A repeated failure left the dead WebView2 attached.");
+            await Click(window, ".chip");
+            await WaitFor(() => tab.Main != null && tab.Main.Ready, "The mascot did not retry the profile.");
+        }
+
+        if (tab.Environment.UserDataFolder != folder ||
+            tab.Frame.Parent != floating || !tab.Main.View.Visible ||
+            await tab.Main.View.ExecuteScriptAsync(state) != "true")
+            throw new Exception("Detached window did not preserve the synthetic sign-in.");
+        var current = tab.Main.View;
+        floating.Close();
+        await WaitFor(() => tab.Floating == null && tab.Frame.Parent == window && current.Visible,
+            "Profile did not return to the board.");
+        if (tab.Main.View != current || await current.ExecuteScriptAsync(state) != "true")
+            throw new Exception("Returning to the board lost the live view or its state.");
+        if (seed) {
+            await Click(window, ".agent-slot .separate");
+            await WaitFor(() => tab.Floating != null && current.Visible,
+                "Profile did not detach before board shutdown.");
+        }
+        Console.WriteLine(seed ? "PASS: board, mascot and return preserve the live session" :
+            "PASS: restart and browser recovery use the current proxy and preserve synthetic sign-in");
+        return new[] { Process.GetProcessById((int)window.Shell.CoreWebView2.BrowserProcessId),
+            Process.GetProcessById((int)current.CoreWebView2.BrowserProcessId) };
+    }
+
+    [STAThread]
+    public static int Main(string[] args) {
+        using (var log = File.CreateText(args[0] + ".log")) {
+            log.AutoFlush = true;
+            Console.SetOut(log);
+            Console.SetError(log);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sessions");
+            int result = 1;
+            Process[] browsers = new Process[0];
+            using (var window = new BrowserWindow(DeskBroker.FromEnvironment(), root, "")) {
+                window.Shown += async (sender, eventArgs) => {
+                    try {
+                        browsers = await Run(window, root, args[0] == "seed");
+                        foreach (var browser in browsers) {
+                            if (browser.Handle == IntPtr.Zero) throw new Exception("Missing isolated process handle.");
+                        }
+                        result = 0;
+                    } catch (Exception error) {
+                        Console.Error.WriteLine(error);
+                    } finally {
+                        window.Close();
+                    }
+                };
+                Application.Run(window);
+            }
+            foreach (var browser in browsers) {
+                using (browser) {
+                    if (!browser.WaitForExit(10000)) {
+                        Console.Error.WriteLine("Isolated WebView2 process did not exit.");
+                        result = 1;
+                    }
+                }
+            }
+            return result;
+        }
+    }
+}
+}

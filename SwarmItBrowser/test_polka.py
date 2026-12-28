@@ -59,6 +59,18 @@ class ProfileTests(unittest.TestCase):
     def get(self, uid):
         return next(p for p in self.manager.listing()["profiles"] if p["id"] == uid)
 
+    def test_requested_standalone(self):
+        first = self.make()
+        target = self.make(name="Second",home="https://chatgpt.com/")
+        self.manager.open_number(str(target["number"]))
+        self.assertEqual(len(self.sim.calls),1)
+        self.assertIn("--user-data-dir="+str(self.manager.folder(target["id"])),self.sim.calls[0])
+        self.assertIn("https://chatgpt.com/",self.sim.calls[0])
+        for value in ("0","-1","1 --flag","99999",str(target["number"])):
+            with self.assertRaises(Problem):
+                self.manager.open_number(value)
+        self.assertEqual(len(self.sim.calls),1)
+
     def test_persistence_and_edit(self):
         p = self.make()
         self.manager.perform(dict(p, action="update", proxy="socks5://[::1]:8080", name="Shopping"))

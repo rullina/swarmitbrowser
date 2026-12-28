@@ -338,7 +338,8 @@ body.agent .access{display:flex}
 .codex:has(:checked),.codex:has(:checked) button{background:#e2eeff;color:#005aba}
 /* @end-full */
 @container(max-width:540px){
-  .bar [data-action=forward],.bar [data-action=home]{display:none}
+  .bar [data-action=home]{display:none}
+  .bar :is([data-action=back],[data-action=forward]){flex-shrink:0}
   .bar button{padding:0 4px}
   .access{gap:3px;padding-inline:6px}
   .access button{padding:0 5px}
@@ -347,7 +348,6 @@ body.agent .access{display:flex}
   .access :is([data-action=login],[data-action=password]) svg{display:none}
 }
 @container(max-width:365px){
-  .bar [data-action=back]{display:none}
   .address{padding:0 6px}
 }
 @container(max-width:315px){
@@ -358,6 +358,8 @@ body.agent .access{display:flex}
 }
 @container(max-width:235px){
   .bar{padding:0 2px;gap:0}
+  .bar button{padding-inline:1px}
+  .bar button svg{width:14px;height:14px}
   .bar .handle{padding:0}
   .access{padding-inline:3px;gap:2px}
   .access button{padding-inline:3px}

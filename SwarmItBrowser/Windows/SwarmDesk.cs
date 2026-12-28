@@ -1282,6 +1282,8 @@ class BrowserWindow:Form {
                 }
             }
             foreach(var old in await profile.GetBrowserExtensionsAsync()){
+                // Встроенные компоненты WebView2 для буфера обмена и PDF не поддерживают RemoveAsync.
+                if(old.Id=="dgiklkfkllikcanfonkcabmbdfmgleag"||old.Id=="mhjfbmdgcfjbbpaeojofohoefgiehjai")continue;
                 if(!retained.Contains(old.Id))await old.RemoveAsync();
             }
         }catch(Exception ex){

@@ -36,6 +36,8 @@ static class WindowSmoke {
         await WaitFor(() => window.Profiles.ContainsKey(id), "Missing profile.");
         var tab = window.Profiles[id];
         await WaitFor(() => tab.Main != null && tab.Main.Ready, "Profile did not load through proxy.");
+        if (Array.IndexOf(tab.Extensions,"Расширения недоступны") >= 0)
+            throw new Exception("Extension reconciliation failed on a clean WebView2 profile.");
         var original = tab.Main.View;
         if (tab.Environment.UserDataFolder != folder)
             throw new Exception("WebView2 did not use the synthetic profile folder.");

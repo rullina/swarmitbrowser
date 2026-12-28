@@ -31,6 +31,38 @@ static class WindowSmoke {
     }
 
     static async Task<Process[]> Run(BrowserWindow window, string root, bool seed) {
+        var ids=Environment.GetEnvironmentVariable("FIXTURE_IDS");
+        if(ids!=null) {
+            var list=ids.Split(',');
+            await WaitFor(()=>window.Profiles.Count==4,"Expected two selected chats and two web tabs.");
+            await Click(window,"[data-size='4']");
+            var handles=new System.Collections.Generic.List<Process>();
+            handles.Add(Process.GetProcessById((int)window.Shell.CoreWebView2.BrowserProcessId));
+            for(int i=0;i<4;i++){
+                var pane=window.Profiles[list[i]];
+                await WaitFor(()=>pane.Main!=null && pane.Main.Ready,"Missing tile "+i);
+                var view=pane.Main.View;
+                if(await view.ExecuteScriptAsync("document.body.innerText")!=Desk.Encode(i==2?"direct":"proxy"))
+                    throw new Exception("Unexpected route "+i);
+                if(i>=2 && await view.ExecuteScriptAsync("localStorage.marker===undefined")!="true")
+                    throw new Exception("Web contexts shared state");
+                await view.ExecuteScriptAsync("localStorage.marker='fixture'");
+                handles.Add(Process.GetProcessById((int)view.CoreWebView2.BrowserProcessId));
+            }
+            await Click(window,"#webTabs button:nth-child(2)");
+            await Click(window,"#webTabs button:nth-child(3)");
+            await Click(window,"#webTabs button:first-child");
+            var failed=new TaskCompletionSource<bool>();
+            var isolated=window.Profiles[list[3]].Main.View;
+            isolated.NavigationCompleted+=(s,e)=>failed.TrySetResult(!e.IsSuccess);
+            isolated.CoreWebView2.Navigate(new Uri(isolated.Source,"/fail").AbsoluteUri);
+            await WaitFor(()=>failed.Task.IsCompleted,"Proxy failure not observed");
+            if(!failed.Task.Result || await window.Profiles[list[2]].Main.View.ExecuteScriptAsync(
+                "document.body.innerText==='direct' && localStorage.marker==='fixture'")!="true")
+                throw new Exception("Proxy failure affected direct tab");
+            Console.WriteLine("PASS: 2/14 chats, direct + proxy, isolated storage, tab switch");
+            return handles.ToArray();
+        }
         var id = new string('1', 32);
         var folder = Path.Combine(root, id);
         await WaitFor(() => window.Profiles.ContainsKey(id), "Missing profile.");

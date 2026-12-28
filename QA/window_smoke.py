@@ -37,6 +37,16 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if hasattr(self.server,"marker"):
+            if self.path.endswith("/fail"):
+                self.server.failures+=1
+                if self.server.marker==b"proxy":
+                    self.close_connection=True
+                    return
+            if self.path.endswith("/check"):
+                self.server.visits+=1
+                return self.reply(200,self.server.marker,"text/html")
+            return self.reply(404,b"{}")
         # The fixture never forwards traffic or contacts an upstream.
         if self.path == HOME and getattr(self.server, "is_proxy", False):
             self.server.visits += 1
@@ -48,6 +58,11 @@ class Fixture(BaseHTTPRequestHandler):
         if self.path != "/desk" or not key or self.headers.get("X-SwarmIt-Desk") != key:
             return self.reply(403, b"{}")
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if hasattr(self.server,"store"):
+            try:
+                return self.reply(200,json.dumps(self.server.store.browser_request(data)).encode())
+            except ValueError:
+                return self.reply(400,b"{}")
         action = data["action"]
         if action == "roster":
             result = {"profiles": [{"id": PROFILE, "name": "Fixture", "home": HOME, "revision": 1}]}
@@ -132,6 +147,37 @@ def run_on_private_desktop(app, phase, env, work):
             print(log.read_text(encoding="utf-8"), end="")
 
 
+def selected(app,env,work):
+    sys.path.insert(0,str(SOURCE))
+    from polka import Profiles
+    root=work.parent/"profiles"
+    def manager():
+        return Profiles(root,{"Chrome":"test"},alive=lambda _:False)
+    with fixture(marker=b"direct",visits=0) as (direct,url), fixture(marker=b"proxy",visits=0) as (proxy,endpoint), fixture(key=secrets.token_urlsafe(32)) as (broker,channel):
+        env.update(SWARMIT_DESK_KEY=broker.key, SWARMIT_DESK_URL=channel+"/desk")
+        store=manager()
+        ids=[store.perform(dict(action="create",name=f"Fixture {i}",engine="Chrome",proxy=endpoint,
+              home="http://profile.window.test/check"))["id"] for i in range(14)]
+        picked=[ids[1],ids[10]]
+        for phase in ("seed","restart"):
+            if phase=="restart":
+                store=manager()
+                assert store.listing()["board_tiles"]==picked
+            broker.store=store
+            plan=store.plan
+            plan.selection,plan.tabs,_=plan.parse(dict(tiles=picked,tabs=[
+                dict(route=r,profile=ids[0],url="https://example.org/") for r in ("direct","proxy")]),save=True)
+            for t in plan.tabs.values():t["url"]=url+"/check"
+            env["FIXTURE_IDS"]=",".join([*picked,*plan.tabs])
+            direct.failures=proxy.failures=0
+            direct.visits=proxy.visits=0
+            run_on_private_desktop(app,phase,env,work)
+            assert proxy.failures and not direct.failures
+            assert (direct.visits,proxy.visits)==(1,3),(direct.visits,proxy.visits)
+        assert store.open_workspace(browser_channel=("",""),plan={"tiles":[]})=={"empty":True}
+        assert manager().listing()["board_tiles"]==[]
+
+
 def main():
     if os.name != "nt":
         raise SystemExit("Requires Windows x64 and WebView2 Runtime.")
@@ -163,6 +209,8 @@ def main():
             "/r:Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.WinForms.dll",
             str(native / "SwarmDesk.cs"), str(qa / "window_smoke.cs"),
         ], cwd=work, env=env, timeout=60, check=True)
+        if "--selected" in sys.argv:
+            return selected(str(work/"WindowSmoke.exe"),env,work)
         with fixture(is_proxy=True, visits=0) as (first, first_url), \
                 fixture(is_proxy=True, visits=0) as (second, second_url), \
                 fixture(key=secrets.token_urlsafe(32), routes=iter([first_url, second_url, first_url, second_url])) as (broker, broker_url):

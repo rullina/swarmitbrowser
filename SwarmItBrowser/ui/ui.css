@@ -907,3 +907,22 @@ body:has(.bulk-bar:not([hidden])) #toast { bottom:125px; }
   .copy-box, #initCredBox details { background:var(--surface); border-color:var(--line-strong); }
   #initCredBox summary { color:var(--amber); }
 }
+
+#boardPlan{width:min(900px,94vw);max-height:90vh;overflow:auto;color:#182637;background:white;border:0;border-radius:18px;padding:0}
+#boardPlan::backdrop{background:#06192e77}
+.plan-body{padding:22px 26px;display:grid;gap:12px;min-width:0}
+#boardPlan .plan-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#boardPlan h2,#boardPlan b{margin:0 auto 0 0}
+#boardPlan p{margin:0;color:#465870;font-size:13px;line-height:1.45}
+#planTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:202px;overflow:auto}
+#planTiles label{display:flex;gap:8px;padding:9px;align-items:center;background:#f2f5f9;border-radius:9px;overflow-wrap:anywhere}
+#planTiles label:has(:checked){background:#ddf4ed;color:#065444}
+#planTiles input{width:16px;height:16px;flex:none}
+#boardPlan input:not([type=checkbox]){flex:1;min-width:160px}
+#boardPlan select{width:auto;max-width:185px}
+#boardPlan button{padding:8px 12px;border:1px solid #d6dde7;border-radius:9px;background:#f5f7fa;color:#182637;cursor:pointer}
+#boardPlan button.primary,#boardPlan #planRead{background:#075d57;color:white}
+#planStatus{color:#894011}
+#planTabs,#planJobs{display:grid;gap:8px}
+#planJobs article{background:#f3f6fa;padding:12px;border-radius:10px;overflow-wrap:anywhere;white-space:pre-line}
+#planJobs article button{margin:6px}

@@ -84,7 +84,8 @@ const testScript=String.raw`
    if(JSON.parse(opts.body).action!=='open_browser')return originalFetch(url,opts);
    return new Promise(resolve=>launches.push(resolve));
  };
- const opening=nodes.openBrowser.onclick();
+ nodes.openBrowser.onclick();assert(nodes.boardPlan.open);nodes.planAll.onclick();
+ const opening=nodes.planLaunch.onclick();
  assert.equal(nodes.openBrowser.getAttribute('aria-busy'),'true');
  assert.equal(nodes.boardLabel.textContent,'Открываем…');
  await refresh(true);
@@ -96,7 +97,7 @@ const testScript=String.raw`
  assert(!nodes.boardError.hidden && !nodes.openBrowser.disabled);
  assert.equal(nodes.boardErrorText.textContent,'Check WebView2');
  assert.equal(nodes.boardLabel.textContent,'Открыть доску');
- const retry=nodes.openBrowser.onclick();
+ const retry=nodes.planLaunch.onclick();
  assert(nodes.boardError.hidden);
  launches.shift()({status:200,ok:true,json:async()=>({})});
  await retry;

@@ -241,6 +241,31 @@
   </form>
 </dialog>
 
+<dialog id="boardPlan" aria-labelledby="planTitle">
+  <div class="plan-body">
+    <div class="plan-line"><h2 id="planTitle">Доска</h2><button id="planClose">Закрыть</button></div>
+    <div class="plan-line"><b id="planCount"></b><button id="planAll">Все чаты</button><button id="planNone">Снять все</button></div>
+    <p>Выберите плитки до запуска. Чаты используют сеансы доски и прокси профиля. Открытые окна останутся на месте.</p>
+    <div id="planTiles"></div>
+    <div class="plan-line"><b>Веб-вкладки</b><button id="planAdd">＋ Добавить вкладку</button></div>
+    <p>Каждая вкладка начинает отдельный сеанс без входа. Маршрут фиксируется при открытии. «Авто» использует прокси. Прямой резерв доступен только для фонового чтения.</p>
+    <div id="planTabs"></div>
+    <div class="plan-line"><button class="primary" id="planLaunch">Запустить выбранные</button><button id="planAppend">Добавить веб-вкладки к открытой доске</button><span id="planStatus" role="status"></span></div>
+    <!-- @full-only -->
+    <hr>
+    <b>Фоновое чтение для ИИ</b>
+    <p>Проверка без входа, по три задачи одновременно. Для чатов укажите общий адрес. Веб-вкладки используют свои адреса. Выбор «Авто» разрешает прямое чтение при сетевом сбое прокси.</p>
+    <div class="plan-line"><input id="planUrl" placeholder="https://… для отмеченных чатов"><input id="planExpect" maxlength="200" placeholder="Фраза на странице"><button id="planRead">Прочитать выбранные</button></div>
+    <div id="planJobs"></div>
+    <details><summary>Регистрация с участием владельца</summary>
+      <p>По умолчанию выключена. Укажите один сайт и отдельную почту. Согласия, отправка формы и подтверждение по почте остаются за вами. Программа ведёт локальный журнал без паролей и кодов. Отзыв удаляет адрес из журнала, учётная запись сайта сохраняется.</p>
+      <div class="plan-line"><input id="regSite" placeholder="https://example.org"><button id="regStatus">Проверить статус</button></div>
+      <div class="plan-line"><input id="regMail" type="email" autocomplete="off" placeholder="Выделенная почта"><button id="regAllow">Разрешить для этого сайта</button></div>
+      <div id="regActions" class="plan-line"></div>
+    </details>
+    <!-- @end-full -->
+  </div>
+</dialog>
 <!-- Subscription Date Quick Inline Dialog -->
 <dialog id="subDialog" class="compact-dialog">
   <form id="subForm" autocomplete="off">

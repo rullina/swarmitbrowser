@@ -1138,6 +1138,17 @@ function updateCard(id) {
 function render() {
   rows = order.filter(id=>!roster.get(id).running);
   if (!rows.includes(active)) active = rows[0];
+  const bar=$('#webTabs');
+  const web=rows.filter(id=>roster.get(id).web);
+  if(bar){
+    bar.hidden=!web.length;
+    const tab=(label,pressed,click)=>{
+      const b=document.createElement('button');
+      b.textContent=label;b.setAttribute('aria-pressed',String(pressed));b.onclick=click;return b;
+    };
+    if(web.length)bar.replaceChildren(tab(boardText('Grid','Сетка'),!expanded,()=>{expanded=false;select(active);}),
+      ...web.map(id=>tab(roster.get(id).name,expanded&&active===id,()=>{expanded=true;select(id);})));
+  }
   const count = expanded ? 1 : size;
   const index = Math.max(0,Math.floor(rows.indexOf(active)/count));
   const visible = rows.slice(index*count,(index+1)*count);

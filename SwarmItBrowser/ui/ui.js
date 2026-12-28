@@ -1628,7 +1628,123 @@ el('dismissBoardError').onclick = () => {
   el('boardError').hidden = true;
   el('openBrowser').focus();
 };
-el('openBrowser').onclick = async () => {
+let planChecks=[], planTabs=[], jobTimer;
+const planProfiles=()=>state.profiles.filter(p=>!p.archived&&!p.github_template);
+function planCount(){
+  const count=planChecks.filter(c=>c.checked).length;
+  el('planCount').textContent='Чаты · '+count+' из '+planChecks.length;
+  el('planLaunch').textContent=count+planTabs.length?'Запустить выбранные ('+(count+planTabs.length)+')':'Сохранить пустой выбор';
+}
+function planData(){
+  return {tiles:planChecks.filter(c=>c.checked).map(c=>c.value),
+          tabs:planTabs.map(t=>({url:t.url.value.trim(),route:t.route.value,profile:t.profile.value}))};
+}
+function planChoose(value){for(const c of planChecks)c.checked=value;planCount();}
+el('planAll').onclick=()=>planChoose(true);
+el('planNone').onclick=()=>planChoose(false);
+el('planAppend').onclick=async()=>{
+  try{
+    const {tabs}=planData();
+    if(!tabs.length)return;
+    await request('web_append',{tabs});
+    el('boardPlan').close();
+  }catch(err){el('planStatus').textContent=err.message;}
+};
+el('planClose').onclick=()=>el('boardPlan').close();
+el('planAdd').onclick=()=>{
+  if(planTabs.length>=24)return;
+  const row=make('div','plan-line'),url=make('input'),profile=make('select'),route=make('select'),remove=make('button','','Убрать');
+  url.placeholder='https://…';url.setAttribute('aria-label','Адрес вкладки');
+  route.setAttribute('aria-label','Маршрут вкладки');profile.setAttribute('aria-label','Профиль прокси');
+  for(const [name,value] of [['Прокси профиля','proxy'],['Напрямую','direct'],['Авто','auto']])route.append(new Option(name,value));
+  for(const p of planProfiles())profile.append(new Option('№ '+p.number+' · '+p.name,p.id));
+  route.onchange=()=>{profile.disabled=route.value==='direct';};
+  const tab={url,profile,route};
+  remove.onclick=()=>{planTabs=planTabs.filter(t=>t!==tab);row.remove();planCount();};
+  const copy=make('button','','Открыть копию');
+  copy.title='В новой вкладке открытой доски с выбранным маршрутом. Текущая вкладка останется без изменений.';
+  copy.onclick=async()=>{
+    try{
+      await request('web_append',{tabs:[{url:url.value.trim(),route:route.value,profile:profile.value}]});
+      el('planStatus').textContent='Добавлена отдельная вкладка без входа.';
+    }catch(e){el('planStatus').textContent=e.message;}
+  };
+  row.append(url,route,profile,copy,remove);el('planTabs').append(row);
+  planTabs.push(tab);planCount();
+};
+el('openBrowser').onclick=()=>{
+  if(el('openBrowser').disabled)return;
+  el('planStatus').textContent='';
+  const saved=new Set(state.board_tiles||[]);
+  el('planTiles').replaceChildren();
+  planChecks=planProfiles().map(p=>{
+    const c=make('input'),label=make('label');
+    c.type='checkbox';c.value=p.id;c.checked=saved.has(p.id);c.onchange=planCount;
+    label.append(c,make('span','','№ '+p.number+' · '+p.name+(p.running?' · открыто отдельно':'')));
+    el('planTiles').append(label);return c;
+  });
+  planCount();el('boardPlan').showModal();
+  // @full-only
+  if(el('planJobs').children.length)loadJobs();
+  // @end-full
+};
+// @full-only
+async function enrollment(op){
+  const box=el('regActions');
+  const site=el('regSite').value.trim();
+  const data={op,site};
+  if(op==='allow'){
+    data.dedicated=el('regMail').value;data.consent=true;el('regMail').value='';
+  }
+  try{
+    const result=await request('enrollment',data);
+    if(site!==el('regSite').value.trim())return;
+    const state=result.state;
+    const names={manual:'Проверьте условия и отправьте форму вручную один раз',pending:'Подтвердите адрес на сайте по письму',paused_manual:'Приостановлено до отправки',paused_pending:'Ожидает подтверждения · пауза',owner_confirmed:'Подтверждено владельцем',verified:'Подтверждено сервисом',off:'Выключено',revoked:'Доступ отозван'};
+    box.textContent=result.site+' · '+names[state];
+    function add(label,next){const b=make('button','',label);b.onclick=()=>enrollment(next);box.append(b);}
+    if(state==='manual')add('Форму отправил','submitted');
+    if(state==='pending')add('Подтвердил на сайте','confirmed');
+    if(['manual','pending'].includes(state))add('Стоп','stop');
+    if(state.startsWith('paused_'))add('Продолжить','resume');
+    if(!['revoked','off'].includes(state))add('Отозвать','revoke');
+  }catch(e){box.textContent='Проверьте сайт, почту и статус. Повторная регистрация запрещена.';}
+}
+el('regSite').oninput=()=>el('regActions').replaceChildren();
+el('regAllow').onclick=()=>enrollment('allow');
+el('regStatus').onclick=()=>enrollment('status');
+const reasons={ok:'текст найден',route:'маршрут недоступен',login:'нужен вход',captcha:'проверка сайта',limited:'лимит запросов',blocked:'отказ сайта',missing:'нет фразы',empty:'нет содержимого',tls:'ошибка сертификата',redirect:'небезопасный переход',cancelled:'отмена',timeout:'истекло время',network:'сбой сети',dns:'ошибка DNS',failed:'сбой чтения'};
+const planStates={queued:'В очереди',running:'В работе',verified:'Проверено',failed:'Ошибка',blocked:'Требуется действие',cancelled:'Остановлено'};
+const planRoutes={direct:'Напрямую',proxy:'Прокси профиля'};
+async function loadJobs(action='web_jobs',fields={}){
+  clearTimeout(jobTimer);
+  if(!el('boardPlan').open)return;
+  try{
+    const {jobs}=await request(action,fields);
+    el('planJobs').replaceChildren();
+    for(const j of jobs){
+      const row=make('article');
+      const attempts=(j.attempts||[]).map(a=>planRoutes[a.route]+' · '+(a.status||'')+' '+(reasons[a.reason]||a.reason)+
+        (a.retryAfterSeconds?' · ждать '+a.retryAfterSeconds+' с':'')).join(' → ');
+      row.textContent=[j.label+' · '+planStates[j.state],j.url,j.finalUrl!==j.url?j.finalUrl:'',attempts,j.nextAction].filter(Boolean).join('\n');
+      if(j.verifiedText){const d=make('details');d.append(make('summary','','Показать текст'),make('p','',j.verifiedText));row.append(d);}
+      if(j.state!=='verified'){
+        const active=['running','queued'].includes(j.state);
+        const button=make('button','',active?'Стоп':'Продолжить эту задачу');
+        button.onclick=()=>loadJobs(active?'web_stop':'web_retry',{id:j.id});row.append(button);
+      }
+      el('planJobs').append(row);
+    }
+    if(jobs.some(j=>['queued','running'].includes(j.state)))jobTimer=setTimeout(()=>loadJobs(),900);
+  }catch(err){el('planStatus').textContent=err.message;}
+}
+el('planRead').onclick=()=>{
+  const data=planData(),url=el('planUrl').value.trim();
+  if(data.tiles.length&&!url){el('planStatus').textContent='Введите общий адрес для выбранных чатов.';return;}
+  loadJobs('web_submit',{...data,url,expectedText:el('planExpect').value.trim()});
+};
+// @end-full
+el('planLaunch').onclick = async () => {
   const button = el('openBrowser');
   if (button.disabled) return;
   button.disabled = true;
@@ -1636,9 +1752,13 @@ el('openBrowser').onclick = async () => {
   el('boardLabel').textContent = managerText('Opening…', 'Открываем…');
   el('boardError').hidden = true;
   try {
-    await request('open_browser');
+    const result=await request('open_browser',planData());
+    await refresh(true);
+    if(result.empty){el('planStatus').textContent='Выбор сохранён. Доска не запускалась.';return;}
+    el('boardPlan').close();
     message(managerText('The board is opening in a separate window.', 'Доска запускается в отдельном окне.'));
   } catch (err) {
+    el('planStatus').textContent=err.message;
     el('boardErrorText').textContent = err.message;
     el('boardError').hidden = false;
   } finally {

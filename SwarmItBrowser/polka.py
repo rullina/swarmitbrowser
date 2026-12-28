@@ -18,6 +18,7 @@ import monitor
 # @end-full
 import usage
 import rooms
+from workbench import Plan
 import vault
 from workspaces import Workspaces
 import ipaddress
@@ -323,6 +324,7 @@ class Profiles:
         self.board_process = None
         self.groups_process = None
         self.workspace_lock = threading.Lock()
+        self.plan = Plan(self)
         with self.tx() as c:
             c.execute("""CREATE TABLE IF NOT EXISTS profiles (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, namekey TEXT UNIQUE NOT NULL,
@@ -333,6 +335,7 @@ class Profiles:
                 mascot TEXT DEFAULT '', sub_date TEXT DEFAULT '', autofill INTEGER DEFAULT 1,
                 cooldown_until INTEGER DEFAULT 0)""")
             _migrate_profiles(c)
+            c.execute("CREATE TABLE IF NOT EXISTS board_tiles(id TEXT PRIMARY KEY)")
             proxy_book.initialize(c)
             usage.initialize(c)
             # @full-only
@@ -409,6 +412,7 @@ class Profiles:
     def listing(self):
         profiles = []
         with self.tx(write=False) as c:
+            board_tiles=self.plan.saved(c)
             prefs = dict(c.execute("SELECT key,value FROM ui_settings").fetchall())
             entries = proxy_book.entries(c)
             readings = usage.readings(c)
@@ -463,7 +467,7 @@ class Profiles:
         nick, face = characters.first_free({characters.slot(r["character"]) for r in rows_raw if r["character"]})
         number = max((p["number"] for p in rows_raw), default=0) + 1
         label = characters.profile_name(nick, {p["namekey"] for p in rows_raw})
-        return dict(next_character=dict(name=nick, label=label, mascot=face, number=number),
+        return dict(board_tiles=board_tiles,next_character=dict(name=nick, label=label, mascot=face, number=number),
                     profiles=profiles, browsers=list(self.browsers), location=str(self.root), window_control=bool(self.layouts.native),
                     proxies=entries, receiver=self.receiver, rofl=bool(prefs.get("rofl")),
                     compact=bool(prefs.get("compact", DEFAULT_COMPACT)),
@@ -966,13 +970,17 @@ class Profiles:
             watcher.stop()
             watcher.join(3)
 
-    def open_workspace(self, *, browser_channel=None):
+    def open_workspace(self, *, browser_channel=None, plan=None):
         board = browser_channel is not None
         with self.workspace_lock:
             current = self.board_process if board else self.groups_process
             if current is not None and current.poll() is None:
                 raise Problem("Доска уже открыта." if board else "Группы уже открыты.")
             if board:
+                if plan is not None:
+                    ids,tabs,_=self.plan.parse(plan,save=True)
+                    self.plan.selection,self.plan.tabs=ids,tabs
+                    if not ids and not tabs:return {"empty":True}
                 # @full-only
                 # Each new board starts in browser mode. Explicitly submitted jobs
                 # can finish in the manager even after the old window has closed.
@@ -1071,7 +1079,7 @@ class Profiles:
                 item["limits"] = self.limits(limits, item, readings.get(row["id"], {}))
                 # @end-full
                 profiles.append(item)
-            result = {"profiles": profiles}
+            result = {"profiles": self.plan.roster(profiles)}
             # @full-only
             if self.agent_enabled:
                 result["outstanding"] = self.tasks.outstanding
@@ -1080,6 +1088,8 @@ class Profiles:
         uid = field(data, "profile_id", 32, True)
         if not re.fullmatch("[a-f0-9]{32}", uid):
             raise ValueError()
+        custom=self.plan.web_request(uid,action)
+        if custom is not None:return custom
         if action == "external":
             with self.tx(write=False) as c:
                 profile = self.resolve(c, {"id": uid, "revision": data.get("revision")}, allow_running=True)
@@ -1159,7 +1169,14 @@ class Profiles:
         if not isinstance(data, dict):
             raise Problem("Неверная команда.")
         action = data.get("action")
+        if action=="web_append":return self.plan.append(data)
         # @full-only
+        if action=="enrollment":
+            import signup
+            return signup.perform(self,data)
+        if action=="web_submit":return self.plan.submit(data)
+        if action=="web_jobs":return self.plan.summary()
+        if action in ("web_retry","web_stop"):return self.plan.control(data.get("id"),action=="web_stop")
         if action == "open_groups":
             return self.open_workspace()
         # @end-full
@@ -1376,7 +1393,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.last = time.monotonic()
             if isinstance(payload, dict) and payload.get("action") == "open_browser":
                 result = self.server.store.open_workspace(
-                    browser_channel=(self.server.origin + "/desk", self.server.desk_key))
+                    browser_channel=(self.server.origin + "/desk", self.server.desk_key),plan=payload)
             else:
                 result = self.server.store.perform(payload)
         except Problem as e:
@@ -1487,7 +1504,7 @@ def main():
                 if panel.store.tasks and panel.store.tasks.outstanding:
                     workspace_open = True
                 # @end-full
-                if not workspace_open and not uses_relay:
+                if not workspace_open and not uses_relay and not panel.store.plan.busy():
                     break
             panel.handle_request()
 

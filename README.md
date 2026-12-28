@@ -152,6 +152,14 @@ In Auto, one chat opens centered. The fourth goes below the first, preserving th
 
 Compare both options in the packaged `Preview/SwarmIt-Layout.html`. Start with three chats, then try four and five. In regular Chrome grids, **Arrange windows** gives the last panel in each column the unused height below it.
 
+## Selected board
+
+Choose chat tiles before launch. Saving an empty selection opens nothing. Existing standalone windows remain separate. Add isolated web tabs to the board with a fixed direct or profile proxy route. To change a route, open a copy with a fresh session. Tabs do not inherit account data.
+
+Full builds support up to three concurrent public reads with Node.js 20+ on PATH. Auto uses the profile proxy first and allows direct fallback only for transport failures before a response. Interactive tabs stay on the proxy. Sign-in, challenges, denials and rate limits require owner action. Resume one read at a time. The optional Windows registration journal records owner actions for one HTTPS origin with a dedicated DPAPI-protected address. No live mailbox adapter is enabled.
+
+Run python QA/window_smoke.py --selected on Windows for the private desktop route and restart check.
+
 ## Development
 
 Use [Task Handoff](.agents/skills/task-handoff/SKILL.md) to continue one task.

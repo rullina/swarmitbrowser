@@ -45,3 +45,11 @@ Use suitable integrations within granted access. If useful, suggest connecting a
 ## Pull requests
 
 Writers may merge their own current and future PRs into `main` without reconfirmation after CI passes on the latest commit and GitHub confirms no conflicts. Check the current base, diff, required reviews and task-specific evidence. Green unrelated checks cannot satisfy a required test. Stop on missing evidence, conflicts or unresolved blockers. Recheck every head or base change, pin the verified head SHA and confirm the merge on main.
+
+## Code navigation and chat handoff
+
+Choose tools without prompting the owner. Use direct search for simple lookups. When available and worthwhile, use Serena for exact definitions, cross-file references and refactoring, and Graphify for dependencies across modules. Check the graph against this checkout and local changes. Build or refresh it locally outside the worktree only if worth the cost. Verify important links in source. If tools are missing or results incomplete, use source, compiler checks or tests.
+
+For unfinished work, prepare a handoff when conflicting or lost context risks mistakes or repeated work, or a change of phase or responsibility would benefit from a fresh chat. Length alone is insufficient. This is a standing request to draft with [task-handoff](.agents/skills/task-handoff/SKILL.md). Include the goal, decisions, constraints, verified revision and changes, checks, gaps and next permitted step. Flag anything inaccessible to the recipient. Omit secrets and private data.
+
+Show the draft here, explain the benefit and offer the switch once. Continue authorized work here. Creating a new chat, sending context or moving work requires explicit owner approval. After a refusal, reconsider only if circumstances materially change.

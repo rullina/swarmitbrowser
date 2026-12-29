@@ -17,7 +17,7 @@ Board
 
 Select Open board and choose 1, 2, 3, 4 or 6 panels. The board and groups share WebView2 sessions and require .NET Framework 4.8 and Evergreen WebView2 Runtime x64.
 
-- F9 reveals names and statuses on the left. Light blue marks the current page and white marks the active profile. Ctrl+K opens search, F8 opens Atlas and Esc returns to the board.
+- F9 reveals names and statuses on the left. Light blue marks the current page and white marks the active profile. Ctrl+K opens profile search.
 - Drag the dots or focus the handle and press Alt+Arrow. Click a profile name to rename it.
 - Click ↗ beside the name or the two-window button on the panel to move the live page to a separate window. Sign-in and drafts survive the move. Close the window to return the page to the board. Mascots and separate window statuses appear at the bottom.
 
@@ -61,11 +61,11 @@ If the EXE is missing or its sources have changed since the last build, Windows\
 
 Test one profile first. WebView2 and Chrome use separate data folders. Sites may restrict sign-in. Never copy Cookies or Local State into these folders. If sign-in fails, use Start.cmd. Groups do not create virtual desktops automatically. Press Win+Ctrl+D to create one, then use Win+Tab to drag the second window there.
 
-Choose a character or ＋ Chat. On first use, set the role, Atlas node if available and service. Click Open chat. Each group has six slots. Clipboard button 1 copies “Your name is {имя}.” with the chat’s call sign. Paste with Ctrl+V. The model learns the name only when you send it.
+Choose a character or ＋ Chat. On first use, set the role and service. Click Open chat. Each group has six slots. The default clipboard button copies “Your name is {имя}.” with the chat’s call sign. Sharing it is optional. Only you can paste and send it.
 
 Under Group → Copy buttons, edit the text or add up to three buttons. Both windows share group settings. Chrome side panel buttons are configured per profile. Keep secrets out of templates, roles and notes.
 
-- With focus in the local shell, use 1–6 for slots, A for Atlas and Esc to leave the expanded view. Sites receive their own keystrokes. To return focus to the shell, click Back to chats or the frame.
+- Click the window frame to focus the local shell. Use 1–6 for slots and Esc to leave the expanded view. Sites receive their own keystrokes.
 - Collapse a chat with the minus button and click its row to expand it. Its slot and key remain assigned. Click the expanded chat’s name to free its slot.
 - Header arrows move chats between groups. Drag one header onto another to swap panels, or press Alt+←/→ on a name.
 - The group menu can open settings in visible ChatGPT panels and return to chats. These commands never change account settings or send messages.

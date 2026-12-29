@@ -48,7 +48,7 @@ Line numbers refer to SwarmIt-Browser-Handoff.zip in Original. Use the named mod
 
 **Structure.** browser_runtime.py handles processes, win_windows.py the OS, workspaces.py layouts, characters.py characters, chat_state.py status and rooms.py group launch. Client modules include ui/refresh.js, ui/status.js, ui/layouts.js and ui/vault.js. Next extract bulk parsing and HTTP transport from polka.py, and profile forms and row selection from ui/ui.js. Preserve test contracts and one state source.
 
-**Groups.** Windows/SwarmDesk.cs separates the trusted local shell from independent site WebView2 instances. Only the local virtual page gets the host message handler. Custom buttons only copy text to the system clipboard. desk/slots.js keeps slot numbers stable through collapse. The host versions both windows’ layouts. Atlas matches published names, inserts portraits locally and returns a short node status. Page code can access the matched portrait. No browser comments are published.
+**Groups.** Windows/SwarmDesk.cs separates the trusted local shell from independent site WebView2 instances. Only the local virtual page gets the host message handler. Custom buttons only copy text to the system clipboard. desk/slots.js keeps slot numbers stable through collapse. The host versions both windows’ layouts.
 
 [Chromium IDs](https://chromium.googlesource.com/chromium/src/+/main/components/crx_file/id_util.cc) · [Microsoft SetOverlayIcon](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist3-setoverlayicon) · [MoveWindowToDesktop](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-ivirtualdesktopmanager-movewindowtodesktop) · [WebView2](https://learn.microsoft.com/microsoft-edge/webview2/)
 
@@ -63,7 +63,7 @@ Proposals after sign-in and window verification on the target PC. None shipped i
 | P0 | Second desktop | Remember its ID after manual placement. Offer the current desktop if missing. |
 | P1 | Layout snapshot | Restore slots and proportions in one action after rearrangement |
 | P1 | Owner decisions | Cycle through **Waiting for owner** (“ЖДУ”) and completed replies with one key while preserving the grid |
-| P1 | Identity check | Compare current worker, Atlas worker and recipient before transfer. Never suggest transfer for ambiguous names. |
+| P1 | Identity check | Confirm the source conversation and intended recipient before transfer. Never suggest transfer for ambiguous names. |
 | P1 | Local usage log | Show hourly and daily remaining quota changes, gaps and sources |
 | P2 | Quiet sound | One brief group notification for clustered completions with a cooldown |
 | P2 | Screen sharing | Hide content, account names and proxies by shortcut while retaining statuses |
@@ -83,5 +83,4 @@ Proposals after sign-in and window verification on the target PC. None shipped i
 - [ ] Start one profile first via Start-Groups.cmd. Test actual sign-in, restart, focus, paste and upload. Try standard Chrome for restricted sign-in. Never transfer session files.
 - [ ] Open both groups. Move the second with Win+Tab. Collapse each 3 × 2 slot in turn. Neighbors stay fixed and expansion restores dimensions.
 - [ ] Type 123456 into site input, role editor and settings dialog. Test 1–6 with frame focus. Use buffer 1 for two characters. Verify text, no automatic send and preserved input.
-- [ ] Check cross-group draft moves, a full group, canceled replacement, concurrent role edits and Atlas return. Test temporary HTTPS links and settings commands while preserving the original conversation.
-- [ ] Verify published Atlas name and node matches. Never treat outages or layout changes as reliable signals. Test handoff in a local journal fixture.
+- [ ] Check cross-group draft moves, a full group, canceled replacement and concurrent role edits. Test temporary HTTPS links and settings commands while preserving the original conversation.

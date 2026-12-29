@@ -96,18 +96,6 @@ module.exports = async function checkSolBoard(page,profiles,files,send,last,outp
     await page.keyboard.press('Escape');
     await tooltip.waitFor({state:'hidden'});
     assert.deepEqual(await viewportBounds(),grid);
-
-    await page.click('#boardKeys');
-    await page.getByRole('button',{name:'Atlas Live',exact:true}).click();
-    await page.keyboard.press('F7');
-    await page.click('#closeKeys');
-    await page.keyboard.press('F7');
-    await page.locator('#atlasDrawer[open]').waitFor();
-    await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();
-    assert.equal(await page.locator('#closeAtlas').textContent(),'Закрыть · Esc / F7');
-    await screenshot('atlas-shortcut');
-    await page.keyboard.press('F7');
-    await page.locator('#atlasDrawer').waitFor({state:'hidden'});
   }
 
   await page.setViewportSize({width:980,height:720});

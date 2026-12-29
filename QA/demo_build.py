@@ -11,15 +11,15 @@ html=Path('ui/index.html').read_text(encoding='utf-8')
 read=lambda f: Path('ui/'+f).read_text(encoding='utf-8')
 dialog=html[html.index('<dialog id="layoutDialog"'):html.index('<!-- Floating Bulk Action Bar')]
 profiles=[]
-for i, (name,status,f,w,role) in enumerate([
-    ('Атлас','generating',86,67,'Orchestrator'),('Вега','done',71,91,'Code review'),
-    ('Кварц','idle',63,54,'Interface'),('Дельта','generating',32,68,'Database'),
-    ('Орбита','done',93,79,'Integrations'),('Эхо','idle',19,85,'Testing'),
-    ('Неон','idle',84,62,'Documentation'),('Такт','idle',41,38,'Layout'),
-    ('','idle',70,51,'Infrastructure'),('','idle',42,99,'Research'),
-    ('','idle',51,34,'Build'),('','idle',33,11,'Data checks'),
-    ('','idle',55,90,'System'),('','idle',22,74,'Performance'),
-    ('','idle',67,33,'Release'),('','idle',48,78,'Coordinator')]):
+for i, (status,f,w,role) in enumerate([
+    ('generating',86,67,'Orchestrator'),('done',71,91,'Code review'),
+    ('idle',63,54,'Interface'),('generating',32,68,'Database'),
+    ('done',93,79,'Integrations'),('idle',19,85,'Testing'),
+    ('idle',84,62,'Documentation'),('idle',41,38,'Layout'),
+    ('idle',70,51,'Infrastructure'),('idle',42,99,'Research'),
+    ('idle',51,34,'Build'),('idle',33,11,'Data checks'),
+    ('idle',55,90,'System'),('idle',22,74,'Performance'),
+    ('idle',67,33,'Release'),('idle',48,78,'Coordinator')]):
     name,mas=characters.CAST[i]
     col=identity.character_color(name)
     profiles.append(dict(id=f'{i+1:032x}',number=i+1,name=name,role=role,running=True,color=col['hex'],color_bg=col['bg'],color_fg=col['fg'],badge=str(i+1)+name[0],character=name,mascot=mas,chat_status={'state':status},usage={'five':f,'week':w}))

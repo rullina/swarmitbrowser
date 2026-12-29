@@ -8,18 +8,13 @@ const multi = process.argv.includes('--browser-only');
 const app = path.resolve(__dirname, multi ? 'output/browser-source' : '../SwarmItBrowser');
 async function run(browser) {
   const page = await browser.newPage({viewport:{width:1920,height:1080}});
-  const errors = [];
+  const errors = [], remote = new Set();
   page.on('pageerror', error => errors.push(error.message));
   const output = path.join(__dirname, 'output');
   fs.mkdirSync(output, {recursive:true});
-  let atlasLoads=0, releaseAtlas;
-  const firstAtlasLoad = new Promise(resolve=>releaseAtlas=resolve);
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
-    if (url.origin === 'https://rullina.github.io' && url.pathname === '/kvartal01/') {
-      if (!atlasLoads) await firstAtlasLoad;
-      return route.fulfill({contentType:'text/html',body:`<main data-load="${++atlasLoads}">Атлас Live</main>`});
-    }
+    if (url.origin!=='https://swarmit.example' && /^https?:$/.test(url.protocol)) remote.add(url.origin);
     const name = url.pathname.slice(1);
     if (url.origin !== 'https://swarmit.example' || !['board.html','board.js','relay.js','board.css','board.svg','logo.svg'].includes(name))
       return route.abort();
@@ -33,6 +28,7 @@ async function run(browser) {
   }));
   await page.addInitScript(()=>{
     window.requests=[];
+    if (!localStorage.getItem('boardShortcuts')) localStorage.setItem('boardShortcuts',JSON.stringify({retired:'F7'}));
     window.chrome.webview={
       postMessage(message){window.requests.push(message);},
       addEventListener(type, receive){window.reply=data=>receive({data});}
@@ -50,6 +46,7 @@ async function run(browser) {
   assert.equal(await page.locator('.chip').count(),4);
   assert.match(await page.locator('.chip').last().textContent(),/Браузер/);
   const last = type=>page.evaluate(type=>window.requests.findLast(m=>m.type===type),type);
+  assert.ok(!(await last('shortcuts')).keys.some(k=>k.key==='F7'));
   const openPanel = panel=>panel.locator('.panel-toggle').click();
   const firstPanel = page.locator('article').first();
   const address = firstPanel.locator('.address');
@@ -237,85 +234,36 @@ async function run(browser) {
     await page.click('#bridgeToggle');
     await page.evaluate(()=>document.querySelector('output').hidden=true);
   }
-  await page.hover('#atlasTab');
-  await page.mouse.move(400,25);
-  await page.waitForTimeout(400);
-  assert.equal(await page.locator('#atlasDrawer').isVisible(),false);
-  await page.hover('#atlasTab');
-  await page.waitForSelector('#atlasDrawer[open]');
-  assert.equal((await last('layout')).views.length,0);
-  assert.ok(await page.isVisible('#atlasStatus'));
-  const frame = page.locator('#atlasView iframe');
-  assert.equal(await frame.getAttribute('src'),'https://rullina.github.io/kvartal01/#atlas');
-  assert.ok((await frame.boundingBox()).width>1880);
-  releaseAtlas();
-  await page.frameLocator('#atlasDrawer iframe').locator('main').waitFor();
-  await page.waitForSelector('#atlasStatus',{state:'hidden'});
-  await send({type:'shortcut',text:'Escape'});
-  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
-  // Keep the mouse over the trigger for longer than the 350 ms hover delay.
-  await page.waitForTimeout(650);
-  assert.equal(await page.locator('#atlasDrawer').isVisible(),false);
-  assert.equal(atlasLoads,1);
+  assert.equal(await page.locator('iframe').count(),0);
+  assert.match(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'),/frame-src 'none'/);
   assert.equal((await last('layout')).views.length,6);
   const keysButton = page.locator('#boardKeys');
-  const atlasClose = page.locator('#closeAtlas');
   const searchInput = page.locator('#filter');
   assert.equal(await keysButton.getAttribute('title'),'Настроить горячие клавиши доски');
-  assert.equal(await atlasClose.getAttribute('title'),'Закрыть · Esc / F8');
   assert.match(await searchInput.getAttribute('title'),/Ctrl\+K/);
   await page.click('#boardKeys');
-  await page.getByRole('button',{name:'Atlas Live',exact:true}).click();
+  await page.locator('#keyDialog').getByRole('button',{name:'Поиск профиля',exact:true}).click();
   await page.keyboard.press('F9');
   assert.match(await page.innerText('#keyFeedback'),/уже назначено/);
   await page.keyboard.press('F7');
   await page.click('#closeKeys');
-  await page.keyboard.press('F7');
-  await page.waitForSelector('#atlasDrawer[open]');
-  assert.equal(await atlasClose.getAttribute('title'),'Закрыть · Esc / F7');
-  assert.equal(await atlasClose.textContent(),'Закрыть · Esc / F7');
-  const atlas=page.frameLocator('#atlasDrawer iframe');
-  await atlas.locator('main[data-load="1"]').waitFor();
-  await page.click('#reloadAtlas');
-  await atlas.locator('main[data-load="2"]').waitFor();
-  const failed = {type:'atlasError',name:await frame.getAttribute('name')};
-  await send(failed);
-  assert.match(await page.innerText('#atlasStatus'),/Не удалось открыть/);
-  await page.click('#retryAtlas');
-  await atlas.locator('main[data-load="3"]').waitFor();
-  await send(failed); // A delayed failure of the old frame cannot cover the new map.
-  assert.equal(await frame.count(),1);
-  assert.ok(await page.isHidden('#atlasStatus'));
-  await page.locator('#atlasGrip').hover();
-  await page.mouse.wheel(-16,160);
-  assert.ok(await page.isVisible('#atlasDrawer'));
-  await page.mouse.wheel(-70,2);
-  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
-  await page.keyboard.press('F7');
-  await page.locator('#atlasGrip').hover();
-  const grip = await page.locator('#atlasGrip').boundingBox();
-  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
-  await page.mouse.down();
-  await page.mouse.move(grip.x+grip.width/2-95,grip.y+grip.height/2,{steps:6});
-  await page.mouse.up();
-  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
+  assert.match(await searchInput.getAttribute('title'),/F7/);
+  await page.waitForFunction(()=>window.requests.findLast(m=>m.type==='shortcuts')?.keys.some(k=>k.key==='F7'));
+  await send({type:'shortcut',text:'F7'});
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('#filter'));
+  await page.keyboard.press('Escape');
+  await page.click('#sidebar');
+  assert.equal(await page.getAttribute('#sidebar','aria-expanded'),'false');
   await keysButton.click();
   await page.locator('#keyDialog').getByRole('button',{name:'Поиск профиля',exact:true}).click();
   await page.keyboard.press('Control+Shift+k');
   assert.match(await searchInput.getAttribute('title'),/Ctrl\+Shift\+K/);
   await page.getByRole('button',{name:'Снять сочетание · Поиск профиля',exact:true}).click();
-  await page.getByRole('button',{name:'Снять сочетание · Atlas Live',exact:true}).click();
-  assert.equal(await atlasClose.getAttribute('title'),'Закрыть · Esc');
   assert.equal(await searchInput.getAttribute('placeholder'),'Поиск профиля');
   assert.doesNotMatch(await searchInput.getAttribute('title'),/Ctrl\+/);
   await page.click('#resetKeys');
-  assert.equal(await atlasClose.getAttribute('title'),'Закрыть · Esc / F8');
   assert.match(await searchInput.getAttribute('title'),/Ctrl\+K/);
   await page.click('#closeKeys');
-  await page.keyboard.press('F8');
-  await page.waitForSelector('#atlasDrawer[open]');
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('#atlasDrawer',{state:'hidden'});
   await page.click('#boardKeys');
   await page.locator('#safeRight').fill('160');
   await page.locator('#safeRight').press('Tab');
@@ -470,12 +418,10 @@ async function run(browser) {
       for(const b of views) if (b.id!==v.id) assert.ok(b.left+b.width<=v.left || v.left+v.width<=b.left ||
         b.top+b.height<=v.top || v.top+v.height<=b.top);
     }
-    const {center,edge} = await page.evaluate(()=>{
-      const atlas = document.querySelector('#atlasTab').getBoundingClientRect();
+    const edge = await page.evaluate(()=>{
       const controls = [...document.querySelectorAll('.toolbar-end button')];
-      return {center:atlas.left+atlas.width/2,edge:Math.max(...controls.map(node=>node.getBoundingClientRect().right))};
+      return Math.max(...controls.map(node=>node.getBoundingClientRect().right));
     });
-    assert.ok(Math.abs(center-width/2)<1);
     assert.ok(edge<=width-160);
     const overflow = await page.locator('.bar,.access,header').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className));
     assert.deepEqual(overflow,[]);
@@ -669,7 +615,7 @@ async function run(browser) {
   await require('./handoff_alert_checks.cjs')(page,profiles,send,last,output,multi);
   await require('./board_sidebar_checks.cjs').checkAnswerSound(page,profiles,send,multi);
   await require('./board_sidebar_checks.cjs').checkNotes(page,profiles,send,last);
-
+  assert.deepEqual([...remote],[]);
   if (multi) {
     assert.equal(await page.locator('#agentMode,#queue,#agents,#bridgeToggle,#relayPanel,.pick,.codex,[data-action=summary]').count(),0);
     assert.deepEqual(errors,[]);

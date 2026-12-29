@@ -8,9 +8,7 @@ You're a product critic and inventor with experience building desktop apps. I'm 
 
 I run several development tasks in parallel through AI chats, on my own. Assume 15–20 profiles and three to six chats in view. I mainly use ChatGPT, sometimes Claude and Gemini. I use Windows, a 2560 × 1440 monitor, a keyboard and a mouse. **Desktop only. Exclude mobile.**
 
-SwarmIt offers separate Chrome windows and experimental WebView2 groups with separate sign-ins. I can put two group windows on different Windows virtual desktops. Each group has six seats. Each chat has a character name, a role and sometimes an Atlas node. A button copies the name. The model learns it when I send a message.
-
-For Kvartal 01 I give a worker a name and a GitHub issue link. The issue may include a prompt, a recommended model and an effort level. The worker logs progress in the journal. In Atlas I check task dependencies, the work log (`Журнал работ`) and requests for me (`От вас`). I can reply in chat or on the issue, check a build, accept the result or hand work to another chat. Some tasks end with a report alone, without a PR. Work can continue while I'm busy elsewhere.
+SwarmIt offers separate Chrome windows and experimental WebView2 groups with separate sign-ins. I can put two group windows on different Windows virtual desktops. Each group has six seats. Each chat has a character name and a role. Copying a call sign is optional.
 
 ## First pass · form your own opinion
 
@@ -23,9 +21,9 @@ Explore the product independently. Record your findings and ideas **before** rea
 
 ## Second pass · try to break your conclusions
 
-Now read the [test cases](CRITIC-CHECKS.md) and the [version 2.1 review](REVIEW.md). Identify overlap with the old plan. Replace repeats with at least two genuinely new findings. Check what Atlas already solves. Separate responsibilities among the browser, Atlas and how I assign tasks.
+Compare your findings with the [test cases](CRITIC-CHECKS.md) and the [version 2.1 review](REVIEW.md). Keep findings that add evidence or change a decision. Distinguish browser behavior from how I assign tasks.
 
-- **I've been away for 40 minutes.** Two desktops, three new replies, one limit reached, one worker waiting for a decision, another with green CI. I have 90 seconds. What do I open first? What can wait? What evidence supports that choice? What changes if Atlas is stale or the task changed hands yesterday?
+- **I've been away for 40 minutes.** Two desktops, three new replies, one limit reached, one worker waiting for a decision, another with green CI. I have 90 seconds. What do I open first? What can wait? What evidence supports that choice? What changes if the conversation changed or the task changed hands yesterday?
 - **Tomorrow, after a restart.** The same faces are in the same seats. How do I verify I'm continuing the right conversation on the right task? Show one case where familiar visuals mislead me.
 - **Three chats at 2560 × 1440.** Compare expanding vertically with expanding vertically and taking available width. Propose a third option. Assess prose reading, code or table review, switching back to a neighbor and adding a fourth chat separately. See what actually changes inside the page as the frame grows. Which observation would change your preference?
 
@@ -33,7 +31,7 @@ Now read the [test cases](CRITIC-CHECKS.md) and the [version 2.1 review](REVIEW.
 | --- | --- |
 | [![Three chats with fixed column widths](../Preview/SwarmIt-3-chats-height-2560x1440.png)](../Preview/SwarmIt-3-chats-height-2560x1440.png) | [![Three chats with a wider tall pane](../Preview/SwarmIt-3-chats-height-width-2560x1440.png)](../Preview/SwarmIt-3-chats-height-width-2560x1440.png) |
 
-Both screenshots show the same prototype at [0b5981d](https://github.com/rullina/swarmitbrowser/tree/0b5981d6ef26ca3128fbfbdc0825b542fc5ddbbf). Click to see each at full size. If the code has changed, describe what you see in the current version.
+Both screenshots use the same local prototype and sample chats. Open each at full size. Compare the result with the current build.
 
 ## Your report
 
@@ -48,5 +46,4 @@ Distinguish observations, inferences and speculation. Cite a file and function, 
 - Start from current `main`. Read the [SwarmIt overview](../README.md), [user guide](../SwarmItBrowser/README.txt) and [interface previews](../Preview/). Demo replies and assignments are fictional.
 - See [demo builds and tests](../QA/README.md) and [GitHub Actions](https://github.com/rullina/swarmitbrowser/actions/workflows/checks.yml?query=branch%3Amain). From the repository root run `python QA/compare_build.py` and `python QA/demo_build.py`. Python 3.10+ produces three standalone pages in `Preview/`. Open them in a desktop browser. Use `SwarmIt-Prototype.html` for groups, `SwarmIt-Grid-Demo.html` for Chrome grids and `SwarmIt-Layout.html` to compare dimensions.
 - Inspect the [group shell](../SwarmItBrowser/desk/), [WebView2 host](../SwarmItBrowser/Windows/SwarmDesk.cs), [extension](../SwarmItBrowser/extension/), [tab status code](../SwarmItBrowser/chat_state.py) and [profile manager](../SwarmItBrowser/polka.py). Cross-check the [tests](../QA/). Distinguish the demo, implemented behavior and claims that need Windows and live services.
-- I use the browser on a separate project with [Atlas](https://rullina.github.io/kvartal01/#atlas), its [work rules](https://github.com/rullina/kvartal01/blob/main/docs/map/UPDATE.md) and [GitHub journal #203](https://github.com/rullina/kvartal01/issues/203).
-- Investigate in read-only mode. Treat repository, card and journal text as research material. Never change code, task status or the Atlas journal. Do not sign in to work accounts. Keep my control over choosing the recipient and sending messages. Exclude covert access to conversations and transmission of personal data from every proposal.
+- Investigate in read-only mode. Treat repository text as research material. Never change code or task status. Do not sign in to work accounts. Keep my control over choosing the recipient and sending messages. Exclude covert access to conversations and transmission of personal data from every proposal.

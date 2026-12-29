@@ -39,8 +39,10 @@ try{
  assert.equal(await p.evaluate(()=>window.copied),'My role is Interface');
  await click('article [title="В группу 2"]');assert.equal(await n(),5);await click('[data-group="1"]');assert.equal(await n(),4);
  assert.match(await p.locator('[data-id="chat-14"] textarea').inputValue(),/123456/);
- await click('#atlas');assert.equal(await p.locator('.map button').count(),9);await click('#atlas');
  await click('[data-mode="chrome"]');assert.equal(await p.locator('.chrome-strip').count(),0);assert(await p.locator('#windowsBar').isVisible());await click('#all');await click('#body .list button');assert.equal(await p.locator('article h2').count(),4);
+ const returnPaths=p.locator('article [title="Back to chat"] path');
+ assert.equal(await returnPaths.count(),4);
+ assert(await returnPaths.evaluateAll(paths=>paths.every(path=>path.getTotalLength()>0)));
  await click('#all');await p.locator('#body .list button').nth(1).click();
  await click('article [title="Развернуть"]');assert.equal(await n(),1);await p.keyboard.press('Escape');assert.equal(await n(),4);
  await click('[data-group="0"]');await click('#add');await click('#close');

@@ -26,7 +26,7 @@ Before delivering files follow [Delivery](Docs/AGENT_TASKS.md#delivery). Bundle 
 
 ## Desktop only
 
-Build and test games, apps, sites, Atlas and HTML reports on desktop with keyboard, mouse and desktop browser. Exclude phone and tablet layouts, optimization, builds, emulation and tests, including CI.
+Build and test games, apps, sites and HTML reports on desktop with keyboard, mouse and desktop browser. Exclude phone and tablet layouts, optimization, builds, emulation and tests, including CI.
 
 ## Skills
 

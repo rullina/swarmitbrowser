@@ -88,26 +88,6 @@ namespace SwarmIt {
                 throw new Exception("Clearing or evicting downloads must preserve files.");
         }
 
-        // Local HTTP responses exercise the native frame result without contacting Atlas.
-        static async Task CheckAtlas(BrowserWindow window) {
-            var core=window.Shell.CoreWebView2;
-            int requests=0;
-            core.AddWebResourceRequestedFilter("https://rullina.github.io/kvartal01/*",CoreWebView2WebResourceContext.All);
-            core.WebResourceRequested+=(sender,args)=>{
-                bool first=++requests==1;
-                var stream=new MemoryStream(Encoding.UTF8.GetBytes("<!doctype html><main>Test</main>"));
-                args.Response=core.Environment.CreateWebResourceResponse(stream,first?503:200,first?"Unavailable":"OK",
-                    "Content-Type: text/html\r\nCache-Control: no-store");
-            };
-            await window.Shell.ExecuteScriptAsync("document.querySelector('#atlasTab').click()");
-            await WaitForShell(window, "document.querySelector('#atlasView').dataset.state==='error'");
-            await window.Shell.ExecuteScriptAsync("document.querySelector('#retryAtlas').click()");
-            await WaitForShell(window, "document.querySelector('#atlasView').dataset.state==='ready'");
-            await window.Shell.ExecuteScriptAsync("document.querySelector('#closeAtlas').click()");
-            await WaitForShell(window, "!document.querySelector('#atlasDrawer').open");
-            Console.WriteLine("PASS: Atlas HTTP error and retry");
-        }
-
         static async Task CheckTabs(Form owner) {
             var broker = DeskBroker.FromEnvironment();
             if (broker == null || Environment.GetEnvironmentVariable("SWARMIT_DESK_KEY") != null ||
@@ -192,17 +172,22 @@ namespace SwarmIt {
                     if ((style&caption)!=0 || (style&sizingFrame)==0)
                         throw new Exception("The board must keep its resize frame without a Windows caption.");
                     CheckMaximizedWorkArea(window);
+                    // The shell and native frames follow the window state asynchronously.
+                    // Capture the maximized layout before either resize starts.
+                    var start = first.Frame.Bounds;
+                    var peer = second.Frame.Bounds;
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-window=maximize]').click()");
                     await WaitFor(() => window.WindowState==FormWindowState.Normal, "The board did not restore.");
+                    await WaitForShell(window, "Math.abs(innerWidth*devicePixelRatio-"+window.Shell.ClientSize.Width+")<=1 && "+
+                        "Math.abs(innerHeight*devicePixelRatio-"+window.Shell.ClientSize.Height+")<=1");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-window=maximize]').click()");
                     await WaitFor(() => window.WindowState==FormWindowState.Maximized, "The board did not maximize.");
                     CheckMaximizedWorkArea(window);
+                    await WaitFor(() => first.Frame.Bounds==start && second.Frame.Bounds==peer,
+                        "The native panels did not return to the maximized layout.");
                     await firstView.ExecuteScriptAsync("document.body.style.minHeight='2600px';window.scrollTo(0,480)");
                     var scroll = await firstView.ExecuteScriptAsync("window.scrollY");
                     if (scroll=="0") throw new Exception("The resize test page did not scroll.");
-                    await CheckAtlas(window);
-                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible,"Closing Atlas did not restore panels.");
-                    var start = first.Frame.Bounds;
                     int navigations = 0;
                     EventHandler<CoreWebView2NavigationStartingEventArgs> countNavigation = (s,e)=>navigations++;
                     firstView.CoreWebView2.NavigationStarting+=countNavigation;
@@ -212,7 +197,8 @@ namespace SwarmIt {
                     if (first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))
                         throw new Exception("Animated native panels overlap.");
                     await window.Shell.ExecuteScriptAsync("for(const i of [0,1,0])document.querySelectorAll('article')[i].click();");
-                    await WaitFor(() => first.Frame.Bounds==start, "The board did not settle after rapid panel switching.");
+                    await WaitFor(() => first.Frame.Bounds==start && second.Frame.Bounds==peer,
+                        "The board did not settle after rapid panel switching.");
                     firstView.CoreWebView2.NavigationStarting-=countNavigation;
                     if (navigations!=0 || first.Main.View!=firstView ||
                         await firstView.ExecuteScriptAsync("window.scrollY")!=scroll)

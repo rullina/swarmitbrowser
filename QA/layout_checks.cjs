@@ -89,18 +89,12 @@ async function checkOwnerLayout(browser) {
         await draft.press('a');
         assert.equal(await draft.inputValue(),'Test draft 2a');
         assert.equal(await expanded(),3);
-        await page.locator('#atlas').click();
-        await page.locator('.atlas .row button').click();
-        await page.locator('.atlas .map button').first().click();
-        const question = await page.locator('.demo-question').textContent();
-        await page.locator('#ownerChat').click();
-        await page.locator('.owner-options button').first().click();
+        await draft.blur();
+        await page.keyboard.press('2');
         assert.equal(await expanded(),4);
         assert.equal(await page.locator('article.active').getAttribute('data-slot'),'2');
         assert.equal(await draft.inputValue(),'Test draft 2a');
-        await page.keyboard.press('a');
-        assert.equal(await page.locator('.demo-question').textContent(),question);
-        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('iframe').count(),0);
         await page.locator('[data-slot="2"] .fold-tool').click();
       }
       await arrange('six');
@@ -111,7 +105,7 @@ async function checkOwnerLayout(browser) {
       await checkHeaders(page);
     } finally { await page.close(); }
   }
-  console.log('Owner layout OK · 3/6 chats · 100/125/150% · labels and controls · draft and return to question');
+  console.log('Owner layout OK · 3/6 chats · 100/125/150% · labels and controls · draft retained across slot changes');
 }
 
 (async () => {

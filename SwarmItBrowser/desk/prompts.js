@@ -7,8 +7,8 @@
   }
   function fill(text,p) {
     const values={'имя':p.character||p.name||'','группа':Number.isInteger(p.group)?String(p.group+1):'',
-      'роль':p.role||'исполнитель','узел':p.node||''};
-    return text.replace(/\{(имя|группа|роль|узел)\}/g,(_,k)=>values[k]).trim();
+      'роль':p.role||'исполнитель'};
+    return text.replace(/\{(имя|группа|роль)\}/g,(_,k)=>values[k]).trim();
   }
   function isWriting(e) {
     return (e.composedPath?.()||[e.target]).some(n=>n?.isContentEditable || /^(INPUT|TEXTAREA|SELECT|IFRAME|WEBVIEW)$/.test(n?.tagName) || n?.getAttribute?.('role')==='textbox');

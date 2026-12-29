@@ -28,7 +28,7 @@ async function check(browser) {
   const profiles = Array.from({length: 12}, (_, i) => ({
     id: String(i), name: 'Chat ' + i, character: 'Chat ' + i, role: 'Editor',
     photo: 'logo.svg', group: i < 6 ? 0 : 1, place: i === 1 ? 0 : i % 6 + 1,
-    open: i !== 1, started: i !== 1, service: 'ChatGPT', node: '', state: 'idle'
+    open: i !== 1, started: i !== 1, service: 'ChatGPT', state: 'idle'
   }));
   const state = {type: 'sync', version: 0, profiles, styles: ['six','six'], custom: []};
   async function broadcast() {
@@ -110,23 +110,16 @@ async function check(browser) {
   await noChange(right);
   assert.equal(await card(right, 3).getAttribute('data-slot'), '2');
 
-  // An Atlas observation follows the profile to its new group and seat.
-  profiles[3].atlasHint = {match:'one',node:'issue-303',waiting:true,seenAt:new Date().toISOString()};
+  // The unread state travels with the profile, even when it changes groups.
+  profiles[3].state = 'done';
   await broadcast();
-  assert.equal(await left.locator('.owner-count').isVisible(), false);
-  assert.equal(await right.locator('.owner-count').textContent(), 'От вас · 1');
-  await right.click('#atlas');
-  await right.click('#ownerChat');
-  assert.match(await right.locator('button[data-owner-profile="3"]').textContent(), /issue-303.*Группа 2 · место 2/);
-  await right.keyboard.press('Escape');
-  await right.keyboard.press('Escape');
+  assert.equal(await card(right, 3).locator('.chat-state').getAttribute('data-kind'), 'done');
   await move(right, 3);
   await commit(right);
-  assert.equal(await right.locator('.owner-count').isVisible(), false);
-  assert.equal(await left.locator('.owner-count').textContent(), 'От вас · 1');
+  assert.equal(await card(left, 3).locator('.chat-state').getAttribute('data-kind'), 'done');
   assert.equal(await card(left, 3).getAttribute('data-slot'), '4');
   assert.deepEqual(errors, []);
-  console.log('Two shells OK · concurrent seat assignment · stale replacement · confirmed transfer · Atlas hint follows the profile');
+  console.log('Two shells OK · concurrent seat assignment · stale replacement · confirmed transfer · Reply status follows the profile');
 }
 
 (async () => {

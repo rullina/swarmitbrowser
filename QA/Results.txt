@@ -55,7 +55,6 @@ OK (skipped=3)
 OK: refresh, unread logo, mode, selection,  proxies, usage bars, extension form, new, edit form, pasted proxy parsing, copy dialog, search, archive, restore.
 MV3 OK · popup, side panel, snapshots, SPA, tab order, unread, focus, limit, login.
 Parsed 24 synthetic usage panels successfully.
-Desk OK · 384 folding states · assignments · templates · keyboard · copy · Atlas
 2560 [ 2560, 0 ]
 1920 [ 1920, 0 ]
 1366 [ 1366, 0 ]
@@ -65,6 +64,4 @@ Desk OK · 384 folding states · assignments · templates · keyboard · copy ·
 500 [ 500, 0 ]
 390 [ 390, 0 ]
 Prototype OK
-Mock host OK · 6 native layout round trips, 2K, 125% · copy · atlas · move · first role · multi-settings
-Local Atlas DOM OK
 Demo checks []

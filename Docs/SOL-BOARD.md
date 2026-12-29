@@ -5,7 +5,7 @@ Queue these tasks after the main board review. This PR only specifies them. Star
 ### Scope
 
 - Desktop Full and Multi boards only. Preserve Groups, the manager, window layout, page membership, limit cache and Windows messages.
-- Keep the existing collapsible sidebar, current-page highlighting, statuses, reply counts, reset times and Atlas reload. Use one list and one status source.
+- Keep the existing collapsible sidebar, current-page highlighting, statuses, reply counts and reset times. Use one list and one status source.
 - Main files are `SwarmItBrowser/desk/board.html`, `board.js` and `board.css`. Check `QA/board_checks.cjs`, `QA/board_sidebar_checks.cjs` and `QA/profile_search_checks.cjs`.
 
 ## Priority 1 · Selection and focus
@@ -46,7 +46,7 @@ In Full, when a percentage lacks a time, show “Hover over the limit in ChatGPT
 
 ### 8. Keep shortcut labels current
 
-In `syncKeys` update `#boardKeys`, `#closeAtlas` and search tooltips after remapping. Show Esc and any secondary Atlas close key. Advertise only assigned settings shortcuts. Test F7 instead of F8, clearing and resetting.
+In `syncKeys` update the settings and search tooltips after remapping. Show only assigned shortcuts. Test changing, clearing and resetting the search shortcut.
 
 ### 9. Expose long names in narrow panels
 

@@ -1,9 +1,9 @@
 ---
 name: task-handoff
-description: On request, prepare one new chat to resume unfinished work. Exclude summaries and parallel assignments.
+description: On request, prepare one new chat to resume unfinished work. Exclude summaries, parallel assignments and the SwarmIt product handoff format.
 ---
 
-Write one self-contained English continuation prompt. If finished, report the result. For summaries assign nothing.
+Write one self-contained English continuation prompt. Leave `.swarmit/handoff.json` and the [product schema](../../../Docs/handoff.schema.json) alone. Never include a live grant, credentials, private chat history or profile data. If finished, report the result. For summaries assign nothing.
 
 Include in one block
 - Goal, deciding constraint, approved decisions, proposals, prohibitions, preferences, and existing authority. Grant no new permissions.

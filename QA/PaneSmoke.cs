@@ -172,15 +172,22 @@ namespace SwarmIt {
                     if ((style&caption)!=0 || (style&sizingFrame)==0)
                         throw new Exception("The board must keep its resize frame without a Windows caption.");
                     CheckMaximizedWorkArea(window);
+                    // The shell and native frames follow the window state asynchronously.
+                    // Capture the maximized layout before either resize starts.
+                    var start = first.Frame.Bounds;
+                    var peer = second.Frame.Bounds;
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-window=maximize]').click()");
                     await WaitFor(() => window.WindowState==FormWindowState.Normal, "The board did not restore.");
+                    await WaitForShell(window, "Math.abs(innerWidth*devicePixelRatio-"+window.Shell.ClientSize.Width+")<=1 && "+
+                        "Math.abs(innerHeight*devicePixelRatio-"+window.Shell.ClientSize.Height+")<=1");
                     await window.Shell.ExecuteScriptAsync("document.querySelector('[data-window=maximize]').click()");
                     await WaitFor(() => window.WindowState==FormWindowState.Maximized, "The board did not maximize.");
                     CheckMaximizedWorkArea(window);
+                    await WaitFor(() => first.Frame.Bounds==start && second.Frame.Bounds==peer,
+                        "The native panels did not return to the maximized layout.");
                     await firstView.ExecuteScriptAsync("document.body.style.minHeight='2600px';window.scrollTo(0,480)");
                     var scroll = await firstView.ExecuteScriptAsync("window.scrollY");
                     if (scroll=="0") throw new Exception("The resize test page did not scroll.");
-                    var start = first.Frame.Bounds;
                     int navigations = 0;
                     EventHandler<CoreWebView2NavigationStartingEventArgs> countNavigation = (s,e)=>navigations++;
                     firstView.CoreWebView2.NavigationStarting+=countNavigation;
@@ -190,7 +197,8 @@ namespace SwarmIt {
                     if (first.Frame.Bounds.IntersectsWith(second.Frame.Bounds))
                         throw new Exception("Animated native panels overlap.");
                     await window.Shell.ExecuteScriptAsync("for(const i of [0,1,0])document.querySelectorAll('article')[i].click();");
-                    await WaitFor(() => first.Frame.Bounds==start, "The board did not settle after rapid panel switching.");
+                    await WaitFor(() => first.Frame.Bounds==start && second.Frame.Bounds==peer,
+                        "The board did not settle after rapid panel switching.");
                     firstView.CoreWebView2.NavigationStarting-=countNavigation;
                     if (navigations!=0 || first.Main.View!=firstView ||
                         await firstView.ExecuteScriptAsync("window.scrollY")!=scroll)

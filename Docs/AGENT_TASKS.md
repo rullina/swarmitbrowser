@@ -8,7 +8,9 @@ Bundle each delivery in one ZIP, even a single file. Include reports, measuremen
 
 ## Skills
 
-- Bug, regression, unexpected test failure — [systematic-debugging](https://github.com/rullina/kvartal01/blob/main/.agents/skills/systematic-debugging/SKILL.md). Reproduce, isolate the cause, fix, and replay.
-- Failing PR checks — [gh-fix-ci](https://github.com/rullina/kvartal01/blob/main/.agents/skills/gh-fix-ci/SKILL.md) for GitHub Actions logs. Skip green runs.
-- Repeatable browser workflow — [playwright](https://github.com/rullina/kvartal01/blob/main/.agents/skills/playwright/SKILL.md) unless existing tests cover it.
-- On request, resume one task in another chat — [task-handoff](../.agents/skills/task-handoff/SKILL.md). Drafting opens no chat.
+- Bug, regression or unexpected failure — reproduce, isolate the cause, fix within scope, replay and check nearby cases. Use `systematic-debugging` for unresolved causes. Reuse a specialist's evidence for the same revision and conditions. If stuck, change the hypothesis or report the missing evidence.
+- Failed GitHub Actions check — inspect that head's failing job with `gh-fix-ci` or the integration. Share only relevant sanitized evidence. Plan and apply only explicitly approved fixes. For external CI give the details URL. Pending or missing checks leave CI unverified.
+- Repeatable browser workflow — reuse existing tests or use `playwright` in an isolated desktop profile. Keep credentials, sessions and personal data private.
+- One unfinished task moving to a new chat on request — use [task-handoff](../.agents/skills/task-handoff/SKILL.md) once. Skip summaries, parallel assignments and duplicate templates.
+
+For product handoff changes use the [schema](handoff.schema.json) and matching tests. A continuation prompt cannot authorize a relay, a live account test or a send.

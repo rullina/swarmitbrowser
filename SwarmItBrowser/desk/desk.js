@@ -18,7 +18,7 @@ function groupMessage(text) {
 (() => {
   const $=id=>document.getElementById(id);
   const el=(tag,cls='',text='')=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
-  const paths={atlas:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16m6-14v16', grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', menu:'M5 11h1v1H5z M12 11h1v1h-1z M19 11h1v1h-1z', expand:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6', restore:'M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6', min:'M4 17h16', prompt:'M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h4',move:'M4 8h16l-4-4M20 16H4l4 4',back:'M19 12H4l7-7m-7 7 7 7',close:'M5 5l14 14M19 5L5 19',all:'M5 7h15M5 12h15M5 17h15M2 7h.5M2 12h.5M2 17h.5'};
+  const paths={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', menu:'M5 11h1v1H5z M12 11h1v1h-1z M19 11h1v1h-1z', expand:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6', restore:'M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6', min:'M4 17h16', prompt:'M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h4',move:'M4 8h16l-4-4M20 16H4l4 4',close:'M5 5l14 14M19 5L5 19',all:'M5 7h15M5 12h15M5 17h15M2 7h.5M2 12h.5M2 17h.5'};
   function icon(k){
     const n=document.createElementNS('http://www.w3.org/2000/svg','svg');
     n.setAttribute('viewBox','0 0 24 24');n.setAttribute('aria-hidden','true');
@@ -39,28 +39,10 @@ function groupMessage(text) {
     idle:['·',groupText('Chat open', 'Чат открыт'),groupText('Waiting for input', 'Чат ожидает ввода')],
     open:['?',groupText('No signal', 'Нет сигнала'),groupText('Chat status unavailable', 'Состояние чата недоступно')]
   };
-  const atlasSignals={
-    waiting:['!',groupText('Needs your input', 'От вас')], handed:['↗',groupText('Delivered', 'Передано')], one:['✓',groupText('In Atlas', 'В Атласе')],
-    many:['≋',groupText('Multiple', 'Несколько')], none:['–',groupText('Disconnected', 'Нет связи')], unknown:['?',groupText('No data', 'Нет данных')],
-    stale:['◷',groupText('Stale', 'Устарело')], legacy:['?',groupText('Unchecked', 'Без сверки')], mismatch:['?',groupText('Check ID', 'Сверьте ID')]
-  };
-  // This is the age of the shell's observation of an Atlas card.
-  const hintLifetime=5*60*1000;
-  const utcStamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/;
-  const observationTime=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'medium'});
-  const nodeId=/^[A-Za-z0-9_-]{1,72}$/;
-  function normalizeNode(input){
-    if(input==='')return '';
-    const value=input.trim();
-    if(/^[mм][0-4]$/i.test(value))return 'hz-m'+value[1];
-    return nodeId.test(value)?value.toLowerCase():null;
-  }
-  const atlasUrl='https://rullina.github.io/kvartal01/#atlas';
   const native=typeof window.SWARM_DEMO==='undefined' && !!window.chrome?.webview;
   const host=payload=>{ if(native)window.chrome.webview.postMessage(payload); };
-  let mode='desk',g=0,atlas=false,zoom='',active='',timer,dragged='',version=0,profiles=[],styles=['auto','auto'],draft={},settings=new Set(),lastFocus=null,custom=[],ready=false;
-  let liveDialog=null,expiryTimer,ownerRowsKey,demoActions=false,demoTask='';
-  const hintSince=new Map(),scrolls=new Map();
+  let mode='desk',g=0,zoom='',active='',timer,dragged='',version=0,profiles=[],styles=['auto','auto'],draft={},settings=new Set(),lastFocus=null,custom=[],ready=false;
+  const scrolls=new Map();
   const at=i=>profiles.filter(p=>p.group===i);
   const members=()=>at(g);
   const byId=id=>profiles.find(p=>p.id===id);
@@ -68,31 +50,6 @@ function groupMessage(text) {
   const titleOf=p=>p.character || p.name;
   const modal=$('modal'),body=$('body');
   if(native)document.body.classList.add('native');
-  function atlasInfo(p,now=Date.now()){
-    const hint=p.atlasHint;
-    if(hint===undefined&&p.job)return {kind:'legacy',detail:groupText('Legacy host label without observation time · ', 'Подпись старого хоста без времени наблюдения · ')+p.job};
-    const unknown={kind:'unknown',detail:groupText('Atlas link status unavailable', 'Данные о связи с Атласом недоступны')};
-    if(hint?.match==='none'&&hint.seenAt===null){
-      return {kind:'none',detail:groupText('No matching cards · No observation time reported', 'Подходящих карточек нет · время наблюдения не передано')};
-    }
-    const seen=utcStamp.test(hint?.seenAt)?Date.parse(hint.seenAt):NaN;
-    if(!Number.isFinite(seen)||seen>now||seen<(hintSince.get(p.id)??-Infinity))return unknown;
-    const observed=groupText('Observed in Atlas · ', 'Наблюдение в Атласе · ')+observationTime.format(seen);
-    const expires=seen+hintLifetime;
-    if(now>=expires)return {kind:'stale',detail:groupText('Stale link data · ', 'Данные о связи устарели · ')+observed};
-    if(hint.match==='many')return {kind:'many',expires,detail:groupText('Multiple matching cards · ', 'Найдено несколько карточек · ')+observed};
-    if(hint.match==='none')return {kind:'none',expires,detail:groupText('No matching cards · ', 'Подходящих карточек нет · ')+observed};
-    const node=hint.node;
-    if(hint.match!=='one'||typeof node!=='string'||!nodeId.test(node)||typeof hint.waiting!=='boolean')return unknown;
-    const configured=normalizeNode(p.node||'');
-    if(configured&&configured!==node)return {kind:'mismatch',expires,detail:groupText('Atlas shows ', 'Атлас показывает ')+node+groupText(' · Chat card shows ', ' · в карточке чата указан ')+configured+' · '+observed};
-    const prefix=node+' · ';
-    const job=typeof p.job==='string'&&p.job.startsWith(prefix)?p.job.slice(prefix.length):'';
-    const handed=job==='Результат передан'||job==='Передано';
-    const kind=hint.waiting?'waiting':handed?'handed':'one';
-    const details=[hint.waiting?groupText('Awaiting your decision or review under “Needs your input”', 'Ждёт решения или проверки в «От вас»'):groupText('One matching card', 'Найдена одна карточка'),node,job,observed];
-    return {kind,node,expires,handed,detail:details.filter(Boolean).join(' · ')};
-  }
   function updateBadge(badge,kind,[glyph,label],detail){
     if(badge.dataset.kind!==kind){
       badge.dataset.kind=kind;
@@ -102,21 +59,12 @@ function groupMessage(text) {
     if(badge.title!==detail){badge.title=detail;badge.setAttribute('aria-label',detail);}
   }
   function liveSignals(){
-    const now=Date.now(),info=new Map(profiles.map(p=>[p.id,atlasInfo(p,now)]));
     $('stage').querySelectorAll('article').forEach(article=>{
-      const p=byId(article.dataset.id),item=info.get(p.id);
+      const p=byId(article.dataset.id);
       const chatKind=Object.hasOwn(chatSignals,p.state)?p.state:'open';
       const chat=chatSignals[chatKind];
       updateBadge(article.querySelector('.chat-state'),chatKind,chat,chat[2]);
-      const badge=article.querySelector('.atlas-state');
-      updateBadge(badge,item.kind,atlasSignals[item.kind],item.detail);
-      badge.toggleAttribute('data-handoff',item.kind==='waiting'&&item.handed);
     });
-    const pending=members().filter(p=>info.get(p.id).kind==='waiting').length;
-    const badge=$('atlas').querySelector('.owner-count');
-    const count=pending?groupText('Needs your input · ', 'От вас · ')+pending:'';
-    if(badge){badge.hidden=!pending;if(badge.textContent!==count)badge.textContent=count;}
-    $('atlas').title=atlas?groupText('Back to chats · A', 'Вернуться к чатам · A'):groupText('Atlas · A', 'Атлас · A')+(pending?' · '+count+groupText(' in this group', ' в этой группе'):'');
     document.querySelectorAll('[data-group] b').forEach((b,i)=>{
       const n=at(i).filter(p=>p.state==='done').length;
       b.hidden=!n;b.textContent=n||'';b.title=n?groupText('New replies · ', 'Новые ответы · ')+n:'';
@@ -124,19 +72,14 @@ function groupMessage(text) {
     const summary=groupText('Group ', 'Группа ')+(g+1)+groupText(' · open ', '   ·   открыто ')+opened().length+groupText(' of ', ' из ')+members().length+
       groupText(' · new replies ', '   ·   новых ответов ')+members().filter(p=>p.state==='done').length;
     if($('summary').textContent!==summary)$('summary').textContent=summary;
-    if(modal.open)liveDialog?.(info);
-    if(!$('ownerPicker').hidden)updateOwnerPicker(info);
-    clearTimeout(expiryTimer);
-    const next=Math.min(...[...info.values()].map(item=>item.expires??Infinity));
-    if(Number.isFinite(next))expiryTimer=setTimeout(liveSignals,Math.max(1,next-Date.now()));
   }
   function toast(text){$('toast').hidden=false;$('toast').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3600);}
   function publish(){
-    if(native)host({type:'state',version,styles,profiles:profiles.map(({id,group,place,open,started,role,service,node})=>({id,group,place,open,started,role,service,node})),custom});
+    if(native)host({type:'state',version,styles,profiles:profiles.map(({id,group,place,open,started,role,service})=>({id,group,place,open,started,role,service})),custom});
   }
   function commit(){publish();render();}
   function show(title,wide=false){
-    liveDialog=null;$('topic').textContent=title;body.replaceChildren();modal.classList.toggle('wide',wide);
+    $('topic').textContent=title;body.replaceChildren();modal.classList.toggle('wide',wide);
     if(!modal.open){lastFocus=document.activeElement;host({type:'cover',hidden:true});modal.showModal();}
   }
   function close(){modal.close();}
@@ -178,7 +121,7 @@ function groupMessage(text) {
     if(ask&&!p.started)return who(p,true,target);
     if(modal.open)close();
     if(!SwarmSlots.move(p,members(),g,target))return;
-    p.open=true;p.started=true;zoom='';atlas=false;active=p.id;
+    p.open=true;p.started=true;zoom='';active=p.id;
     if(p.state==='done'&&!native)p.state='idle';
     if(changed)commit();else render();host({type:'focus',id:p.id});
   }
@@ -216,7 +159,7 @@ function groupMessage(text) {
       e.preventDefault();dragged='';move(profile);
     };
   }
-  function switchGroup(i){if(native)return;g=i;atlas=false;zoom='';active='';render();}
+  function switchGroup(i){if(native)return;g=i;zoom='';active='';render();}
   function chooseLayout(){
     show(groupText('Chat layout', 'Расположение чатов'));
     const list=el('div','list');
@@ -258,7 +201,7 @@ function groupMessage(text) {
     show(groupText('Copy buttons', 'Кнопки копирования'));
     const form=el('div','editcopies');
     const base=JSON.stringify(custom);
-    body.append(el('p','',groupText('Up to four buttons shared by both groups. Placeholders — {имя}, {роль}, {группа}, {узел}. Leave unused lines blank. Never store secrets here.', 'До четырёх кнопок для обеих групп. Подстановки — {имя}, {роль}, {группа}, {узел}. Оставьте лишнюю строку пустой. Здесь нельзя хранить секреты.')),form);
+    body.append(el('p','',groupText('Up to four buttons shared by both groups. Placeholders — {имя}, {роль}, {группа}. Leave unused lines blank. Never store secrets here.', 'До четырёх кнопок для обеих групп. Подстановки — {имя}, {роль}, {группа}. Оставьте лишнюю строку пустой. Здесь нельзя хранить секреты.')),form);
     SwarmPrompts.editor(form,custom,values=>{
       if(base!==JSON.stringify(custom)){close();toast(groupText('Buttons changed in another group. Reopen settings.', 'Кнопки уже изменены в другой группе. Откройте настройки заново.'));return;}
       custom=values;close();commit();
@@ -267,24 +210,6 @@ function groupMessage(text) {
   function who(p,launch=false,position=0){
     show(groupText('Who am I?', 'Кто я?'));
     const role=el('input');role.maxLength=48;role.value=p.role;
-    const node=el('input');node.value=p.node||'';node.placeholder=groupText('For example, M2 or issue-350', 'Например, М2 или issue-350');node.spellcheck=false;
-    node.setAttribute('aria-describedby','node-format node-match');
-    const format=el('div','node-note');format.id='node-format';format.setAttribute('aria-live','polite');
-    const match=el('div','node-note');match.id='node-match';match.setAttribute('aria-live','polite');
-    function explainNode(info=atlasInfo(byId(p.id)||p)){
-      const value=normalizeNode(node.value),saved=normalizeNode(p.node||'');
-      const invalid=String(value===null);
-      if(node.getAttribute('aria-invalid')!==invalid)node.setAttribute('aria-invalid',invalid);
-      const rule=value===null
-        ?groupText('Enter M0–M4 or an ID of up to 72 Latin letters, digits, hyphens or underscores. Saved node — ', 'Введите М0–М4 или ID до 72 знаков из латиницы, цифр, дефиса и подчёркивания. Сохранённый узел — ')+(p.node||groupText('empty', 'пусто'))+'.'
-        :value?value+' · '+(value===p.node?groupText('valid ID format', 'допустимый формат ID'):groupText('will be saved as an ID', 'будет сохранён как ID')):groupText('No manual node assigned', 'Узел вручную не задан');
-      if(format.textContent!==rule)format.textContent=rule;
-      const detail=value===null||value===saved?info.detail
-        :value&&info.node===value?info.detail:groupText('Save the link and wait for Atlas to report it before checking.', 'Сверка новой привязки появится после сохранения и наблюдения в Атласе');
-      if(match.textContent!==detail)match.textContent=detail;
-    }
-    node.oninput=()=>explainNode();
-    liveDialog=info=>explainNode(info.get(p.id));
     const service=el('select');
     ['ChatGPT','Claude','Gemini'].forEach(x=>service.append(new Option(x,x)));
     service.value=p.service||'ChatGPT';service.disabled=p.started;
@@ -308,26 +233,21 @@ function groupMessage(text) {
     }
     function apply(){
       const current=byId(p.id);
-      if(!sameSeat(p)||current.role!==p.role||current.node!==p.node||current.service!==p.service){
+      if(!sameSeat(p)||current.role!==p.role||current.service!==p.service){
         close();toast(groupText('Another group changed this chat. Reopen its card.', 'Другая группа изменила этот чат. Откройте карточку ещё раз.'));return;
       }
-      const value=normalizeNode(node.value);
-      if(value===null){node.focus();return;}
       if(launch&&(!position||seat(position)?.id!==expected))return pickAgain();
       p=current;
       if(launch&&!SwarmSlots.move(p,members(),g,position))return staleSelection();
       p.role=role.value.trim()||'Исполнитель';p.service=service.value;
-      if(value!==(p.node||''))hintSince.set(p.id,Date.now());
-      p.node=value;
       if(launch){
-        p.open=p.started=true;zoom='';atlas=false;active=p.id;
+        p.open=p.started=true;zoom='';active=p.id;
       }
       commit();
       close();
     }
     const intro=row(face(p,58),el('h2','',titleOf(p)),el('span','',p.name!==titleOf(p)?'· '+p.name:''));
-    explainNode();
-    body.append(intro,label(groupText('Project role', 'Роль в проекте'),role),label(groupText('Atlas node', 'Узел Атласа'),node),format,match,label(groupText('Service', 'Сервис'),service),conflict,
+    body.append(intro,label(groupText('Project role', 'Роль в проекте'),role),label(groupText('Service', 'Сервис'),service),conflict,
       el('p','',groupText('The clipboard button in the header copies the text. Press Ctrl+V in chat to paste.', 'Кнопка с буфером в заголовке копирует текст. Вставить его в чат можно через Ctrl+V.')),
       row(primary(launch?groupText('Open chat', 'Открыть чат'):groupText('Save', 'Сохранить'),apply)));
     if(!launch)body.append(row(btn(groupText('Free slot', 'Освободить место'),()=>{
@@ -357,84 +277,13 @@ function groupMessage(text) {
   }
   function batch(){
     show(groupText('Actions · Group ', 'Действия · Группа ')+(g+1));
-    const all=opened(),ids=all.filter(p=>!atlas&&(!zoom||p.id===zoom)&&p.service==='ChatGPT').map(p=>p.id);
+    const all=opened(),ids=all.filter(p=>(!zoom||p.id===zoom)&&p.service==='ChatGPT').map(p=>p.id);
     const list=el('div','list');
     const b=btn(groupText('Open ChatGPT settings · ', 'Открыть настройки ChatGPT · ')+ids.length,()=>command(ids,'settings'));b.disabled=!ids.length;
     const back=btn(groupText('Return to chats', 'Вернуться к чатам'),()=>command(ids,'back'));back.disabled=!ids.length;
     list.append(b,back,btn(groupText('Copy buttons', 'Кнопки копирования'),editCopies),btn(groupText('Collapse all panels', 'Свернуть все панели'),()=>{all.forEach(p=>p.open=false);zoom='';close();commit();}),
-      btn(groupText('Expand all in grid', 'Развернуть все на сетке'),()=>{members().filter(p=>p.place).forEach(p=>p.open=true);zoom='';atlas=false;close();commit();}));
+      btn(groupText('Expand all in grid', 'Развернуть все на сетке'),()=>{members().filter(p=>p.place).forEach(p=>p.open=true);zoom='';close();commit();}));
     body.append(el('p','',groupText('Settings open only in visible ChatGPT panels in this group. Account data stays unchanged.', 'Настройки откроются только в видимых панелях ChatGPT этой группы. Данные аккаунта не меняются.')),list);
-  }
-  function setAtlas(open){
-    atlas=open;render();
-  }
-  function switchAtlas(){setAtlas(!atlas);}
-  function setOwnerPicker(open){
-    $('ownerPicker').hidden=!open;
-    $('ownerChat').setAttribute('aria-expanded',String(open));
-    if(!open)ownerRowsKey=undefined;
-  }
-  function toggleOwnerPicker(){
-    const open=$('ownerPicker').hidden;
-    setOwnerPicker(open);
-    if(open){liveSignals();$('ownerNote').focus({preventScroll:true});}
-    else{$('ownerChat').focus({preventScroll:true});layout();}
-  }
-  function updateOwnerPicker(info){
-    const list=$('ownerOptions');
-    const rows=profiles.filter(p=>info.get(p.id)?.kind==='waiting').sort((a,b)=>
-      Number(a.group!==g)-Number(b.group!==g)||(a.place||7)-(b.place||7));
-    const key=JSON.stringify(rows.map(p=>[p.id,p.group,p.place,titleOf(p),p.role,info.get(p.id).node]));
-    if(ownerRowsKey===key)return;
-    ownerRowsKey=key;
-    const focused=document.activeElement;
-    const focus=focused?.dataset.ownerProfile;
-    $('ownerNote').textContent=rows.length?groupText('Check the worker and node code or task number using the links in “Needs your input”.', 'Сверьте исполнителя и код узла или номер задачи по ссылкам в «От вас».'):groupText('No fresh matches for “Needs your input”. Open Atlas to see questions or refresh.', 'Свежих совпадений для «От вас» пока нет. Список вопросов и обновление доступны в Атласе.');
-    list.replaceChildren();
-    for(const p of rows){
-      const node=info.get(p.id).node;
-      const place=p.place?groupText('Group ', 'Группа ')+(p.group+1)+groupText(' · Slot ', ' · место ')+p.place:groupText('Group ', 'Группа ')+(p.group+1)+groupText(' · No slot', ' · без места');
-      const here=p.group===g&&p.place;
-      const entry=here?btn(titleOf(p)+' · '+node+' · '+place,()=>{
-        const current=byId(p.id);
-        const item=current&&atlasInfo(current);
-        if(!atlas||!current||current.group!==g||current.place!==p.place||item.kind!=='waiting'||item.node!==node)return liveSignals();
-        enter(current);
-        if(!native)document.querySelector('article.active .role')?.focus();
-      }):el('div','owner-location');
-      entry.textContent='';entry.dataset.ownerProfile=p.id;
-      entry.append(face(p),el('strong','',titleOf(p)),el('span','owner-role',p.role),el('code','',node),el('small','',place));
-      list.append(entry);
-    }
-    const restored=[...list.querySelectorAll('button')].find(b=>b.dataset.ownerProfile===focus&&b.title===focused.title);
-    if(restored)restored.focus({preventScroll:true});
-    else if(focus)$('ownerNote').focus({preventScroll:true});
-    // Resizing the Atlas bounds keeps the existing WebView visible while choosing.
-    layout();
-  }
-  function mapDemo(){
-    const box=el('section','atlas');
-    const go=el('a','','Open original');go.href=atlasUrl;go.target='_blank';go.rel='noopener noreferrer';
-    const actions=btn('Needs your input',()=>{demoActions=!demoActions;demoTask='';render();});
-    actions.setAttribute('aria-pressed',String(demoActions));
-    box.append(row(el('h2','','Kvartal 01 · Atlas'),el('div','spacer'),actions,go));
-    const grid=el('div','map');
-    const tasks=['First shared project launch','Demo build','Room prototype','Model import','NPC behavior','Scene check','Localization','Plan review'];
-    members().forEach((p,i)=>{
-      const item=atlasInfo(p);
-      if(demoActions&&item.kind!=='waiting')return;
-      const task=tasks[i%tasks.length];
-      const b=btn(task,()=>{demoTask=p.id;render();});
-      b.textContent='';b.setAttribute('aria-pressed',String(demoTask===p.id));
-      b.append(face(p,48),el('strong','',task),el('small','',[titleOf(p),item.node,atlasSignals[item.kind][1]].filter(Boolean).join(' · ')));
-      grid.append(b);
-    });
-    const selected=byId(demoTask),item=selected&&atlasInfo(selected);
-    if(selected?.group===g&&(!demoActions||item.kind==='waiting')){
-      box.append(el('p','demo-question',(item.node?item.node+' · ':'')+(selected.hint||selected.question)));
-    }
-    if(!grid.childElementCount)grid.append(el('p','','This group has no questions for you.'));
-    box.append(grid);return box;
   }
   function sample(p){
     const pane=el('div','pane');
@@ -472,11 +321,9 @@ function groupMessage(text) {
       return b;
     }
     const signals=el('div','signals');
-    for(const type of ['chat','atlas']){
-      const badge=el('span','signal '+type+'-state');badge.setAttribute('role','img');
-      const glyph=el('span','signal-glyph');glyph.setAttribute('aria-hidden','true');
-      badge.append(glyph,el('span'));signals.append(badge);
-    }
+    const badge=el('span','signal chat-state');badge.setAttribute('role','img');
+    const glyph=el('span','signal-glyph');glyph.setAttribute('aria-hidden','true');
+    badge.append(glyph,el('span'));signals.append(badge);
     const number=el('kbd','',String(slot(p)));number.title=groupText('Group slot', 'Место в группе');
     const transfer=btn(groupText('Move to group ', 'В группу ')+(2-g),()=>move(p),'move');transfer.className='transfer';
     if(!p.open){
@@ -515,23 +362,17 @@ function groupMessage(text) {
     document.querySelectorAll('[data-group]').forEach((b,i)=>{
       b.textContent=groupText('Group ', 'Группа ')+(i+1);b.setAttribute('aria-pressed',String(g===i));
       b.append(el('b'));});
-    $('atlas').classList.toggle('on',atlas);
-    $('atlas').replaceChildren(icon(atlas?'back':'atlas'),atlas?groupText('Chats', 'К чатам'):groupText('Atlas', 'Атлас'));
-    if(!atlas)$('atlas').append(el('span','owner-count'));
-    $('ownerChat').hidden=!atlas;
-    if(!atlas)setOwnerPicker(false);
     $('arrange').replaceChildren(icon('grid'),groupText('Grid', 'Сетка'));$('arrange').title=groupText('Grid', 'Сетка');
     $('all').replaceChildren(icon('all'),groupText('Group', 'Группа'));$('all').title=groupText('Group actions', 'Действия со всей группой');
     const stage=$('stage'),style=styles[g];
     const slots=SwarmSlots.columns(members(),style);
     const expanded=zoom&&byId(zoom);
-    stage.className=(mode==='chrome'?'chrome ':'')+(!atlas&&!expanded&&style==='focus'&&slots.length>1?'feature':'');
-    stage.classList.toggle('balanced',!atlas&&!expanded&&style==='balanced');
-    stage.classList.toggle('single',!atlas&&!expanded&&style==='auto'&&slots.length===1);
-    stage.style.setProperty('--cols',atlas||expanded?1:Math.max(1,slots.length));
+    stage.className=(mode==='chrome'?'chrome ':'')+(!expanded&&style==='focus'&&slots.length>1?'feature':'');
+    stage.classList.toggle('balanced',!expanded&&style==='balanced');
+    stage.classList.toggle('single',!expanded&&style==='auto'&&slots.length===1);
+    stage.style.setProperty('--cols',expanded?1:Math.max(1,slots.length));
     for(const t of stage.querySelectorAll('article .thread'))scrolls.set(t.closest('article').dataset.id,t.scrollTop);
-    if(atlas)stage.replaceChildren(native?el('div','atlas-view'):mapDemo());
-    else if(expanded)stage.replaceChildren(card(expanded));
+    if(expanded)stage.replaceChildren(card(expanded));
     else if(!slots.length){
       const empty=el('div','empty');
       empty.append(el('h2','',groupText('Who should open in this group?', 'Кого открыть в этой группе?')));
@@ -571,11 +412,11 @@ function groupMessage(text) {
     requestAnimationFrame(()=>{
       if(modal.open)return;
       const views=[];
-      for(const node of document.querySelectorAll('#stage .pane,#stage .atlas-view')){
+      for(const node of document.querySelectorAll('#stage .pane')){
         const box=node.getBoundingClientRect();
         const top=$('stage').getBoundingClientRect();
         if(box.top<top.top-1||box.bottom>top.bottom+1)continue;
-        views.push({id:node.closest('article')?.dataset.id||'atlas',left:box.left,top:box.top,width:box.width,height:box.height});
+        views.push({id:node.closest('article').dataset.id,left:box.left,top:box.top,width:box.width,height:box.height});
       }
       host({type:'layout',version,views,ratio:window.devicePixelRatio || 1});
     });
@@ -583,19 +424,19 @@ function groupMessage(text) {
   function compare(){
     show('Two groups on a 2560 × 1440 display',true);
     body.innerHTML=`
-    <p>Both modes use the same chats and drafts. In the app, mode A lets you expand a chat in place. Switch modes at the top, collapse a panel, move it with the arrows and open Atlas.</p>
+    <p>Both modes use the same chats and drafts. In the app, mode A lets you expand a chat in place. Switch modes at the top, collapse a panel and move it with the arrows.</p>
     <div class="twocol">
      <div><h2>A · One frame per group</h2><p>Two WebView2 windows, one per desktop, with up to six visible panels each.</p>
-     <h3>Benefits</h3><ul><li>Minimize once to hide the whole group. A collapsed chat keeps a slim header in its slot. The panel above or below gains the extra height.</li><li>Work in adjacent panels, drag them and open Atlas over the grid.</li><li>A shared toolbar leaves more room for chats.</li></ul>
+     <h3>Benefits</h3><ul><li>Minimize once to hide the whole group. A collapsed chat keeps a slim header in its slot. The panel above or below gains the extra height.</li><li>Drag panels to work in adjacent chats.</li><li>A shared toolbar leaves more room for chats.</li></ul>
      <h3>Trade-offs</h3><ul><li>Sign in once per profile. Moving between groups keeps the session. Google and other providers sometimes block embedded sign-in.</li><li>Chrome profiles and extensions stay in Chrome. Microsoft Edge WebView2 Runtime is required.</li><li>Six heavy pages still use memory in one window.</li></ul></div>
      <div><h2>B · Separate Chrome windows</h2><p>The manager arranges windows on two desktops. The prototype shows them on the taskbar below.</p>
      <h3>Benefits</h3><ul><li>Keep existing Chrome sessions, bookmarks and extensions.</li><li>Restore normal windows with tabs and the extension toolbar in settings.</li><li>Move each window to a separate monitor.</li></ul>
      <h3>Trade-offs</h3><ul><li>Windows treats each window separately. You still switch with Alt+Tab and minimize manually.</li><li>Compact mode hides the address bar and tabs. The system title remains. Extension buttons may require a normal window.</li><li>Windows sometimes requires moving a window manually with Win+Tab.</li></ul></div>
-    </div><p class="callout"><b>I’d choose A here and keep Chrome as a backup.</b> First test sign-in on one account, typing, uploads and returning from Atlas. If sign-in fails, keep that work in standard Chrome.</p>
+    </div><p class="callout"><b>I’d choose A here and keep Chrome as a backup.</b> First test sign-in on one account, typing and uploads. If sign-in fails, keep that work in standard Chrome.</p>
     <p class="fine">This local prototype uses fictional replies. Mode B illustrates separate windows. The HTML cannot control Windows. Templates and drafts last until reload.</p>`;
     body.append(row(primary('Try A',()=>{mode='desk';close();render();}),btn('Try B',()=>{mode='chrome';close();render();})));
   }
-  $('atlas').onclick=switchAtlas;$('ownerChat').onclick=toggleOwnerPicker;$('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
+  $('arrange').onclick=chooseLayout;$('all').onclick=batch;$('add').onclick=()=>choosePerson();$('versus').onclick=compare;
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});
   document.querySelectorAll('[data-group]').forEach(b=>{
     const group=Number(b.dataset.group);
@@ -607,37 +448,26 @@ function groupMessage(text) {
     if(/^[1-6]$/.test(e.key)){
       const p=seat(Number(e.key));e.preventDefault();if(p){enter(p);document.querySelector('article.active')?.scrollIntoView({block:'nearest'});}else choosePerson(Number(e.key));
     }else if(e.key==='Escape'){
-      if(!$('ownerPicker').hidden)toggleOwnerPicker();
-      else if(atlas)setAtlas(false);
-      else{zoom='';render();}
+      zoom='';render();
     }
-    else if(e.code==='KeyA'){e.preventDefault();switchAtlas();}
   });
   window.addEventListener('resize',layout);
-  window.addEventListener('focus',()=>{if(ready)liveSignals();});
-  document.addEventListener('visibilitychange',()=>{if(ready&&!document.hidden)liveSignals();});
   $('stage').addEventListener('scroll',layout);
   if(native){
     window.chrome.webview.addEventListener('message',e=>{
       const m=e.data;
       if(m.type==='sync'){
-        for(const next of m.profiles){
-          const previous=byId(next.id);
-          if(previous&&(previous.node||'')!==(next.node||''))hintSince.set(next.id,Date.now());
-        }
         g=m.group;profiles=m.profiles;styles=m.styles;custom=m.custom||[];version=m.version;
         ready=true;render();
       }else if(m.type==='status'){
         const p=byId(m.id);
         if(p){
-          p.state=m.state;p.job=m.job;p.atlasHint=m.atlasHint;
+          p.state=m.state;
           liveSignals();
         }
       }else if(m.type==='info')toast(groupMessage(m.text));
-      else if(m.type==='atlas')switchAtlas();
-      else if(m.type==='atlasOff')setAtlas(false);
       else if(m.type==='copyFailed')manualCopy(m.text);
-      else if(m.type==='focused'&&m.id!=='atlas'){
+      else if(m.type==='focused'&&byId(m.id)){
         active=m.id;
         document.querySelectorAll('article').forEach(n=>n.classList.toggle('active',n.dataset.id===m.id));
       }
@@ -645,15 +475,6 @@ function groupMessage(text) {
     host({type:'ready'});
   }else if(window.SWARM_DEMO){
     profiles=window.SWARM_DEMO;
-    const now=Date.now();
-    const examples=[['unknown'],['one',true],['none'],['one',false],['many'],['one',false,40]];
-    for(const [i,p] of profiles.entries()){
-      if(p.atlasHint!==undefined)continue;
-      const [match,waiting,age=0]=examples[i%examples.length];
-      p.atlasHint={match,waiting:waiting??null,node:match==='one'?p.node:null,seenAt:new Date(now-age*60000).toISOString()};
-      if(match==='one')p.job=p.node+' · Результат передан';
-      if(age)p.state='limit';
-    }
     SwarmSlots.assign(at(0));SwarmSlots.assign(at(1));ready=true;active=profiles[0].id;render();
   }
 })();

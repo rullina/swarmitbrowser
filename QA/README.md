@@ -35,7 +35,7 @@ With Chrome or Chromium installed, skip browser installation and set `SWARMIT_TE
 |---|---|
 | `usage_checks.cjs` | Collapsed and full sidebar, Russian and English layouts, inline and popup reset tooltips, hidden copies, new replies, cancellation, errors, editor replacement and chat changes. Local checks may use only anonymized fragments without chat content or identifiers. |
 | `relay_checks.cjs` | Three local chats, addressing, drafts, simulated Codex and GitHub, restart during dispatch and SHA acceptance, rejection of changed conversations or generations |
-| `board_checks.cjs`, `board_sidebar_checks.cjs`, `profile_search_checks.cjs` | Six screen sizes, three stacked panels, Atlas centering, right margin, hover, gestures and reload, pages of 4 and 6 profiles, live status, flags, limits, shortcuts, Codex page selection and focus through 128 task updates |
+| `board_checks.cjs`, `board_sidebar_checks.cjs`, `profile_search_checks.cjs` | Six screen sizes, three stacked panels, local shell isolation, right margin, hover and shortcut changes, pages of 4 and 6 profiles, live status, flags, limits, shortcuts, Codex page selection and focus through 128 task updates |
 | `compare_checks.cjs` | Mode changes, draft transfer, copying and header placement at five desktop sizes |
 | `native_checks.cjs` | Mock WebView2 messages, six slots at 2560 × 1440 and 100%, 125%, 150% scaling, column collapse, space release, sizes and commands |
 | `groups_checks.cjs` | Two windows sharing state, concurrent slot choice, reselection preserving roles and replacement confirmation |

@@ -44,7 +44,7 @@ public class Entry {
 }
 #if !BROWSER_ONLY
 public class Seat {
-    public string id, role, service, node;
+    public string id, role, service;
     public bool open, started;
     public int group, place;
 }
@@ -67,58 +67,8 @@ public class Request : Layout {
     public Box[] views;
     public double ratio;
 }
-public class Job {
-    public string name, status, node;
-    public bool? waiting;
-    public bool decorated;
-}
-class AtlasHint {
-    public string match="unknown", node, seenAt;
-    public bool? waiting;
-}
-static class AtlasMatch {
-    // An empty pin allows lookup by name. Keep an invalid saved pin distinct
-    // across layout saves, without forwarding arbitrary input to either page.
-    const string InvalidNode="?";
-    public static string Node(string value){
-        if(String.IsNullOrWhiteSpace(value))return "";
-        var key=value.Trim();
-        if(Regex.IsMatch(key,@"^[mMмМ][0-4]\z"))return "hz-m"+key[1];
-        return Regex.IsMatch(key,@"^[A-Za-z0-9_-]{1,72}\z")?key.ToLowerInvariant():InvalidNode;
-    }
-    public static bool Complete(Job[] jobs){
-        var ids=new HashSet<string>();
-        return jobs!=null&&jobs.Length<=80&&jobs.All(j=>j!=null&&j.waiting.HasValue&&
-            !String.IsNullOrWhiteSpace(j.name)&&j.name.Length<=64&&
-            !String.IsNullOrWhiteSpace(j.status)&&j.status.Length<=44&&
-            Regex.IsMatch(j.node??"",@"^[A-Za-z0-9_-]{1,72}\z")&&ids.Add(j.node));
-    }
-    static string Fold(string name){
-        return Regex.Replace(name.Trim().ToLowerInvariant().Replace('ё','е'),@"\s+"," ");
-    }
-    // The journal compares chat names literally. A portrait label is not an alias.
-    public static Job Resolve(Job[] jobs,Seat seat,Entry person,AtlasHint hint){
-        if(jobs==null||String.IsNullOrWhiteSpace(person.character))return null;
-        var pin=Node(seat.node);
-        if(pin==InvalidNode)return null;
-        var scoped=jobs.Where(j=>pin==""||j.node==pin);
-        var name=person.character.Normalize();
-        var exact=scoped.Where(j=>j.name.Normalize()==name).ToArray();
-        if(exact.Length==1){
-            var job=exact[0];
-            hint.match="one";hint.node=job.node;hint.waiting=job.waiting;
-            return job;
-        }
-        var folded=Fold(name);
-        int similar=scoped.Count(j=>Fold(j.name.Normalize())==folded);
-        hint.match=similar>1?"many":similar==1?"unknown":"none";
-        return null;
-    }
-}
 class Pane {
-    public string Id, Status="open", Job="", Conversation;
-    public AtlasHint Hint=new AtlasHint();
-    DateTime lastReport=DateTime.MinValue;
+    public string Id, Status="open", Conversation;
     public WebView2 View, Settings;
     public CoreWebView2Environment Env;
     public Rectangle Place;
@@ -127,30 +77,13 @@ class Pane {
     public bool Loading, WantSettings, SettingsLoading, Polling, Unread, PendingFocus;
     public DateTime FocusSince=DateTime.MaxValue;
     public object Profile(Seat seat,Entry info,string photo){
-        return new {seat.id,seat.group,seat.place,seat.open,seat.started,seat.role,seat.node,seat.service,
-            info.name,info.character,photo=photo,info.color,info.color_bg,state=Status,job=Job,atlasHint=Hint};
+        return new {seat.id,seat.group,seat.place,seat.open,seat.started,seat.role,seat.service,
+            info.name,info.character,photo=photo,info.color,info.color_bg,state=Status};
     }
-    public object Update(string state,string job,AtlasHint hint,bool refresh=false){
-        bool changed=Status!=state||Job!=job||Hint.match!=hint.match||
-            Hint.node!=hint.node||Hint.waiting!=hint.waiting;
-        Status=state;Job=job;Hint=hint;
-        if(!changed&&!refresh)return null;
-        return new {type="status",id=Id,state=Status,job=Job,atlasHint=Hint};
-    }
-    public Job Observe(Job[] jobs,Seat seat,Entry person,DateTime utc,Action<object> send){
-        var hint=new AtlasHint();
-        var job=AtlasMatch.Resolve(jobs,seat,person,hint);
-        // Sync always has the latest sighting. Limit clock-only status messages to
-        // once a minute and never change the legacy caption just to show the time.
-        bool seen=hint.match=="one"||hint.match=="many";
-        hint.seenAt=seen?utc.ToString("o",System.Globalization.CultureInfo.InvariantCulture):Hint.seenAt;
-        var update=Update(Status,job==null?"":job.node+" · "+job.status,hint,
-                          seen&&(utc-lastReport).TotalMinutes>=1);
-        if(update!=null){
-            lastReport=utc;
-            send(update);
-        }
-        return job;
+    public object Update(string state){
+        if(Status==state)return null;
+        Status=state;
+        return new {type="status",id=Id,state=Status};
     }
     public void Display(Room room, Rectangle bounds) {
         Owner=room;Place=bounds;
@@ -551,7 +484,6 @@ public class BoardCommand {
     public string type,id,text;
     public long account;
     public BoardHotkey[] keys;
-    public bool drawer;
     public Box overlay,dock;
 #if !BROWSER_ONLY
     public string[] tasks;
@@ -609,7 +541,6 @@ class BrowserWindow:Form {
     }
     readonly Dictionary<int,string> activeKeys=new Dictionary<int,string>();
     BoardHotkey[] boardKeys=new BoardHotkey[0];
-    bool drawerOpen;
     void ReleaseKeys(){
         foreach(var id in activeKeys.Keys)UnregisterHotKey(Handle,id);
         activeKeys.Clear();
@@ -618,8 +549,7 @@ class BrowserWindow:Form {
         ReleaseKeys();
         if(ActiveForm!=this||!ready)return;
         int id=0;
-        var bindings=drawerOpen ? boardKeys.Concat(new[]{new BoardHotkey{key="Escape",label="Esc",vk=27}}) : boardKeys;
-        foreach(var binding in bindings){
+        foreach(var binding in boardKeys){
             if(binding==null||!Regex.IsMatch(binding.key??"",@"\A[A-Za-z0-9+]{1,56}\z")||
                binding.vk==0||binding.vk>254||binding.modifiers>15)continue;
             id++;
@@ -704,17 +634,6 @@ class BrowserWindow:Form {
                     if(a.Source!=BoardUrl||core.Source!=BoardUrl||stopping)return;
                     try{Receive(Desk.Decode<BoardCommand>(a.WebMessageAsJson));}
                     catch(Exception){Notice("Не удалось выполнить команду доски.");}
-                };
-                // The board has just one remote frame. Its DOM load event alone
-                // cannot distinguish an HTTP/network error from a successful load.
-                core.FrameCreated+=(sender,created)=>{
-                    var frame=created.Frame;
-                    var name=frame.Name;
-                    if(!Regex.IsMatch(name??"",@"\Aatlas-[0-9]{1,10}\z"))return;
-                    frame.NavigationCompleted+=(source,nav)=>{
-                        if(!nav.IsSuccess||nav.HttpStatusCode>=400)
-                            Send(new{type="atlasError",name});
-                    };
                 };
                 core.Navigate(BoardUrl);
                 timer.Start();
@@ -936,7 +855,6 @@ class BrowserWindow:Form {
         }
         if(command.type=="shortcuts"){
             boardKeys=(command.keys??new BoardHotkey[0]).Take(32).ToArray();
-            drawerOpen=command.drawer;
             BindKeys();
             return;
         }
@@ -1798,7 +1716,6 @@ static class Desk {
     public static readonly string UI=Path.Combine(AppDir,"desk");
 #if !BROWSER_ONLY
     public const string ShellUrl="https://swarmit.example/desk.html";
-    const string AtlasUrl="https://rullina.github.io/kvartal01/#atlas";
     static string FileName=Path.Combine(Root,"seats.json");
 #endif
     static JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8000000,RecursionLimit=20};
@@ -1810,7 +1727,7 @@ static class Desk {
     static int revision;
     static Room[] rooms;
     static Timer timer;
-    static string detect,atlas;
+    static string detect;
     static ApplicationContext app;
     static bool ExitingDialog;
 #endif
@@ -1859,14 +1776,13 @@ static class Desk {
             if(seat.place==0)seat.open=false;
             if(!seat.started)seat.place=0;
             seat.role=Safe(seat.role,48);
-            seat.node=AtlasMatch.Node(seat.node);
             if(seat.service!="Gemini"&&seat.service!="Claude")seat.service="ChatGPT";
             next.Add(seat);
         }
         foreach(var k in roster.Keys.Where(k=>!seen.Contains(k))){
             int g=next.Count<((roster.Count+1)/2)?0:1;
             var count=next.Count(p=>p.group==g);
-            next.Add(new Seat{id=k,group=g,role=count==0?"Оркестратор":"Исполнитель "+count,service="ChatGPT",node=""});
+            next.Add(new Seat{id=k,group=g,role=count==0?"Оркестратор":"Исполнитель "+count,service="ChatGPT"});
         }
         var styles=new[]{"auto","auto"};
         if(raw.styles!=null&&raw.styles.Length==2)for(int i=0;i<2;i++)
@@ -1895,15 +1811,8 @@ static class Desk {
             if(r.version!=revision){Sync(room);room.Info("Другая группа успела изменить раскладку. Повторите действие.");return;}
             var next=Clean(r);
             try{Save(next);}catch(Exception){Sync(room);room.Info("Не удалось записать группы.");return;}
-            foreach(var seat in next.profiles){
-                var old=plan.profiles.First(x=>x.id==seat.id);
-                if(old.node==seat.node)continue;
-                atlasEpoch++;
-                var panel=panels[seat.id];
-                panel.Update(panel.Status,"",new AtlasHint());
-            }
             plan=next;revision++;
-            foreach(var pane in panels.Values.Where(p=>p.Owner!=null&&p.Id!="atlas"))
+            foreach(var pane in panels.Values.Where(p=>p.Owner!=null))
                 if(!plan.profiles.Any(a=>a.id==pane.Id&&a.open&&a.group==pane.Owner.Index))pane.Hide();
             foreach(var w in rooms)Sync(w);
             return;
@@ -1915,15 +1824,13 @@ static class Desk {
             room.Covered=false;
             var live=new HashSet<string>();
             foreach(var b in r.views){
-                if(b.id!="atlas"&&!current.Contains(b.id))continue;
+                if(!current.Contains(b.id))continue;
                 double ratio=Math.Max(0.5,Math.Min(5,r.ratio));
                 var rect=new Rectangle((int)Math.Round(b.left*ratio),(int)Math.Round(b.top*ratio),
                     (int)Math.Round(b.width*ratio),(int)Math.Round(b.height*ratio));
                 rect.Intersect(room.ClientRectangle);
                 if(rect.Width<120||rect.Height<80)continue;
                 var pane=panels[b.id];
-                if(pane.Id=="atlas"&&pane.Owner!=null&&pane.Owner!=room&&pane.View!=null&&pane.View.Visible)
-                    pane.Owner.Send(new{type="atlasOff"});
                 live.Add(b.id);
                 pane.Display(room,rect);
                 if(pane.View==null&&!pane.Loading)StartPane(pane);
@@ -1982,36 +1889,21 @@ static class Desk {
     static async void StartPane(Pane p){
         p.Loading=true;
         try {
-            bool map=p.Id=="atlas";
-            string url=AtlasUrl;
-            var options=new CoreWebView2EnvironmentOptions();
-            if(!map){
-                var pr=roster[p.Id].proxy;
-                if(!Regex.IsMatch(pr,@"^(https?|socks5)://[a-zA-Z0-9.\[\]:-]+:[0-9]{1,5}$"))throw new InvalidDataException();
-                options=ProfileOptions(pr);
-                var service=plan.profiles.First(x=>x.id==p.Id).service;
-                url=service=="Claude"?"https://claude.ai/":service=="Gemini"?"https://gemini.google.com/":"https://chatgpt.com/";
-            }
+            var pr=roster[p.Id].proxy;
+            if(!Regex.IsMatch(pr,@"^(https?|socks5)://[a-zA-Z0-9.\[\]:-]+:[0-9]{1,5}$"))throw new InvalidDataException();
+            var options=ProfileOptions(pr);
+            var service=plan.profiles.First(x=>x.id==p.Id).service;
+            var url=service=="Claude"?"https://claude.ai/":service=="Gemini"?"https://gemini.google.com/":"https://chatgpt.com/";
             var folder=Path.Combine(Root,"views",p.Id);
             try{
                 p.Env=await CoreWebView2Environment.CreateAsync(null,folder,options);
                 p.View=await NewView(p);
             }catch(System.Runtime.InteropServices.COMException){
-                if(map)throw;
                 options.AreBrowserExtensionsEnabled=false;
             }
             if(!options.AreBrowserExtensionsEnabled&&p.View==null){
                 p.Env=await CoreWebView2Environment.CreateAsync(null,folder,options);
                 p.View=await NewView(p);
-            }
-            if(map){
-                p.View.VisibleChanged+=(s,e)=>{if(!((WebView2)s).Visible)ForgetAtlas();};
-                p.View.CoreWebView2.NavigationStarting+=(s,e)=>ForgetAtlas();
-                p.View.CoreWebView2.ProcessFailed+=(s,e)=>ForgetAtlas();
-                p.View.CoreWebView2.WindowCloseRequested+=(s,e)=>{
-                    ForgetAtlas();
-                    p.Owner.Send(new{type="atlasOff"});
-                };
             }
             p.View.CoreWebView2.Navigate(url);
             if(!p.Owner.Covered)Sync(p.Owner);
@@ -2032,76 +1924,13 @@ static class Desk {
         }catch(Exception){p.WantSettings=false;p.Owner.Info("Не удалось открыть настройки.");}
         finally{p.SettingsLoading=false;}
     }
-    static int atlasEpoch;
-    static DateTime atlasDeadline=DateTime.MaxValue;
     static void Broadcast(object message){
         if(message!=null)foreach(var room in rooms)room.Send(message);
-    }
-    static void ForgetAtlas(){
-        atlasEpoch++;
-        atlasDeadline=DateTime.MaxValue;
-        if(Exiting)return;
-        foreach(var seat in plan.profiles)
-            panels[seat.id].Observe(null,seat,roster[seat.id],DateTime.UtcNow,Broadcast);
-    }
-    static bool AtlasVisible(Pane p){
-        if(Exiting||p.View==null||p.View.IsDisposed||!p.View.Visible||p.Owner.Covered||
-           p.Owner.Temporary!=null||p.Owner.WindowState==FormWindowState.Minimized||p.View.CoreWebView2==null)return false;
-        Uri url;
-        return Uri.TryCreate(p.View.CoreWebView2.Source,UriKind.Absolute,out url)&&
-            url.GetLeftPart(UriPartial.Path)=="https://rullina.github.io/kvartal01/";
-    }
-    internal static Job[] DecodeAtlas(string result){
-        if(String.IsNullOrEmpty(result)||result=="null")return null;
-        var jobs=Decode<Job[]>(result);
-        return AtlasMatch.Complete(jobs)?jobs:null;
-    }
-    static object PictureRequest(Job[] jobs){
-        var faces=new List<object>();
-        int decorated=0;
-        foreach(var seat in plan.profiles){
-            if(!images[seat.id].StartsWith("data:image/png;base64,",StringComparison.Ordinal))continue;
-            var job=AtlasMatch.Resolve(jobs,seat,roster[seat.id],new AtlasHint());
-            if(job==null)continue;
-            if(job.decorated)decorated++;
-            faces.Add(new{job.name,job.node,photo=job.decorated?null:images[seat.id]});
-        }
-        if(faces.Count==decorated&&jobs.Count(j=>j.decorated)==decorated)return null;
-        // Only public identifiers from this page and missing pictures leave the host.
-        return new{faces=faces,expected=jobs.Select(j=>new{j.node,j.name}).ToArray()};
-    }
-    static async Task ReadAtlas(Pane p) {
-        if(!AtlasVisible(p))return;
-        int epoch=atlasEpoch;
-        var started=DateTime.UtcNow;
-        string request="null";
-        for(int pass=0;pass<2;pass++){
-            var result=await p.View.ExecuteScriptAsync(atlas+"("+request+")");
-            if(epoch!=atlasEpoch)return;
-            var jobs=DecodeAtlas(result);
-            var now=DateTime.UtcNow;
-            if(!AtlasVisible(p)||jobs==null||(now-started).TotalSeconds>10){
-                ForgetAtlas();return;
-            }
-            if(pass==0){
-                var pictures=PictureRequest(jobs);
-                if(pictures!=null){
-                    request=Encode(pictures);
-                    continue;
-                }
-            }
-            // Publish once, using the last DOM read even if only waiting changed.
-            atlasDeadline=now.AddSeconds(12);
-            foreach(var seat in plan.profiles)
-                panels[seat.id].Observe(jobs,seat,roster[seat.id],now,Broadcast);
-            return;
-        }
     }
     static async void Poll(Pane p){
         if(p.View==null||p.Polling||p.View.IsDisposed||p.View.CoreWebView2==null||Exiting)return;
         p.Polling=true;
         try{
-            if(p.Id=="atlas"){await ReadAtlas(p);return;}
             var view=p.View;
             var source=view.CoreWebView2.Source;
             if(!source.StartsWith("https://chatgpt.com/",StringComparison.Ordinal)&&
@@ -2129,9 +1958,9 @@ static class Desk {
                 }else p.FocusSince=DateTime.MaxValue;
                 if(p.Unread)state="done";
             }
-            Broadcast(p.Update(state,p.Job,p.Hint));
+            Broadcast(p.Update(state));
         }catch(Exception){
-            if(p.Id=="atlas")ForgetAtlas();
+            // A view can navigate or close during a read. Try again on the next poll.
         }
         finally{p.Polling=false;}
     }
@@ -2153,14 +1982,9 @@ static class Desk {
         try{
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Root,"interface"));
             foreach(var r in rooms)await r.Start(env);
-            int tick=0;
             timer=new Timer{Interval=950};
             timer.Tick+=(s,e)=>{
-                tick++;
-                // A hung ExecuteScriptAsync must not leave a valid-looking assignment.
-                if(atlasDeadline!=DateTime.MaxValue&&
-                   (DateTime.UtcNow>=atlasDeadline||!AtlasVisible(panels["atlas"])))ForgetAtlas();
-                foreach(var p in panels.Values)if(p.Id!="atlas"||tick%4==0)Poll(p);
+                foreach(var p in panels.Values)Poll(p);
             };
             timer.Start();
         }catch(Exception ex){
@@ -2198,11 +2022,10 @@ static class Desk {
             }
 #if !BROWSER_ONLY
             try{
-                detect=ActivityScript();atlas=Script("atlas.js");
+                detect=ActivityScript();
                 roster=Decode<Entry[]>(File.ReadAllText(Path.Combine(Root,"profiles.json"),Encoding.UTF8))
                        .Where(x=>Regex.IsMatch(x.id??"","^[a-f0-9]{32}$")).ToDictionary(x=>x.id);
                 foreach(var e in roster.Values){images[e.id]=Photo(e);panels.Add(e.id,new Pane{Id=e.id});}
-                panels.Add("atlas",new Pane{Id="atlas"});
                 plan=Clean(File.Exists(FileName)?Decode<Layout>(File.ReadAllText(FileName,Encoding.UTF8)):new Layout());
                 app=new ApplicationContext();
                 rooms=new[]{new Room(0),new Room(1)};

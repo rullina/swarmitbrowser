@@ -1,9 +1,6 @@
-const path=require('node:path');
 const {openLocal}=require('./local_page.cjs');
 const {checkOwnerView}=require('./owner_view_checks.cjs');
-const root=path.resolve(__dirname,'..');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
-const fs=require('node:fs');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.SWARMIT_TEST_BROWSER || chromium.executablePath()});
  try{
@@ -16,7 +13,7 @@ const fs=require('node:fs');
     p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
     await p.addInitScript(()=>{
       const profiles=Array.from({length:8},(_,i)=>({id:String(i),character:'Character '+i,photo:'logo.svg',name:'A',role:'Role',group:i===7?1:0,
-         place:i<6?i+1:0,open:i<6,started:i<6,state:'idle',service:'ChatGPT',node:''}));
+         place:i<6?i+1:0,open:i<6,started:i<6,state:'idle',service:'ChatGPT'}));
       let state={type:'sync',version:0,group:0,profiles,styles:['six','auto'],custom:[]};
       window.log=[];
       window.chrome.webview={
@@ -83,8 +80,7 @@ const fs=require('node:fs');
   assert.equal((await last('cover')).hidden,true);await p.fill('.editcopies textarea','123456');
   await p.click('#body .primary');await settled();
   assert.deepEqual((await last('state')).custom,['123456']);
-  await p.click('#atlas');await settled();assert.equal((await last('layout')).views[0].id,'atlas');
-  await p.evaluate(()=>window.send({type:'atlasOff'}));await settled();assert.equal((await last('layout')).views.length,6);
+  assert.deepEqual((await last('layout')).views,initial.views);
   await p.click('[data-slot="4"] [title="В группу 2"]');await settled();
   assert.equal((await last('state')).profiles[3].group,1);
   const tall=(await last('layout')).views.find(v=>v.id==='0');
@@ -120,15 +116,7 @@ const fs=require('node:fs');
   await settled();
   assert((await p.locator('article').boundingBox()).width>single.width);
   assert.deepEqual(errors,[]);
-  console.log('Mock host OK · 6 panels and folded column, 2560×1440 at 100/125/150% · copy · atlas · move · first role · multi-settings');
-  const map=await browser.newPage();
-  await map.route('**/*',route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<section id="live-cards"><button id="live-job-r-first" class="live-card" data-status="Назначено"><strong>Серега · Тест</strong></button></section>'}));
-  await map.goto('https://rullina.github.io/kvartal01/#development?worldId=kvartal01&nodeId=r-first');
-  const script=fs.readFileSync(path.resolve(root,'SwarmItBrowser/desk/atlas.js'),'utf8');
-  assert.equal((await map.evaluate(script+'([])'))[0].node,'r-first');
-  for(let i=0;i<2;i++)await map.evaluate(script+'([{labels:["Серёга"],photo:"data:image/png;base64,ABCD"}])');
-  assert.equal(await map.locator('#live-cards img').count(),1);
-  console.log('Local Atlas DOM OK');
+  console.log('Mock host OK · 6 panels and folded column, 2560×1440 at 100/125/150% · copy · move · first role · multi-settings');
   await checkOwnerView(browser);
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

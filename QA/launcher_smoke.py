@@ -149,7 +149,7 @@ def main():
             "board.html", "board.js", "board.css", "board.svg", "logo.svg"}
         assert (package / "ui" / "board.ico").is_file()
         native = (package / "Windows/SwarmDesk.exe").read_bytes()
-        for symbol in (b"ProbeLimits", b"RelayResult", b"ReadPages", b"AtlasMatch", b"AgentTask"):
+        for symbol in (b"ProbeLimits", b"RelayResult", b"ReadPages", b"AgentTask"):
             assert symbol not in native, symbol
     with smoke_directory() as temp:
         app_dir = Path(temp) / "SwarmIt Browser"

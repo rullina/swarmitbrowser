@@ -4,7 +4,7 @@ Use Ctrl+F to find a label, shortcut or error. Each table groups labels by sourc
 
 With English as the browser UI language, the extension popup, side panel, new tab, page badge and sign-in panel use English. Other browser languages retain Russian. Profile names, notes and saved templates keep their original text.
 
-[Windows packages built with English labels](../QA/README.md#english-desktop-labels) use English for manager, board and group controls, startup and recovery dialogs, taskbar descriptions and SwarmDesk captions. The interface translates known manager errors, quota messages and host notices. System buttons follow Windows. Unrecognized messages, stored roles, call signs, dates and imported Atlas data can still appear in Russian. Extension pages follow the browser language.
+[Windows packages built with English labels](../QA/README.md#english-desktop-labels) use English for manager, board and group controls, startup and recovery dialogs, taskbar descriptions and SwarmDesk captions. The interface translates known manager errors, quota messages and host notices. System buttons follow Windows. Unrecognized messages, stored roles, call signs and dates can still appear in Russian. Extension pages follow the browser language.
 
 This companion covers the six HTML templates and runtime controls and diagnostics. It leaves the installed interface, profile data and input formats unchanged. For setup and recovery, see the [Windows guide](../SwarmItBrowser/README.txt).
 
@@ -15,7 +15,7 @@ Use **YYYY-MM-DD** for an unambiguous subscription date. Local month examples be
 - [Manager](#manager-navigation) · [Profile](#profile-editor) · [Vault](#vault) · [Proxies](#proxy-editor) · [Import](#import) · [Settings](#settings-and-help)
 - [Board](#board-toolbar) · [Downloads](#downloads) · [Chat bridge](#chat-bridge) · [Hotkeys](#hotkeys-and-sound) · [Codex](#codex-tasks)
 - [Groups](#chat-groups) · [Extension](#extension-popup) · [Side panel](#extension-side-panel) · [New tab](#extension-new-tab)
-- [Manager actions](#manager-screens) · [Mascots](#mascots-and-profile-files) · [Window grids](#grid-editor) · [Board controls](#board-status-and-controls) · [Group actions](#group-controls-and-atlas) · [Windows host](#windows-host)
+- [Manager actions](#manager-screens) · [Mascots](#mascots-and-profile-files) · [Window grids](#grid-editor) · [Board controls](#board-status-and-controls) · [Group actions](#group-controls) · [Windows host](#windows-host)
 - [Bridge routing](#chat-bridge-routing) · [Chat safeguards](#chat-page-safeguards) · [Copy buttons](#template-editor) · [Sign-in](#website-sign-in)
 - [Runtime messages](#runtime-messages) · [Recovery](#backup-and-recovery) · [Vault errors](#vault-and-authenticator) · [Handoff](#github-handoff) · [Codex and Sol](#codex-and-sol)
 
@@ -407,7 +407,7 @@ Use **YYYY-MM-DD** for an unambiguous subscription date. Local month examples be
 | 125 | Next round |
 | 126 | Confirm change |
 
-### Profiles, notes and Atlas
+### Profiles and notes
 
 [Source · board.html](https://github.com/rullina/swarmitbrowser/blob/fccf815552287346d92e4fddb72b548a04d68ea5/SwarmItBrowser/desk/board.html#L133-L181)
 
@@ -420,11 +420,6 @@ Use **YYYY-MM-DD** for an unambiguous subscription date. Local month examples be
 | 157 | Write a note… |
 | 160 | Separate windows |
 | 163 | Opening profiles… |
-| 166 | Swipe left to close |
-| 167 | Kvartal 01 · Atlas Live |
-| 168 | Refresh / Close · Esc |
-| 174 | Try again |
-| 177 | Kvartal 01 Atlas Live |
 | 181 | Done |
 
 ### Hotkeys and sound
@@ -496,10 +491,8 @@ Use **YYYY-MM-DD** for an unambiguous subscription date. Local month examples be
 | 11 | Interactive prototype / A · One window / B · Chrome windows |
 | 13 | Pros and cons |
 | 17 | Group 1 / Group 2 |
-| 21 | Go to worker |
 | 25 | ＋ Chat |
-| 28 | Go to worker · Needs your input |
-| 34 | 1–6 · Switch   A · Atlas   Esc · Back / Demo · Drafts stay here |
+| 34 | 1–6 · Switch   Esc · Back / Demo · Drafts stay here |
 
 ### Extension popup
 
@@ -1225,8 +1218,6 @@ Braces mark values supplied by the application. Verify the branch and commit on 
 | 1055 | Back to board / Expand |
 | 1072 | All profiles open separately / Create a profile in the manager |
 | 1138 | Expand / Collapse the profile sidebar |
-| 1193 | Opening Atlas… / Atlas is taking longer than usual |
-| 1194 | Could not open Atlas |
 | 1288 | Profile sidebar |
 | 1289, 1376 | Previous page |
 | 1290, 1377 | Next page |
@@ -1245,8 +1236,6 @@ Braces mark values supplied by the application. Verify the branch and commit on 
 | 1307 | Home |
 | 1338 | Space |
 | 1371 | Customize board hotkeys |
-| 1372 | Open Atlas Live |
-| 1375 | Close · Esc |
 | 1380 | ↑ ↓ Select · Enter Open · Esc Clear |
 | 1410 | Could not save hotkeys. |
 | 1426, 1460 | Assign |
@@ -1268,7 +1257,7 @@ Braces mark values supplied by the application. Verify the branch and commit on 
 | 1775 | Check empty page excerpts. |
 | 1784 | Wait for the Codex operation to finish. |
 
-### Group controls and Atlas
+### Group controls
 
 [Source · desk.js](https://github.com/rullina/swarmitbrowser/blob/fccf815552287346d92e4fddb72b548a04d68ea5/SwarmItBrowser/desk/desk.js#L19-L638)
 
@@ -1280,21 +1269,6 @@ Braces mark values supplied by the application. Verify the branch and commit on 
 | 22 | Sign-in / Sign in to the service |
 | 23 | Chat open / Waiting for input |
 | 24 | No signal / Chat status unavailable |
-| 27 | Needs your input / Handed off / In Atlas |
-| 28 | Multiple / No match / No data |
-| 29 | Stale / Unverified / Check ID |
-| 57 | Legacy host label without observation time |
-| 58 | Atlas match data unavailable |
-| 60 | No matching cards. Observation time missing. |
-| 64 | Observed in Atlas |
-| 66 | Match data stale |
-| 67 | Multiple cards found |
-| 68 | No matching cards |
-| 72 | Atlas node differs from the chat card’s configured node. |
-| 75 | Result delivered / Handed off |
-| 77 | Awaiting a decision or review under Needs your input / One card found |
-| 101 | Needs your input |
-| 103 | Back to chats · A / Atlas · A with pending count for this group |
 | 106 | New replies |
 | 108, 109 | Group number · Open chats out of total · New replies |
 | 140 | Another group changed the layout. Choose the chat again. |
@@ -1315,19 +1289,15 @@ Braces mark values supplied by the application. Verify the branch and commit on 
 | 231 | Copy · Text preview |
 | 233 | Copied |
 | 242 | Copy buttons |
-| 245 | Up to four buttons shared by both groups. Use the original placeholders for name, role, group and node. Leave unused lines empty. Never store secrets here. |
+| 245 | Up to four buttons shared by both groups. Use the original placeholders for name, role and group. Leave unused lines empty. Never store secrets here. |
 | 247 | Another group changed the buttons. Reopen settings. |
 | 252, 473 | Who am I? |
-| 254 | For example, M2 or issue-350 |
-| 263 | Enter M0–M4 or an ID of up to 72 Latin letters, digits, hyphens and underscores. The saved node or an empty value follows. |
-| 264 | Valid ID format / Will be saved as an ID / No manual node |
-| 267 | The new link will be checked after saving and observing Atlas. |
 | 278 | Slot changed. Choose where to open the chat. |
 | 283 | Select slot |
 | 285 | Replace named chat / Available |
 | 296 | Another group changed this chat. Reopen the card. |
 | 303 | Worker |
-| 314 | Project role / Atlas node / Service |
+| 314 | Project role / Service |
 | 315 | The clipboard button in the header copies text. Paste into chat with Ctrl+V. |
 | 316 | Open chat / Save |
 | 317 | Free slot |
@@ -1341,13 +1311,6 @@ Braces mark values supplied by the application. Verify the branch and commit on 
 | 348 | Copy buttons / Collapse all panels |
 | 349 | Expand all in grid |
 | 350 | Only visible ChatGPT panels in this group open settings. Account data stays unchanged. |
-| 376 | Verify the worker and node code or issue number using the links under Needs your input. / No recent matches. See Atlas for questions and refresh. |
-| 380 | Group and slot / Group without a slot |
-| 401 | Open original |
-| 402 | Needs your input |
-| 404 | Kvartal 01 · Atlas |
-| 406 | First shared project launch / Demo build / Room prototype / Model import / NPC behavior / Scene check / Localization / Plan review |
-| 420 | This group has no questions for you. |
 | 427 | ChatGPT settings / Account · Personalization · Notifications / Demo. Settings unchanged. / Return to chat |
 | 432 | Draft… |
 | 435 | Demo |
@@ -1360,7 +1323,6 @@ Braces mark values supplied by the application. Verify the branch and commit on 
 | 491, 500 | Group |
 | 494 | Drag to group |
 | 497 | Separate windows keep Chrome sign-ins and extensions / Shared frame requires one separate sign-in per profile |
-| 503 | Back to chats / Atlas |
 | 507 | Grid |
 | 508 | Group / Actions for the whole group |
 | 521 | Which chat should open in this group? |

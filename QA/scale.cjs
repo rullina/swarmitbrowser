@@ -65,52 +65,7 @@ async function scale(model) {
     }
   }finally{await Promise.allSettled(browsers.map(b=>b.close()))}
 }
-async function atlas(){
-  const browser=await launch();
-  try{
-    const page=await browser.newPage({reducedMotion:'reduce'});
-    let loads=0;
-    await page.route('**/*',r=>{
-      const url=new URL(r.request().url());
-      if(url.hostname==='rullina.github.io')return r.fulfill({contentType:'text/html',body:'<main data-load="'+(++loads)+'">Local Atlas</main>'});
-      if(url.hostname==='swarmit.example' && /^\/(board\.html|board\.css|board\.js|relay\.js|logo\.svg)$/.test(url.pathname))
-        return r.fulfill({path:path.join(source,'desk',url.pathname.slice(1))});
-      return r.abort();
-    });
-    await page.addInitScript(()=>{window.chrome.webview={postMessage(){},addEventListener(){}}});
-    await page.goto('https://swarmit.example/board.html');
-    await page.evaluate(()=>document.querySelector('#atlasTab').click());
-    const frame=page.frameLocator('#atlasDrawer iframe').locator('main');
-    await frame.evaluate(n=>n.dataset.selection='original');
-    const session=await page.context().newCDPSession(page);
-    const stats=async()=>{
-      await session.send('HeapProfiler.collectGarbage');
-      return {...await session.send('Memory.getDOMCounters'),heapKB:Math.round((await session.send('Runtime.getHeapUsage')).usedSize/1024)};
-    };
-    const results=[];
-    for(const n of [5,25,25,25]){
-      const ms=await page.evaluate(async n=>{
-        const list=[];
-        for(let i=0;i<n;i++){
-          await hideAtlas();
-          while(atlasClosing)await new Promise(r=>setTimeout(r,5));
-          const at=performance.now();
-          openAtlas();await new Promise(requestAnimationFrame);
-          list.push(performance.now()-at);
-        }
-        return list.sort((a,b)=>a-b)[Math.floor(n/2)];
-      },n);
-      results.push({n,reopenMs:round(ms),...await stats()});
-      assert.equal(await frame.getAttribute('data-selection'),'original');
-      assert.equal(loads,1);
-    }
-    await page.click('#reloadAtlas');
-    await page.frameLocator('iframe').locator('main[data-load="2"]').waitFor();
-    console.log(JSON.stringify({atlas:results,loadsIncludingRefresh:loads}));
-  }finally{await browser.close()}
-}
 (async()=>{
  if(process.platform!=='linux')throw Error('PSS measurement requires Linux /proc');
- await atlas();
  for(const model of ['contexts','separate'])await scale(model);
 })().catch(e=>{console.error(e);process.exitCode=1});

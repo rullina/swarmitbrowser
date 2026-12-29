@@ -12,7 +12,7 @@ Open a [SwarmIt desktop run](https://github.com/rullina/swarmitbrowser/actions/w
 
 | Archive | Launch | Features |
 |---|---|---|
-| **SwarmIt-Multi-Windows-x64** | **SwarmItMulti.exe** | [Browser edition](Docs/MULTI.md) with isolated profiles, board, separate windows, extensions, vault and Atlas Live. Excludes the built-in orchestrator, Codex queue, chat bridge, groups and quota checks. |
+| **SwarmIt-Multi-Windows-x64** | **SwarmItMulti.exe** | [Browser edition](Docs/MULTI.md) with isolated profiles, board, separate windows, extensions and vault. Excludes the built-in orchestrator, Codex queue, chat bridge, groups and quota checks. |
 | **SwarmIt-Windows-x64** | **SwarmItBrowser.exe** | Full edition with all features below. |
 
 Extract each complete archive to its own folder. Both editions require a proxy per profile. Run one edition at a time.
@@ -57,8 +57,6 @@ Drag the dotted handle in the controls or use Alt and an arrow key on it. Click 
 **Activity.** In the full edition, a blue arc on the left avatar means generation, a green check means a reply is ready, a key means sign-in is required and an exclamation mark means a limit or error. Expand or hover to see the status. A short three-note chime signals new replies even on other pages. In **Board hotkeys**, mute it independently of the limit alert. The logo indicator and Windows taskbar icon include other pages too. Without a chat signal the list shows browser state. Clicking a panel enlarges it slightly at its neighbors’ expense.
 
 **Quota resets.** In the full edition the panel title shows the remaining five-hour quota beside the profile name. A dash means no fresh data. Open Usage in ChatGPT and hover over the quota row. Hover over the second period separately. Once the site displays a reset time, hover over the profile in the board list to see local time and the interval remaining. Minute-based estimates are approximate. If a tooltip is missing or cannot be matched to its row, the time stays unknown. The board never opens this menu on its own.
-
-**Atlas.** Click or hover over Atlas or press **F8**. The map starts with no task selected and retains its position on reopening. Use **Try again** on failure or prolonged loading. Return to chats with **Esc**, the Atlas shortcut or a left swipe on the top bar.
 
 **Downloads.** Click the circled down arrow on the top bar for the four latest embedded-panel downloads of this board session, newest first. Drag a file to another chat or click it and paste with **Ctrl+V**. The magnifier reveals it in Explorer. Clearing the list or closing the board removes records only. Files stay on disk. Separate Chromium windows track downloads independently.
 
@@ -168,7 +166,7 @@ Use [Task Handoff](.agents/skills/task-handoff/SKILL.md) to continue one task.
 
 - [User guide](SwarmItBrowser/README.txt) covers the extension, hotkeys, groups and data storage.
 - [Tests and demo builds](QA/README.md) use no working accounts. UI tests need Node.js and Playwright.
-- [Independent review brief](Docs/CRITIC.md) covers chats, Atlas and GitHub. It includes two views of three chats at 2560 × 1440.
+- [Independent review brief](Docs/CRITIC.md) covers chats and GitHub. It includes two views of three chats at 2560 × 1440.
 - [Version 2.1 review](Docs/REVIEW.md) describes limitations, development and manual Windows checks.
 - [Windows sources](SwarmItBrowser/Windows) include [Microsoft.Web.WebView2 1.0.4402.50](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50), its [license](SwarmItBrowser/Windows/LICENSE-WebView2.txt) and [notices](SwarmItBrowser/Windows/NOTICE-WebView2.txt). Rebuild manually with `Windows\Build.cmd`.
 

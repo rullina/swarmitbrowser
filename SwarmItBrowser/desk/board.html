@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src https://rullina.github.io/kvartal01/; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>SWARM IT · Мета-браузер</title>
 <link rel="icon" href="board.svg">
 <link rel="stylesheet" href="board.css">
@@ -30,9 +30,6 @@
   <!-- @end-full -->
   <button id="downloadButton" aria-label="Загрузки" title="Загрузки" aria-controls="downloads"
     aria-haspopup="dialog" aria-expanded="false" data-icon="download"></button>
-  </div>
-  <div id="atlasTrigger">
-    <button id="atlasTab" data-icon="map" aria-haspopup="dialog" aria-controls="atlasDrawer" aria-expanded="false">Atlas</button>
   </div>
   <div class="toolbar-end">
     <div class="board-tools">
@@ -172,20 +169,6 @@
 </footer>
 <div id="empty">Открываем профили…</div>
 <output role="status" hidden></output>
-<dialog id="atlasDrawer" aria-labelledby="atlasTitle">
-  <div class="drawer-bar" id="atlasGrip" title="Смахните влево, чтобы закрыть">
-    <strong id="atlasTitle">Квартал 01 · Atlas Live</strong><span class="atlas-grabber" aria-hidden="true"></span>
-    <button id="reloadAtlas">Обновить</button><button id="closeAtlas" autofocus>Закрыть · Esc</button>
-  </div>
-  <div id="atlasView">
-    <div id="atlasStatus" role="status" hidden>
-      <i data-icon="map"></i>
-      <strong></strong>
-      <button id="retryAtlas" hidden>Попробовать снова</button>
-    </div>
-  </div>
-  <template id="atlasFrame"><iframe title="Атлас Live Квартала 01" sandbox="allow-scripts allow-same-origin allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe></template>
-</dialog>
 <dialog id="keyDialog" aria-labelledby="keyTitle">
   <div class="drawer-bar"><strong id="keyTitle">Горячие клавиши доски</strong>
     <button id="closeKeys">Готово</button></div>

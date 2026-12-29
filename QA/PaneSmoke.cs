@@ -88,26 +88,6 @@ namespace SwarmIt {
                 throw new Exception("Clearing or evicting downloads must preserve files.");
         }
 
-        // Local HTTP responses exercise the native frame result without contacting Atlas.
-        static async Task CheckAtlas(BrowserWindow window) {
-            var core=window.Shell.CoreWebView2;
-            int requests=0;
-            core.AddWebResourceRequestedFilter("https://rullina.github.io/kvartal01/*",CoreWebView2WebResourceContext.All);
-            core.WebResourceRequested+=(sender,args)=>{
-                bool first=++requests==1;
-                var stream=new MemoryStream(Encoding.UTF8.GetBytes("<!doctype html><main>Test</main>"));
-                args.Response=core.Environment.CreateWebResourceResponse(stream,first?503:200,first?"Unavailable":"OK",
-                    "Content-Type: text/html\r\nCache-Control: no-store");
-            };
-            await window.Shell.ExecuteScriptAsync("document.querySelector('#atlasTab').click()");
-            await WaitForShell(window, "document.querySelector('#atlasView').dataset.state==='error'");
-            await window.Shell.ExecuteScriptAsync("document.querySelector('#retryAtlas').click()");
-            await WaitForShell(window, "document.querySelector('#atlasView').dataset.state==='ready'");
-            await window.Shell.ExecuteScriptAsync("document.querySelector('#closeAtlas').click()");
-            await WaitForShell(window, "!document.querySelector('#atlasDrawer').open");
-            Console.WriteLine("PASS: Atlas HTTP error and retry");
-        }
-
         static async Task CheckTabs(Form owner) {
             var broker = DeskBroker.FromEnvironment();
             if (broker == null || Environment.GetEnvironmentVariable("SWARMIT_DESK_KEY") != null ||
@@ -200,8 +180,6 @@ namespace SwarmIt {
                     await firstView.ExecuteScriptAsync("document.body.style.minHeight='2600px';window.scrollTo(0,480)");
                     var scroll = await firstView.ExecuteScriptAsync("window.scrollY");
                     if (scroll=="0") throw new Exception("The resize test page did not scroll.");
-                    await CheckAtlas(window);
-                    await WaitFor(() => first.Frame.Visible && second.Frame.Visible,"Closing Atlas did not restore panels.");
                     var start = first.Frame.Bounds;
                     int navigations = 0;
                     EventHandler<CoreWebView2NavigationStartingEventArgs> countNavigation = (s,e)=>navigations++;

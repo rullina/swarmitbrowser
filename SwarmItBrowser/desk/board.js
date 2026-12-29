@@ -72,7 +72,6 @@ const icons = {
   reveal:'M2 8V6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8h20',
   bridge:'M20 4H4v10h4v4l5-4h7V4ZM8 8h8m-8 3h5',
   checklist:'M9 6h11M9 12h11M9 18h11M3.5 6l1 1L6.5 5m-3 7 1 1 2-2m-3 7 1 1 2-2',
-  map:'m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16',
   bookmark:'M6 4h12v17l-6-4-6 4z', note:'M5 3h14v13l-5 5H5zM19 16h-5v5M8 8h8M8 12h6', minus:'M5 12h14',
   rail:framePath+' M9 4v16 M5.3 8h.6m-.6 3h.6m-.6 3h.6',
   single:framePath, split:framePath+' M12 4v16', grid:framePath+' M12 4v16 M2 12h20',
@@ -310,7 +309,7 @@ function fitToolbar() {
   document.body.style.setProperty('--safe-right',safeRight+'px');
   const width = header.clientWidth;
   const right = header.querySelector('.board-tools').offsetWidth + windowControls.offsetWidth;
-  header.classList.toggle('compact',right+safeRight+24>(width-112)/2);
+  header.classList.toggle('compact',right+safeRight+24>width/2);
 }
 window.addEventListener('resize',fitToolbar);
 for (const button of windowControls.querySelectorAll('button')) {
@@ -1267,108 +1266,7 @@ function dismissNote() {
   closeNote();
   if (editing) anchor.focus({preventScroll:true});
 }
-const atlasUrl = 'https://rullina.github.io/kvartal01/#atlas';
-const atlasDrawer = $('#atlasDrawer'), atlasTab = $('#atlasTab');
-const atlasGrip = $('#atlasGrip'), keyDialog = $('#keyDialog');
-const atlasStatus = $('#atlasStatus'), atlasView = $('#atlasView');
-let atlasHover, atlasTimeout, atlasAttempt = 0, hoverBlockedUntil = 0, atlasClosing = false;
-function cancelAtlasHover() {
-  clearTimeout(atlasHover);
-}
-function atlasState(state) {
-  clearTimeout(atlasTimeout);
-  atlasView.dataset.state = state;
-  atlasView.setAttribute('aria-busy',state==='loading' || state==='slow');
-  atlasStatus.hidden = state==='ready';
-  atlasStatus.querySelector('strong').textContent = {
-    loading:boardText('Opening Atlas…', 'Открываем Atlas…'),slow:boardText('Atlas is taking longer than usual', 'Atlas загружается дольше обычного'),
-    error:boardText('Could not open Atlas', 'Не удалось открыть Atlas'),ready:''
-  }[state];
-  $('#retryAtlas').hidden = state==='loading' || state==='ready';
-}
-function loadAtlas() {
-  const frame = $('#atlasFrame').content.firstElementChild.cloneNode(true);
-  frame.name = 'atlas-'+(++atlasAttempt);
-  frame.onload = ()=>{
-    // Chromium can also fire load on an error document. The WebView2
-    // navigation result is authoritative, even if it arrives first.
-    if (frame.isConnected && atlasView.dataset.state!=='error') atlasState('ready');
-  };
-  frame.src = atlasUrl;
-  if (document.activeElement===$('#retryAtlas')) $('#reloadAtlas').focus();
-  atlasState('loading');
-  atlasTimeout = setTimeout(()=>atlasState('slow'),8000);
-  atlasView.querySelector('iframe')?.remove();
-  atlasView.prepend(frame);
-}
-function openAtlas() {
-  cancelAtlasHover();
-  if ($('dialog[open]') || dragged) return;
-  closeDownloads();
-  closeAgentDetails(false);
-  atlasDrawer.showModal();
-  layout();
-  if (!atlasAttempt || ['error','slow'].includes(atlasView.dataset.state)) loadAtlas();
-  atlasDrawer.getBoundingClientRect();
-  atlasDrawer.classList.add('visible');
-  atlasTab.setAttribute('aria-expanded','true');
-  syncKeys();
-}
-async function hideAtlas() {
-  if (!atlasDrawer.open || atlasClosing) return;
-  atlasClosing = true;
-  atlasDrawer.classList.remove('visible');
-  await Promise.allSettled(atlasDrawer.getAnimations().map(animation=>animation.finished));
-  atlasDrawer.close();
-}
-atlasTab.onpointerenter = event=>{
-  if (event.pointerType!=='mouse' || event.buttons || performance.now()<hoverBlockedUntil) return;
-  cancelAtlasHover();
-  atlasHover = setTimeout(()=>{
-    if (downloadPanel.hidden && !document.hidden && atlasTab.matches(':hover')) openAtlas();
-  },360);
-};
-atlasTab.onpointerleave = cancelAtlasHover;
-atlasTab.onpointerdown = cancelAtlasHover;
-window.addEventListener('blur',cancelAtlasHover);
-atlasTab.onclick = openAtlas;
-$('#reloadAtlas').onclick = $('#retryAtlas').onclick = loadAtlas;
-$('#closeAtlas').onclick = hideAtlas;
-atlasDrawer.oncancel = event=>{event.preventDefault();hideAtlas();};
-atlasDrawer.onclose = ()=>{
-  if (atlasDrawer.open) return;
-  atlasClosing = false;
-  hoverBlockedUntil = performance.now()+450;
-  cancelAtlasHover();
-  atlasDrawer.classList.remove('visible');
-  atlasTab.setAttribute('aria-expanded','false');
-  syncKeys();
-  layout();
-  atlasTab.focus({preventScroll:true});
-};
-let gestureStart, wheelX = 0, wheelAt = 0;
-atlasGrip.onpointerdown = event=>{
-  if (!event.isPrimary || event.button!==0 || event.target.closest('button')) return;
-  gestureStart = {id:event.pointerId,x:event.clientX,y:event.clientY};
-  atlasGrip.setPointerCapture(event.pointerId);
-};
-atlasGrip.onlostpointercapture = ()=>gestureStart=null;
-atlasGrip.onpointerup = event=>{
-  if (gestureStart?.id!==event.pointerId) return;
-  const dx = gestureStart.x-event.clientX, dy = Math.abs(gestureStart.y-event.clientY);
-  gestureStart = null;
-  if (dx>=56 && dx>dy*1.5) hideAtlas();
-};
-atlasGrip.addEventListener('wheel',event=>{
-  const scale = event.deltaMode===1 ? 16 : event.deltaMode===2 ? atlasGrip.clientWidth : 1;
-  const left = -event.deltaX*scale;
-  if (event.ctrlKey || event.shiftKey || left<=Math.abs(event.deltaY)*scale*1.5) {wheelX=0;return;}
-  event.preventDefault();
-  if (performance.now()-wheelAt>180) wheelX = 0;
-  wheelAt = performance.now();
-  wheelX += left;
-  if (wheelX>=56) {wheelX=0;hideAtlas();}
-},{passive:false});
+const keyDialog = $('#keyDialog');
 function stepProfile(offset) {
   const index = rows.indexOf(active)+offset;
   if (rows[index]) select(rows[index]);
@@ -1380,7 +1278,6 @@ function stepHistory(action) {
   if (card?.isConnected) card.querySelector('[data-action="'+action+'"]').click();
 }
 const keyActions = {
-  atlas:['Atlas Live',openAtlas,'F8',true],
   sidebar:[boardText('Profile sidebar', 'Панель профилей'),()=>$('#sidebar').click(),'F9',true],
   prev:[boardText('Previous page', 'Предыдущая страница'),()=>$('#prev').click(),'Ctrl+PageUp',true],
   next:[boardText('Next page', 'Следующая страница'),()=>$('#next').click(),'Ctrl+PageDown',true],
@@ -1462,13 +1359,9 @@ function syncKeys() {
     return [{key,label:chordLabel(key),vk,modifiers:parts.reduce((mask,part)=>
       mask|{Alt:1,Ctrl:2,Shift:4,Win:8}[part],0)}];
   });
-  send({type:'shortcuts',keys:keyDialog.open ? [] : keys,drawer:atlasDrawer.open});
+  send({type:'shortcuts',keys:keyDialog.open ? [] : keys});
   const title = (id,label)=>label+(shortcuts[id] ? ' · '+chordLabel(shortcuts[id]) : '');
   $('#boardKeys').title = boardText('Set board shortcuts', 'Настроить горячие клавиши доски');
-  atlasTab.title = title('atlas',boardText('Open Atlas Live', 'Открыть Atlas Live'));
-  const atlasClose = $('#closeAtlas');
-  const atlasKey = chordLabel(shortcuts.atlas);
-  atlasClose.title = atlasClose.textContent = boardText('Close · Esc', 'Закрыть · Esc')+(atlasKey ? ' / '+atlasKey : '');
   $('#prev').title = title('prev',boardText('Previous page', 'Предыдущая страница'));
   $('#next').title = title('next',boardText('Next page', 'Следующая страница'));
   const searchTitle = title('search',boardText('Find profile', 'Поиск профиля'));
@@ -1477,10 +1370,6 @@ function syncKeys() {
   syncSidebar();
 }
 function boardShortcut(key,event) {
-  if (atlasDrawer.open) {
-    if (key==='Escape' || key===shortcuts.atlas) {event?.preventDefault();hideAtlas();}
-    return;
-  }
   if ($('dialog[open]')) return;
   if (noteAnchor && key==='Escape') {dismissNote();return;}
   if (notePanel.contains(document.activeElement)) return;
@@ -1618,10 +1507,6 @@ bridge.addEventListener('message',({data})=>{
       Object.assign(state,{code:data.value,expires:data.expires,next:0,unavailable:false});
       updateOtp(data.id);
     }
-    return;
-  }
-  if (data.type==='atlasError') {
-    if (data.name===atlasView.querySelector('iframe')?.name && data.name) atlasState('error');
     return;
   }
   if (data.type==='shortcut') { boardShortcut(data.text); return; }

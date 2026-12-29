@@ -15,7 +15,7 @@ Close the manager and all windows. Use **Backup.cmd** for a local copy and **Res
 
 On a GitHub or ChatGPT sign-in page, choose the account below the address bar. If its key is in the vault, the 2FA button shows the code and time until refresh. Click to copy.
 
-Click **Atlas** or press **F8**. Choose **Try again** if loading fails. Use the drawer to work with Kvartal 01 Atlas Live and copy text. **Esc** closes it. Use **⌨** to change shortcuts for Atlas, the profile list and board pages.
+Use **⌨** to change shortcuts for profile search, the profile list and board pages.
 
 ## Control tabs with ChatGPT
 

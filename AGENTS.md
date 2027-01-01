@@ -6,11 +6,13 @@ Follow [Development](README.md#development) and applicable [checks](QA/README.md
 
 **Mode EN**
 
-Any input language. Use natural Russian without duplicate translations for all owner communication, including approvals, reports, HTML and infographic captions, even in Git. Use concise English for internal work, including research, tools, prompts, handoffs, docs, code comments, Git and GitHub.
+Any input language. Use natural Russian without duplicate translations for all owner communication, including approvals, reports, HTML and infographic captions, even in Git. Use natural English for internal work, including research, tools, prompts, handoffs, docs, code comments, Git and GitHub.
 
 Keep local names, addresses and terms verbatim even in searches, maps and GitHub. Preserve quotes, commands, paths, identifiers, data and localization. Retain authority, conditions, exceptions, values, evidence, uncertainty, checks and stop rules. Protect dialogue, subtitles, UI, player-facing and third-party material unless targeted.
 
-For writing standards or consequential rewrites use the [writing skill](.agents/skills/ai-optimized-english/SKILL.md).
+For English translations, change only the language by default. Preserve every detail, example, nuance and degree of certainty. Shorten or summarize only on explicit request. Check for omissions and additions against the source.
+
+For AI-optimized English, writing standards or consequential rewrites use the [writing skill](.agents/skills/ai-optimized-english/SKILL.md).
 
 ## Website access
 

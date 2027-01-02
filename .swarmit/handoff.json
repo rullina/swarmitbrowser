@@ -5,7 +5,7 @@
   "generation": 2,
   "goal": "Continue the Vodonos protocol in SWARM IT Full for Windows. The user selects the orchestrator. The bridge relays tasks and replies across isolated panels and supports GitHub role transfers.",
   "constraints": [
-    "Keep the UI in Russian. Follow AGENTS.md for AI-optimized English communication. Support board workflows without commands and compact Full HD and 2K layouts.",
+    "Keep the UI in Russian. Follow the project text rule in AGENTS.md. Support board workflows without commands and compact Full HD and 2K layouts.",
     "Merge only when instructed. Get approval before sending real test messages or using model quota.",
     "Never publish chat history, profiles, passwords, tokens, cookies or personal data. Link each GitHub handoff by full commit SHA.",
     "Draft at 20–30% free chat context. Finalize at 15%. Track account quota separately. Never guess percentages. This checkpoint records progress without asserting a threshold was reached.",
